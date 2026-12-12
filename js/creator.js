@@ -21,6 +21,24 @@ function getLocalDateStr(dateObj) {
   return `${y}-${m}-${d}`;
 }
 
+function getBadgeVisual(b) {
+  const meta = b?.tierMeta || b?.tier || b?.style || {};
+  const level = Number(b?.level) || 1;
+  const fallbackByLevel = {
+    1: { border: 'border-amber-300', bg: 'bg-amber-50', icon: '🥉' },
+    2: { border: 'border-slate-300', bg: 'bg-slate-100', icon: '🥈' },
+    3: { border: 'border-yellow-400', bg: 'bg-yellow-50', icon: '🥇' },
+    4: { border: 'border-cyan-300', bg: 'bg-cyan-50', icon: '💎' }
+  };
+  const fb = fallbackByLevel[level] || fallbackByLevel[1];
+  return {
+    border: meta.border || fb.border,
+    bg: meta.bg || fb.bg,
+    icon: meta.icon || b?.icon || fb.icon,
+    title: b?.activeTitle || b?.title || b?.name || '実績バッジ'
+  };
+}
+
 export async function openCreatorPage(creatorId, skipPushState = false, isBackNav = false) {
   if (!isBackNav) {
     captureReturnContext({ type: 'creator', id: creatorId });
@@ -62,7 +80,6 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
   const isMe = state.currentUser && creatorId === state.currentUser.id;
   if (myActionsEl) myActionsEl.classList.toggle('hidden', !isMe);
 
-  // プロフィール詳細取得
   const { data: prof } = await supabaseClient
     .from('profiles')
     .select('display_name, avatar_emoji, avatar_color, avatar_url, banner_color, status_tag, bio, goal_title, goal_date, study_tags, external_url, pinned_badges')
@@ -99,7 +116,6 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
     }
   }
 
-  // 外部リンク（http/httpsのみ許可）
   if (extLinkEl && extLinkTextEl && prof?.external_url && /^https?:\/\//i.test(prof.external_url)) {
     extLinkEl.href = prof.external_url;
     try {
@@ -110,7 +126,6 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
     extLinkEl.classList.remove('hidden');
   }
 
-  // 目標＆カウントダウン
   if (goalBannerEl && goalTitleEl && (prof?.goal_title || prof?.goal_date)) {
     goalTitleEl.textContent = prof.goal_title || '目標日に向けて学習中！';
     if (goalCountdownEl && prof.goal_date) {
@@ -136,7 +151,6 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
     bioEl.textContent = prof?.bio || (isMe ? '「✎ プロフィールを編集」から自己紹介や目標を設定できます。' : '');
   }
 
-  // 学習中・得意科目タグ
   const studyTags = Array.isArray(prof?.study_tags) ? prof.study_tags : [];
   if (studyTagsBox && studyTags.length > 0) {
     studyTagsBox.innerHTML = studyTags.map(t =>
@@ -145,7 +159,6 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
     studyTagsBox.classList.remove('hidden');
   }
 
-  // 単語帳一覧取得
   let query = supabaseClient.from('decks').select('*').eq('user_id', creatorId).order('created_at', { ascending: false });
   if (!isMe) query = query.eq('visibility', 'public');
 
@@ -177,47 +190,55 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
   if (statCardsEl) statCardsEl.textContent = `${totalCardsCount.toLocaleString()}枚`;
   if (statStarsEl) statStarsEl.textContent = `${totalStarsCount}`;
 
-  // 実績バッジ算出＆ピン留めバッジ表示
+  // 実績バッジ算出（例外が起きても単語帳一覧の描画を止めない）
   let unlockedBadges = [];
-  if (isMe) {
-    const [{ data: logs }, { data: classShared }] = await Promise.all([
-      supabaseClient.from('learning_logs').select('reviewed_at').eq('user_id', creatorId).limit(25000),
-      supabaseClient.from('class_decks').select('deck_id').eq('added_by', creatorId)
-    ]);
-    const safeLogs = logs || [];
-    const activeDates = new Set(safeLogs.filter(l => l.reviewed_at).map(l => getLocalDateStr(new Date(l.reviewed_at))));
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-    let streak = 0;
-    let cursor = activeDates.has(getLocalDateStr(today)) ? new Date(today) : activeDates.has(getLocalDateStr(yesterday)) ? new Date(yesterday) : null;
-    if (cursor) {
-      while (activeDates.has(getLocalDateStr(cursor))) {
-        streak++;
-        cursor.setDate(cursor.getDate() - 1);
+  try {
+    if (isMe) {
+      const [{ data: logs }, { data: classShared }] = await Promise.all([
+        supabaseClient.from('learning_logs').select('reviewed_at').eq('user_id', creatorId).limit(25000),
+        supabaseClient.from('class_decks').select('deck_id').eq('added_by', creatorId)
+      ]);
+      const safeLogs = logs || [];
+      const activeDates = new Set(safeLogs.filter(l => l.reviewed_at).map(l => getLocalDateStr(new Date(l.reviewed_at))));
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const yesterday = new Date(today);
+      yesterday.setDate(yesterday.getDate() - 1);
+      let streak = 0;
+      let cursor = activeDates.has(getLocalDateStr(today))
+        ? new Date(today)
+        : activeDates.has(getLocalDateStr(yesterday))
+          ? new Date(yesterday)
+          : null;
+      if (cursor) {
+        while (activeDates.has(getLocalDateStr(cursor))) {
+          streak++;
+          cursor.setDate(cursor.getDate() - 1);
+        }
       }
-    }
-    const sharedSet = new Set([
-      ...safeDecks.filter(d => d.visibility === 'public').map(d => d.id),
-      ...(classShared || []).map(r => r.deck_id)
-    ]);
+      const sharedSet = new Set([
+        ...safeDecks.filter(d => d.visibility === 'public').map(d => d.id),
+        ...(classShared || []).map(r => r.deck_id)
+      ]);
 
-    unlockedBadges = evaluateAchievements({
-      streak,
-      solved: safeLogs.length,
-      decks: safeDecks.length,
-      cards: totalCardsCount,
-      shared: sharedSet.size
-    }).filter(e => e.level > 0);
-  } else {
-    unlockedBadges = evaluateAchievements({
-      streak: 0,
-      solved: 0,
-      decks: safeDecks.length,
-      cards: totalCardsCount,
-      shared: safeDecks.length
-    }).filter(e => e.level > 0);
+      unlockedBadges = (evaluateAchievements({
+        streak,
+        solved: safeLogs.length,
+        decks: safeDecks.length,
+        cards: totalCardsCount,
+        shared: sharedSet.size
+      }) || []).filter(e => e.level > 0);
+    } else {
+      unlockedBadges = (evaluateAchievements({
+        streak: 0,
+        solved: 0,
+        decks: safeDecks.length,
+        cards: totalCardsCount,
+        shared: safeDecks.length
+      }) || []).filter(e => e.level > 0);
+    }
+  } catch (badgeErr) {
+    console.warn('Badge evaluation skipped:', badgeErr);
   }
 
   // ピン留めお気に入りバッジの表示
@@ -226,12 +247,15 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
     .map(id => unlockedBadges.find(b => b.id === id))
     .filter(Boolean);
   if (pinnedBoxEl && pinnedListEl && pinnedObjects.length > 0) {
-    pinnedListEl.innerHTML = pinnedObjects.map(b => `
-      <span class="inline-flex items-center gap-1.5 text-xs font-extrabold px-3 py-1.5 rounded-xl border ${b.tierMeta.border} ${b.tierMeta.bg} text-slate-900 shadow-2xs">
-        <span>${b.tierMeta.icon}</span>
-        <span>${escapeHtml(b.activeTitle)}</span>
-      </span>
-    `).join('');
+    pinnedListEl.innerHTML = pinnedObjects.map(b => {
+      const v = getBadgeVisual(b);
+      return `
+        <span class="inline-flex items-center gap-1.5 text-xs font-extrabold px-3 py-1.5 rounded-xl border ${v.border} ${v.bg} text-slate-900 shadow-2xs">
+          <span>${v.icon}</span>
+          <span>${escapeHtml(v.title)}</span>
+        </span>
+      `;
+    }).join('');
     pinnedBoxEl.classList.remove('hidden');
   }
 
@@ -240,21 +264,27 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
     if (isMe) {
       badgesBoxEl.classList.remove('hidden');
       badgesListEl.innerHTML = unlockedBadges.length > 0
-        ? unlockedBadges.map(b => `
-            <span class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl border ${b.tierMeta.border} ${b.tierMeta.bg} text-slate-800">
-              <span>${b.tierMeta.icon}</span>
-              <span>${escapeHtml(b.activeTitle)}</span>
-            </span>
-          `).join('')
+        ? unlockedBadges.map(b => {
+            const v = getBadgeVisual(b);
+            return `
+              <span class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl border ${v.border} ${v.bg} text-slate-800">
+                <span>${v.icon}</span>
+                <span>${escapeHtml(v.title)}</span>
+              </span>
+            `;
+          }).join('')
         : '<span class="text-xs text-slate-400">まだ獲得したバッジはありません（学習レポートから目標を確認できます）</span>';
     } else if (unlockedBadges.length > 0) {
       badgesBoxEl.classList.remove('hidden');
-      badgesListEl.innerHTML = unlockedBadges.map(b => `
-        <span class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl border ${b.tierMeta.border} ${b.tierMeta.bg} text-slate-800">
-          <span>${b.tierMeta.icon}</span>
-          <span>${escapeHtml(b.activeTitle)}</span>
-        </span>
-      `).join('');
+      badgesListEl.innerHTML = unlockedBadges.map(b => {
+        const v = getBadgeVisual(b);
+        return `
+          <span class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl border ${v.border} ${v.bg} text-slate-800">
+            <span>${v.icon}</span>
+            <span>${escapeHtml(v.title)}</span>
+          </span>
+        `;
+      }).join('');
     } else {
       badgesBoxEl.classList.add('hidden');
     }
