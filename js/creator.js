@@ -4,6 +4,16 @@ import { state } from './state.js';
 import { updateUrlParams, showView, switchDashboardSubView, captureReturnContext, applyReturnButtonLabel } from './router.js';
 import { getAvatarStyle, evaluateAchievements } from './achievements.js';
 
+const BANNER_GRADIENTS = {
+  indigo: 'from-indigo-500 via-purple-500 to-pink-500',
+  emerald: 'from-emerald-500 via-teal-500 to-cyan-500',
+  amber: 'from-amber-400 via-orange-500 to-rose-500',
+  rose: 'from-rose-500 via-pink-500 to-purple-500',
+  sky: 'from-sky-500 via-blue-500 to-indigo-500',
+  violet: 'from-violet-600 via-indigo-600 to-blue-500',
+  slate: 'from-slate-700 via-slate-800 to-slate-900'
+};
+
 function getLocalDateStr(dateObj) {
   const y = dateObj.getFullYear();
   const m = String(dateObj.getMonth() + 1).padStart(2, '0');
@@ -23,18 +33,31 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
   const nameEl = document.getElementById('creator-page-name');
   const summaryEl = document.getElementById('creator-page-summary');
   const listEl = document.getElementById('creator-decks-list');
+  const bannerEl = document.getElementById('creator-banner-bg');
   const avatarBox = document.getElementById('creator-avatar-box');
   const tagEl = document.getElementById('creator-status-tag');
+  const extLinkEl = document.getElementById('creator-external-link');
+  const extLinkTextEl = document.getElementById('creator-external-link-text');
+  const goalBannerEl = document.getElementById('creator-goal-banner');
+  const goalTitleEl = document.getElementById('creator-goal-title-text');
+  const goalCountdownEl = document.getElementById('creator-goal-countdown');
   const bioEl = document.getElementById('creator-bio-text');
+  const studyTagsBox = document.getElementById('creator-study-tags-box');
+  const pinnedBoxEl = document.getElementById('creator-pinned-badges-box');
+  const pinnedListEl = document.getElementById('creator-pinned-badges-list');
   const myActionsEl = document.getElementById('creator-my-actions');
   const badgesBoxEl = document.getElementById('creator-badges-box');
   const badgesListEl = document.getElementById('creator-badges-list');
 
-  nameEl.textContent = '読み込み中...';
-  summaryEl.textContent = '';
-  bioEl.textContent = '';
-  tagEl.classList.add('hidden');
-  listEl.innerHTML = '<p class="text-slate-500 text-sm">単語帳一覧を取得中...</p>';
+  if (nameEl) nameEl.textContent = '読み込み中...';
+  if (summaryEl) summaryEl.textContent = '';
+  if (bioEl) bioEl.textContent = '';
+  tagEl?.classList.add('hidden');
+  extLinkEl?.classList.add('hidden');
+  goalBannerEl?.classList.add('hidden');
+  studyTagsBox?.classList.add('hidden');
+  pinnedBoxEl?.classList.add('hidden');
+  if (listEl) listEl.innerHTML = '<p class="text-slate-500 text-sm">単語帳一覧を取得中...</p>';
 
   const isMe = state.currentUser && creatorId === state.currentUser.id;
   if (myActionsEl) myActionsEl.classList.toggle('hidden', !isMe);
@@ -42,19 +65,31 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
   // プロフィール詳細取得
   const { data: prof } = await supabaseClient
     .from('profiles')
-    .select('display_name, avatar_emoji, avatar_color, status_tag, bio')
+    .select('display_name, avatar_emoji, avatar_color, avatar_url, banner_color, status_tag, bio, goal_title, goal_date, study_tags, external_url, pinned_badges')
     .eq('id', creatorId)
     .maybeSingle();
 
   const creatorName = prof?.display_name || state.profileCache[creatorId] || 'ユーザー';
   state.profileCache[creatorId] = creatorName;
-  nameEl.textContent = isMe ? `${creatorName}（あなた）` : creatorName;
+  if (nameEl) nameEl.textContent = isMe ? `${creatorName}（あなた）` : creatorName;
+
+  const themeColor = prof?.banner_color || prof?.avatar_color || 'indigo';
+  if (bannerEl) {
+    const grad = BANNER_GRADIENTS[themeColor] || BANNER_GRADIENTS.indigo;
+    bannerEl.className = `h-24 sm:h-28 bg-gradient-to-r ${grad} transition-colors`;
+  }
 
   const st = getAvatarStyle(prof?.avatar_color || 'indigo');
   if (avatarBox) {
-    avatarBox.textContent = prof?.avatar_emoji || '🦉';
-    avatarBox.className = `w-16 h-16 rounded-2xl ${st.bg} ${st.text} flex items-center justify-center text-3xl font-bold shrink-0 shadow-2xs`;
+    if (prof?.avatar_url) {
+      avatarBox.innerHTML = `<img src="${escapeHtml(prof.avatar_url)}" alt="${escapeHtml(creatorName)}" class="w-full h-full object-cover">`;
+      avatarBox.className = 'w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-white border-4 border-white shadow-md overflow-hidden shrink-0';
+    } else {
+      avatarBox.textContent = prof?.avatar_emoji || '🦉';
+      avatarBox.className = `w-20 h-20 sm:w-24 sm:h-24 rounded-3xl ${st.bg} ${st.text} border-4 border-white shadow-md flex items-center justify-center text-4xl font-bold shrink-0`;
+    }
   }
+
   if (tagEl) {
     if (prof?.status_tag) {
       tagEl.textContent = prof.status_tag;
@@ -63,23 +98,66 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
       tagEl.classList.add('hidden');
     }
   }
+
+  // 外部リンク（http/httpsのみ許可）
+  if (extLinkEl && extLinkTextEl && prof?.external_url && /^https?:\/\//i.test(prof.external_url)) {
+    extLinkEl.href = prof.external_url;
+    try {
+      extLinkTextEl.textContent = new URL(prof.external_url).hostname.replace(/^www\./, '');
+    } catch {
+      extLinkTextEl.textContent = 'リンク';
+    }
+    extLinkEl.classList.remove('hidden');
+  }
+
+  // 目標＆カウントダウン
+  if (goalBannerEl && goalTitleEl && (prof?.goal_title || prof?.goal_date)) {
+    goalTitleEl.textContent = prof.goal_title || '目標日に向けて学習中！';
+    if (goalCountdownEl && prof.goal_date) {
+      const target = new Date(`${prof.goal_date}T00:00:00`);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const diffDays = Math.ceil((target - today) / (1000 * 60 * 60 * 24));
+      if (!Number.isNaN(diffDays)) {
+        goalCountdownEl.textContent = diffDays > 0
+          ? `目標日まであと ${diffDays} 日`
+          : diffDays === 0
+            ? '🔥 目標日当日！'
+            : `目標日から ${Math.abs(diffDays)} 日経過`;
+        goalCountdownEl.classList.remove('hidden');
+      }
+    } else {
+      goalCountdownEl?.classList.add('hidden');
+    }
+    goalBannerEl.classList.remove('hidden');
+  }
+
   if (bioEl) {
     bioEl.textContent = prof?.bio || (isMe ? '「✎ プロフィールを編集」から自己紹介や目標を設定できます。' : '');
   }
 
+  // 学習中・得意科目タグ
+  const studyTags = Array.isArray(prof?.study_tags) ? prof.study_tags : [];
+  if (studyTagsBox && studyTags.length > 0) {
+    studyTagsBox.innerHTML = studyTags.map(t =>
+      `<span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">#${escapeHtml(t)}</span>`
+    ).join('');
+    studyTagsBox.classList.remove('hidden');
+  }
+
+  // 単語帳一覧取得
   let query = supabaseClient.from('decks').select('*').eq('user_id', creatorId).order('created_at', { ascending: false });
   if (!isMe) query = query.eq('visibility', 'public');
 
   const { data: decks, error } = await query;
   if (error) {
-    listEl.innerHTML = `<p class="text-rose-500 text-sm">読み込みエラー: ${escapeHtml(error.message)}</p>`;
+    if (listEl) listEl.innerHTML = `<p class="text-rose-500 text-sm">読み込みエラー: ${escapeHtml(error.message)}</p>`;
     return;
   }
 
   const safeDecks = decks || [];
   const deckIds = safeDecks.map(d => d.id);
 
-  // 総カード数・獲得スター数を集計
   let totalCardsCount = 0;
   let totalStarsCount = 0;
   if (deckIds.length > 0) {
@@ -92,83 +170,105 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
   }
 
   const publicCount = safeDecks.filter(d => d.visibility === 'public').length;
-  document.getElementById('creator-stat-decks').textContent = isMe ? `${safeDecks.length} (公開${publicCount})` : `${safeDecks.length}`;
-  document.getElementById('creator-stat-cards').textContent = `${totalCardsCount.toLocaleString()}枚`;
-  document.getElementById('creator-stat-stars').textContent = `${totalStarsCount}`;
+  const statDecksEl = document.getElementById('creator-stat-decks');
+  const statCardsEl = document.getElementById('creator-stat-cards');
+  const statStarsEl = document.getElementById('creator-stat-stars');
+  if (statDecksEl) statDecksEl.textContent = isMe ? `${safeDecks.length} (公開${publicCount})` : `${safeDecks.length}`;
+  if (statCardsEl) statCardsEl.textContent = `${totalCardsCount.toLocaleString()}枚`;
+  if (statStarsEl) statStarsEl.textContent = `${totalStarsCount}`;
 
-  // バッジ表示（自分のページまたは公開データから算出）
+  // 実績バッジ算出＆ピン留めバッジ表示
+  let unlockedBadges = [];
+  if (isMe) {
+    const [{ data: logs }, { data: classShared }] = await Promise.all([
+      supabaseClient.from('learning_logs').select('reviewed_at').eq('user_id', creatorId).limit(25000),
+      supabaseClient.from('class_decks').select('deck_id').eq('added_by', creatorId)
+    ]);
+    const safeLogs = logs || [];
+    const activeDates = new Set(safeLogs.filter(l => l.reviewed_at).map(l => getLocalDateStr(new Date(l.reviewed_at))));
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    let streak = 0;
+    let cursor = activeDates.has(getLocalDateStr(today)) ? new Date(today) : activeDates.has(getLocalDateStr(yesterday)) ? new Date(yesterday) : null;
+    if (cursor) {
+      while (activeDates.has(getLocalDateStr(cursor))) {
+        streak++;
+        cursor.setDate(cursor.getDate() - 1);
+      }
+    }
+    const sharedSet = new Set([
+      ...safeDecks.filter(d => d.visibility === 'public').map(d => d.id),
+      ...(classShared || []).map(r => r.deck_id)
+    ]);
+
+    unlockedBadges = evaluateAchievements({
+      streak,
+      solved: safeLogs.length,
+      decks: safeDecks.length,
+      cards: totalCardsCount,
+      shared: sharedSet.size
+    }).filter(e => e.level > 0);
+  } else {
+    unlockedBadges = evaluateAchievements({
+      streak: 0,
+      solved: 0,
+      decks: safeDecks.length,
+      cards: totalCardsCount,
+      shared: safeDecks.length
+    }).filter(e => e.level > 0);
+  }
+
+  // ピン留めお気に入りバッジの表示
+  const pinnedIds = Array.isArray(prof?.pinned_badges) ? prof.pinned_badges : [];
+  const pinnedObjects = pinnedIds
+    .map(id => unlockedBadges.find(b => b.id === id))
+    .filter(Boolean);
+  if (pinnedBoxEl && pinnedListEl && pinnedObjects.length > 0) {
+    pinnedListEl.innerHTML = pinnedObjects.map(b => `
+      <span class="inline-flex items-center gap-1.5 text-xs font-extrabold px-3 py-1.5 rounded-xl border ${b.tierMeta.border} ${b.tierMeta.bg} text-slate-900 shadow-2xs">
+        <span>${b.tierMeta.icon}</span>
+        <span>${escapeHtml(b.activeTitle)}</span>
+      </span>
+    `).join('');
+    pinnedBoxEl.classList.remove('hidden');
+  }
+
+  // 獲得バッジ一覧の表示
   if (badgesBoxEl && badgesListEl) {
     if (isMe) {
-      const [{ data: logs }, { data: classShared }] = await Promise.all([
-        supabaseClient.from('learning_logs').select('reviewed_at').eq('user_id', creatorId).limit(25000),
-        supabaseClient.from('class_decks').select('deck_id').eq('added_by', creatorId)
-      ]);
-      const safeLogs = logs || [];
-      const activeDates = new Set(safeLogs.filter(l => l.reviewed_at).map(l => getLocalDateStr(new Date(l.reviewed_at))));
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const yesterday = new Date(today);
-      yesterday.setDate(yesterday.getDate() - 1);
-      let streak = 0;
-      let cursor = activeDates.has(getLocalDateStr(today)) ? new Date(today) : activeDates.has(getLocalDateStr(yesterday)) ? new Date(yesterday) : null;
-      if (cursor) {
-        while (activeDates.has(getLocalDateStr(cursor))) {
-          streak++;
-          cursor.setDate(cursor.getDate() - 1);
-        }
-      }
-      const sharedSet = new Set([
-        ...safeDecks.filter(d => d.visibility === 'public').map(d => d.id),
-        ...(classShared || []).map(r => r.deck_id)
-      ]);
-
-      const evaluated = evaluateAchievements({
-        streak,
-        solved: safeLogs.length,
-        decks: safeDecks.length,
-        cards: totalCardsCount,
-        shared: sharedSet.size
-      });
-      const unlocked = evaluated.filter(e => e.level > 0);
       badgesBoxEl.classList.remove('hidden');
-      badgesListEl.innerHTML = unlocked.length > 0
-        ? unlocked.map(b => `
+      badgesListEl.innerHTML = unlockedBadges.length > 0
+        ? unlockedBadges.map(b => `
             <span class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl border ${b.tierMeta.border} ${b.tierMeta.bg} text-slate-800">
               <span>${b.tierMeta.icon}</span>
               <span>${escapeHtml(b.activeTitle)}</span>
             </span>
           `).join('')
         : '<span class="text-xs text-slate-400">まだ獲得したバッジはありません（学習レポートから目標を確認できます）</span>';
+    } else if (unlockedBadges.length > 0) {
+      badgesBoxEl.classList.remove('hidden');
+      badgesListEl.innerHTML = unlockedBadges.map(b => `
+        <span class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl border ${b.tierMeta.border} ${b.tierMeta.bg} text-slate-800">
+          <span>${b.tierMeta.icon}</span>
+          <span>${escapeHtml(b.activeTitle)}</span>
+        </span>
+      `).join('');
     } else {
-      // 他ユーザーの場合は公開作成数・公開カード数から判定できるクリエイターバッジを表示
-      const evaluated = evaluateAchievements({
-        streak: 0,
-        solved: 0,
-        decks: safeDecks.length,
-        cards: totalCardsCount,
-        shared: safeDecks.length
-      }).filter(e => e.level > 0);
-      if (evaluated.length > 0) {
-        badgesBoxEl.classList.remove('hidden');
-        badgesListEl.innerHTML = evaluated.map(b => `
-          <span class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl border ${b.tierMeta.border} ${b.tierMeta.bg} text-slate-800">
-            <span>${b.tierMeta.icon}</span>
-            <span>${escapeHtml(b.activeTitle)}</span>
-          </span>
-        `).join('');
-      } else {
-        badgesBoxEl.classList.add('hidden');
-      }
+      badgesBoxEl.classList.add('hidden');
     }
   }
 
+  // 作成したセット一覧の描画
+  if (!listEl) return;
   if (safeDecks.length === 0) {
-    summaryEl.textContent = '公開されている単語帳はまだありません';
+    if (summaryEl) summaryEl.textContent = '公開されている単語帳はまだありません';
     listEl.innerHTML = '<p class="text-slate-500 text-sm bg-white p-4 rounded-xl border border-slate-200/80">このユーザーが公開している単語帳はまだありません。</p>';
     return;
   }
 
-  summaryEl.textContent = `${safeDecks.length}個の単語帳セット`;
+  if (summaryEl) summaryEl.textContent = `${safeDecks.length}個の単語帳セット`;
   listEl.innerHTML = safeDecks.map(deck => {
     const isPublic = deck.visibility === 'public';
     const accentCls = isPublic ? 'sc-item-card-public' : 'sc-item-card-deck';
