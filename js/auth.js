@@ -781,14 +781,16 @@ export function initAuthEvents() {
     const redraw = () => {
       pickerEl.innerHTML = evaluated.map(b => {
         const isSelected = draftPinnedBadges.includes(b.id);
+        const icon = b?.tierMeta?.icon || b?.tier?.icon || b?.icon || '🏅';
+        const title = b?.activeTitle || b?.title || b?.name || '実績バッジ';
         return `
           <button type="button" data-badge-id="${b.id}" class="prof-pin-badge-btn inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-xl border transition ${
             isSelected
               ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
               : 'bg-white text-slate-700 border-slate-200 hover:bg-indigo-50'
           }">
-            <span>${b.tierMeta.icon}</span>
-            <span>${escapeHtml(b.activeTitle)}</span>
+            <span>${icon}</span>
+            <span>${escapeHtml(title)}</span>
             ${isSelected ? '<span class="text-[10px] ml-0.5">✓</span>' : ''}
           </button>
         `;
