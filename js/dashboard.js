@@ -19,6 +19,18 @@ let cachedPublicDecks = [];
 let cachedFeaturedDecks = [];
 let cachedDeckLogTimes = {};
 
+// バッジコレクションの現在フィルター状態
+let cachedEvaluatedBadges = [];
+let currentBadgeFilterGroup = 'all';
+let currentBadgeOnlyUnlocked = false;
+
+// 学習レポートのスマホ表示用状態
+let currentStatsChartDays = 14;       // 7 | 14
+let currentStatsCalMonthOffset = 0;   // 0 (今月) | -1 (先月)
+let selectedStatsCalDateStr = null;   // タップ選択中の日付
+let cachedStatsChartPayload = null;
+let cachedStatsCalPayload = null;
+
 // ライブラリ内の現在状態
 let currentLibraryTab = 'sets';       // 'sets' | 'folders' | 'classes'
 let currentSetFilter = 'mine';        // 'mine' | 'saved' | 'public'
