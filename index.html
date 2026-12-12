@@ -375,49 +375,114 @@
       </div>
       <div class="p-6 overflow-y-auto space-y-5 flex-1">
         <div id="prof-panel-profile" class="space-y-4">
-          <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 flex items-center gap-3.5">
-            <div id="prof-preview-avatar" class="w-14 h-14 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center text-3xl shrink-0">🦉</div>
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2 flex-wrap">
-                <p id="prof-preview-name" class="text-sm font-extrabold text-slate-900 truncate">ユーザー名</p>
-                <span id="prof-preview-tag" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700"></span>
-              </div>
-              <p id="prof-preview-bio" class="text-xs text-slate-500 mt-1 line-clamp-2">自己紹介文がここに表示されます</p>
-            </div>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">アバター絵文字</label>
-            <div id="prof-emoji-picker" class="flex flex-wrap gap-1.5"></div>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">テーマカラー</label>
-            <div id="prof-color-picker" class="flex flex-wrap gap-1.5"></div>
-          </div>
-          <div>
-            <label for="prof-input-name" class="block text-xs font-bold text-slate-600 mb-1">ユーザー名（表示名） *</label>
-            <input type="text" id="prof-input-name" maxlength="30" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
-          </div>
-          <div>
-            <label for="prof-input-tag" class="block text-xs font-bold text-slate-600 mb-1">学習目標・肩書きタグ（任意）</label>
-            <input type="text" id="prof-input-tag" maxlength="20" placeholder="例: 英検準1級挑戦中 / 医学部志望" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
-          </div>
-          <div>
-            <label for="prof-input-bio" class="block text-xs font-bold text-slate-600 mb-1">自己紹介（任意）</label>
-            <textarea id="prof-input-bio" rows="2" maxlength="160" placeholder="学習中の科目や意気込みなど" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
-          </div>
-          <div>
-            <label for="prof-input-goal" class="block text-xs font-bold text-slate-600 mb-1">1日の学習目標カード数</label>
-            <div class="flex items-center gap-2">
-              <input type="number" id="prof-input-goal" min="1" max="500" value="20" class="w-24 border border-slate-300 rounded-xl p-2 text-sm font-bold text-center">
-              <span class="text-xs text-slate-500 font-bold">枚 / 日</span>
-              <div class="flex gap-1 ml-auto">
-                <button type="button" data-goal-preset="10" class="prof-goal-preset px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">10枚</button>
-                <button type="button" data-goal-preset="20" class="prof-goal-preset px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">20枚</button>
-                <button type="button" data-goal-preset="50" class="prof-goal-preset px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">50枚</button>
-              </div>
-            </div>
-          </div>
+  <!-- ライブプレビュー -->
+  <div class="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50">
+    <div id="prof-preview-banner" class="h-14 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500"></div>
+    <div class="px-4 pb-3.5 -mt-7 flex items-end gap-3">
+      <div id="prof-preview-avatar" class="w-14 h-14 rounded-2xl bg-indigo-100 text-indigo-700 border-2 border-white flex items-center justify-center text-3xl shrink-0 shadow-xs overflow-hidden">🦉</div>
+      <div class="min-w-0 flex-1 pt-7">
+        <div class="flex items-center gap-2 flex-wrap">
+          <p id="prof-preview-name" class="font-extrabold text-slate-900 text-sm truncate">ユーザー名</p>
+          <span id="prof-preview-tag" class="hidden text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700"></span>
         </div>
+        <p id="prof-preview-bio" class="text-xs text-slate-500 truncate mt-0.5">自己紹介文がここに表示されます</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- アイコン設定（写真アップロード または 絵文字） -->
+  <div class="bg-slate-50/70 p-3.5 rounded-2xl border border-slate-200/80 space-y-2.5">
+    <div class="flex items-center justify-between">
+      <label class="text-xs font-extrabold text-slate-700">アイコン画像 / 絵文字</label>
+      <div class="flex items-center gap-2">
+        <label class="cursor-pointer inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition shadow-2xs">
+          <span>📷 写真をアップロード</span>
+          <input type="file" id="prof-avatar-file-input" accept="image/*" class="hidden">
+        </label>
+        <button type="button" id="prof-avatar-remove-btn" class="hidden text-xs font-bold px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition">
+          絵文字に戻す
+        </button>
+      </div>
+    </div>
+    <p id="prof-avatar-upload-status" class="hidden text-[11px] font-semibold"></p>
+    <input type="hidden" id="prof-input-avatar-url" value="">
+
+    <div id="prof-emoji-color-wrapper" class="space-y-2.5 pt-1">
+      <div>
+        <span class="text-[11px] font-bold text-slate-500 block mb-1">絵文字アイコン</span>
+        <div id="prof-emoji-picker" class="flex flex-wrap gap-1.5"></div>
+      </div>
+      <div>
+        <span class="text-[11px] font-bold text-slate-500 block mb-1">アイコン背景＆カバーテーマ色</span>
+        <div id="prof-color-picker" class="flex flex-wrap gap-1.5"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 基本情報（ユーザー名・肩書きタグ） -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <div>
+      <label class="block text-xs font-bold text-slate-700 mb-1">ユーザー名 <span class="text-rose-500">*</span></label>
+      <input type="text" id="prof-input-name" maxlength="30" placeholder="例: ケンタ" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+    </div>
+    <div>
+      <label class="block text-xs font-bold text-slate-700 mb-1">肩書き・ステータスバッジ</label>
+      <input type="text" id="prof-input-tag" maxlength="24" placeholder="例: 高3・理系 / 英検準1級挑戦中" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+    </div>
+  </div>
+
+  <!-- 目標＆カウントダウン -->
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div class="sm:col-span-2">
+      <label class="block text-xs font-bold text-slate-700 mb-1">🎯 学習目標（任意）</label>
+      <input type="text" id="prof-input-goal-title" maxlength="40" placeholder="例: 共通テスト英語 180点突破！" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+    </div>
+    <div>
+      <label class="block text-xs font-bold text-slate-700 mb-1">📅 目標日（任意）</label>
+      <input type="date" id="prof-input-goal-date" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+    </div>
+  </div>
+
+  <!-- 自己紹介 -->
+  <div>
+    <label class="block text-xs font-bold text-slate-700 mb-1">自己紹介</label>
+    <textarea id="prof-input-bio" rows="3" maxlength="200" placeholder="得意科目や使っている参考書、学習の意気込みなどを書こう！" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
+  </div>
+
+  <!-- 学習中タグ＆外部リンク -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <div>
+      <label class="block text-xs font-bold text-slate-700 mb-1">🏷️ 学習中・得意科目タグ（カンマ区切り・最大5個）</label>
+      <input type="text" id="prof-input-study-tags" placeholder="例: 英語, 世界史, TOEIC, 情報I" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+    </div>
+    <div>
+      <label class="block text-xs font-bold text-slate-700 mb-1">🔗 外部リンク（SNS・ブログ等・任意）</label>
+      <input type="url" id="prof-input-external-url" placeholder="https://..." class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+    </div>
+  </div>
+
+  <!-- お気に入りバッジのピン留め（最大3つ） -->
+  <div>
+    <label class="block text-xs font-bold text-slate-700 mb-1">📌 プロフィールに飾るバッジ（獲得済みから最大3つ）</label>
+    <div id="prof-pinned-badges-picker" class="flex flex-wrap gap-1.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200 min-h-[44px]">
+      <span class="text-xs text-slate-400">読み込み中...</span>
+    </div>
+  </div>
+
+  <!-- 1日の目標カード枚数 -->
+  <div>
+    <label class="block text-xs font-bold text-slate-700 mb-1">🔥 1日の学習目標（カード枚数）</label>
+    <div class="flex flex-wrap items-center gap-2">
+      <input type="number" id="prof-input-goal" min="1" max="500" value="20" class="w-24 px-3 py-1.5 text-sm font-bold border border-slate-300 rounded-xl">
+      <span class="text-xs text-slate-500">枚 / 日</span>
+      <div class="flex gap-1.5 ml-auto">
+        <button type="button" data-goal-preset="10" class="prof-goal-preset px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-600">10枚</button>
+        <button type="button" data-goal-preset="20" class="prof-goal-preset px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-600">20枚</button>
+        <button type="button" data-goal-preset="50" class="prof-goal-preset px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-600">50枚</button>
+      </div>
+    </div>
+  </div>
+</div>
         <div id="prof-panel-account" class="hidden space-y-5">
           <div id="account-feedback-banner" class="hidden text-xs p-3 rounded-xl font-semibold"></div>
           <div class="border border-slate-200 rounded-2xl p-4 space-y-2.5">
@@ -1408,48 +1473,83 @@
 </section>
     <!-- 5. クリエイターページ兼マイプロフィール -->
     <section id="creator-section" class="hidden space-y-6">
-      <div class="bg-white p-6 rounded-2xl shadow-2xs border border-slate-200/80 space-y-5">
-        <div class="flex flex-wrap justify-between items-center gap-2">
-          <button id="creator-back-btn" type="button" class="text-xs text-indigo-600 hover:underline font-bold">← ホームに戻る</button>
-          <div id="creator-my-actions" class="hidden flex flex-wrap gap-2">
-            <button type="button" id="creator-open-stats-btn" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold px-3.5 py-1.5 rounded-xl transition">
-              📊 学習レポートを見る →
-            </button>
-            <button type="button" id="creator-open-edit-btn" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3.5 py-1.5 rounded-xl transition">
-              ✎ プロフィール・アカウント編集
-            </button>
-          </div>
-        </div>
-        <div class="flex flex-col sm:flex-row sm:items-center gap-4">
-          <div id="creator-avatar-box" class="w-16 h-16 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center text-3xl font-bold shrink-0 shadow-2xs">🦉</div>
-          <div class="space-y-1 min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-2">
-              <h2 id="creator-page-name" class="text-2xl font-extrabold text-slate-900">ユーザー名</h2>
-              <span id="creator-status-tag" class="hidden text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100"></span>
-            </div>
-            <p id="creator-bio-text" class="text-sm text-slate-600 leading-relaxed"></p>
-            <p id="creator-page-summary" class="text-xs text-slate-400 font-semibold"></p>
-          </div>
-        </div>
-        <div class="grid grid-cols-3 gap-3 pt-3 border-t border-slate-100 text-center">
-          <div class="bg-slate-50 p-3 rounded-xl">
-            <p class="text-[11px] font-bold text-slate-500">📚 公開セット数</p>
-            <p id="creator-stat-decks" class="text-lg font-extrabold text-slate-800 mt-0.5">0</p>
-          </div>
-          <div class="bg-slate-50 p-3 rounded-xl">
-            <p class="text-[11px] font-bold text-slate-500">🃏 総カード数</p>
-            <p id="creator-stat-cards" class="text-lg font-extrabold text-indigo-600 mt-0.5">0枚</p>
-          </div>
-          <div class="bg-slate-50 p-3 rounded-xl">
-            <p class="text-[11px] font-bold text-slate-500">⭐ 獲得スター数</p>
-            <p id="creator-stat-stars" class="text-lg font-extrabold text-amber-500 mt-0.5">0</p>
-          </div>
-        </div>
-        <div id="creator-badges-box" class="pt-3 border-t border-slate-100 space-y-2">
-          <p class="text-xs font-extrabold text-slate-700">🏅 獲得実績バッジ</p>
-          <div id="creator-badges-list" class="flex flex-wrap gap-2"></div>
+      <!-- プロフィールヘッダーカード -->
+<div class="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden mb-6">
+  <!-- カバーバナー -->
+  <div id="creator-banner-bg" class="h-24 sm:h-28 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 transition-colors"></div>
+
+  <div class="px-5 sm:px-7 pb-6">
+    <!-- アバター＆編集ボタン行 -->
+    <div class="flex flex-wrap items-end justify-between gap-3 -mt-10 sm:-mt-12 mb-3">
+      <div id="creator-avatar-box" class="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-indigo-100 text-indigo-700 border-4 border-white shadow-md flex items-center justify-center text-4xl font-bold overflow-hidden shrink-0">
+        🦉
+      </div>
+      <div id="creator-my-actions" class="hidden flex flex-wrap items-center gap-2 pt-2">
+        <button id="creator-open-stats-btn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+          📊 学習レポート
+        </button>
+        <button id="creator-open-edit-btn" type="button" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition">
+          ✎ プロフィールを編集
+        </button>
+      </div>
+    </div>
+
+    <!-- 名前・肩書きタグ・外部リンク -->
+    <div class="flex flex-wrap items-center gap-2 mb-1.5">
+      <h2 id="creator-page-name" class="text-xl sm:text-2xl font-extrabold text-slate-900">読み込み中...</h2>
+      <span id="creator-status-tag" class="hidden text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80"></span>
+      <a id="creator-external-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-indigo-600 bg-slate-100 hover:bg-indigo-50 px-2.5 py-0.5 rounded-full transition">
+        🔗 <span id="creator-external-link-text">リンク</span>
+      </a>
+    </div>
+
+    <!-- 目標＆カウントダウンバナー -->
+    <div id="creator-goal-banner" class="hidden my-3 p-3 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200/80 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="text-lg">🎯</span>
+        <div>
+          <p class="text-[10px] font-bold text-amber-700 uppercase tracking-wider">現在の目標</p>
+          <p id="creator-goal-title-text" class="text-xs sm:text-sm font-extrabold text-slate-800"></p>
         </div>
       </div>
+      <span id="creator-goal-countdown" class="hidden text-xs font-extrabold px-3 py-1 rounded-xl bg-white text-amber-700 border border-amber-200 shadow-2xs tabular-nums"></span>
+    </div>
+
+    <!-- 自己紹介文 -->
+    <p id="creator-bio-text" class="text-sm text-slate-600 whitespace-pre-line leading-relaxed mt-2"></p>
+
+    <!-- 学習中・得意タグ -->
+    <div id="creator-study-tags-box" class="hidden flex flex-wrap gap-1.5 mt-3"></div>
+
+    <!-- ピン留めお気に入りバッジ -->
+    <div id="creator-pinned-badges-box" class="hidden mt-4 pt-3.5 border-t border-slate-100">
+      <p class="text-[11px] font-extrabold text-slate-400 mb-2">📌 ピン留め実績</p>
+      <div id="creator-pinned-badges-list" class="flex flex-wrap gap-2"></div>
+    </div>
+
+    <!-- 実績スタッツ（作成セット・総カード・獲得スター） -->
+    <div class="grid grid-cols-3 gap-2.5 sm:gap-4 mt-5 pt-4 border-t border-slate-100 text-center">
+      <div class="bg-slate-50/80 rounded-2xl p-2.5 sm:p-3">
+        <p class="text-[11px] font-bold text-slate-400">作成セット</p>
+        <p id="creator-stat-decks" class="text-base sm:text-lg font-extrabold text-slate-800 mt-0.5 tabular-nums">-</p>
+      </div>
+      <div class="bg-slate-50/80 rounded-2xl p-2.5 sm:p-3">
+        <p class="text-[11px] font-bold text-slate-400">総カード数</p>
+        <p id="creator-stat-cards" class="text-base sm:text-lg font-extrabold text-slate-800 mt-0.5 tabular-nums">-</p>
+      </div>
+      <div class="bg-slate-50/80 rounded-2xl p-2.5 sm:p-3">
+        <p class="text-[11px] font-bold text-slate-400">獲得スター</p>
+        <p id="creator-stat-stars" class="text-base sm:text-lg font-extrabold text-amber-600 mt-0.5 tabular-nums">-</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 獲得バッジ一覧（既存のIDを維持） -->
+<div id="creator-badges-box" class="hidden bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 mb-6 shadow-2xs">
+  <h3 class="text-xs font-extrabold text-slate-500 uppercase tracking-wider mb-3">🏅 獲得バッジ一覧</h3>
+  <div id="creator-badges-list" class="flex flex-wrap gap-2"></div>
+</div>
       <div>
         <h3 class="text-base font-extrabold text-slate-800 mb-3">作成した単語帳セット</h3>
         <div id="creator-decks-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
