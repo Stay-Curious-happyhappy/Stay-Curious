@@ -171,3 +171,49 @@ export function renderCardImageHtml(imageUrl, sizeClass = 'max-h-44') {
     </div>
   `;
 }
+
+/**
+ * プロフィールアイコン用に正方形中央クロップ＆256x256リサイズしてアップロード
+ */
+export async function uploadAvatarImage(file) {
+  if (!state.currentUser) throw new Error('ログインが必要です');
+  if (!file.type.startsWith('image/')) throw new Error('画像ファイルを選択してください');
+
+  const blob = await new Promise((resolve, reject) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const size = Math.min(img.width, img.height);
+      const sx = Math.floor((img.width - size) / 2);
+      const sy = Math.floor((img.height - size) / 2);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, sx, sy, size, size, 0, 0, 256, 256);
+
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('画像の圧縮に失敗しました'))),
+        'image/jpeg',
+        0.85
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('画像の読み込みに失敗しました'));
+    };
+    img.src = objectUrl;
+  });
+
+  const filePath = `${state.currentUser.id}/avatar_${Date.now()}.jpg`;
+  const { error } = await supabaseClient.storage
+    .from(BUCKET_NAME)
+    .upload(filePath, blob, { contentType: 'image/jpeg', upsert: true });
+
+  if (error) throw error;
+
+  const { data } = supabaseClient.storage.from(BUCKET_NAME).getPublicUrl(filePath);
+  return data.publicUrl;
+}
