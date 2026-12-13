@@ -142,6 +142,7 @@ function showSpecialBadgeModal(primaryBadge, extraBadges = [], onNavigateBadges 
   const rankMeta = rankLabels[primaryBadge.rank] || rankLabels.gold;
 
   const medalSvg = renderBadgeMedalSvg({
+    id: primaryBadge.id,
     symbolKey: primaryBadge.symbolKey,
     rank: primaryBadge.rank,
     numberText: primaryBadge.numberText,
@@ -230,6 +231,7 @@ function showStandardBadgeToast(badge, extraCount = 0, onNavigateBadges = null) 
   if (existing) existing.remove();
 
   const medalSvg = renderBadgeMedalSvg({
+    id: badge.id,
     symbolKey: badge.symbolKey,
     rank: badge.rank,
     numberText: badge.numberText,
