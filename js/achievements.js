@@ -1,28 +1,7 @@
 // js/achievements.js
 import { escapeHtml } from './config.js';
-
 import { evaluateAllBadgesWithDates } from './achievements.js';
 import { checkAndCelebrateNewBadges } from './badgeCelebration.js';
-
-// 既存のバッジ判定処理
-const evaluatedBadges = evaluateAllBadgesWithDates({
-  userId,
-  logsAsc,
-  myDecksAsc,
-  myCardsAsc,
-  foldersAsc,
-  ownedClassesAsc,
-  joinedClassesAsc,
-  savedDecksAsc,
-  dailyGoal
-});
-
-// 新規獲得バッジの自動検知＆演出（特別バッジはモーダルA、通常はトーストB）
-checkAndCelebrateNewBadges(userId, evaluatedBadges, {
-  onNavigateBadges: () => {
-    // 任意：通知タップ時にバッジ一覧タブへ切り替えたい場合の処理
-  }
-});
 
 export const AVATAR_EMOJIS = [
   '🦉', '🦊', '🐱', '🐶', '🐼', '🦁', '🐧', '🦄',
