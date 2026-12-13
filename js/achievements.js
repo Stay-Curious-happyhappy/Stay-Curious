@@ -1,7 +1,5 @@
 // js/achievements.js
 import { escapeHtml } from './config.js';
-import { evaluateAllBadgesWithDates } from './achievements.js';
-import { checkAndCelebrateNewBadges } from './badgeCelebration.js';
 
 export const AVATAR_EMOJIS = [
   '🦉', '🦊', '🐱', '🐶', '🐼', '🦁', '🐧', '🦄',
