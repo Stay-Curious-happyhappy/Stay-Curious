@@ -1,5 +1,6 @@
 // js/achievements.js
 import { escapeHtml } from './config.js';
+import { CUSTOM_BADGE_SVGS } from './badgeSvgs.js';
 
 export const AVATAR_EMOJIS = [
   '🦉', '🦊', '🐱', '🐶', '🐼', '🦁', '🐧', '🦄',
@@ -31,11 +32,10 @@ const RANK_PALETTES = {
 };
 
 // ==========================================
-// 全11種シンボル定義（X: 32, Y: 12.5〜28 内に統一配置）
+// 全11種シンボル定義（カスタムSVG未登録時のデフォルト表示用）
 // ==========================================
 function getSymbolInnerSvg(symbolKey, strokeColor) {
   switch (symbolKey) {
-    // 1. 角帽（学習セット数・クラス系）
     case 'cap':
       return `
         <g transform="translate(19, 13.5)">
@@ -45,8 +45,6 @@ function getSymbolInnerSvg(symbolKey, strokeColor) {
           <circle cx="23.5" cy="13.2" r="0.8" fill="${strokeColor}"/>
         </g>
       `;
-
-    // 2. 双葉（はじめて系）
     case 'sprout':
       return `
         <g transform="translate(21, 12.5) scale(0.95)">
@@ -56,8 +54,6 @@ function getSymbolInnerSvg(symbolKey, strokeColor) {
           <path d="M10.3672 3.5C10.3672 3.5 10.848 7.03773 10.8666 9C10.8814 10.5651 10.6166 13 10.6166 13" stroke="${strokeColor}" stroke-width="0.6" stroke-linecap="round" fill="none"/>
         </g>
       `;
-
-    // 3. 炎（連続学習日数・目標達成連続）
     case 'flame':
       return `
         <g transform="translate(26, 12.5) scale(0.75)">
@@ -65,8 +61,6 @@ function getSymbolInnerSvg(symbolKey, strokeColor) {
           <path d="M9.93993 12.2945C8.41668 10.279 9.09871 7.97915 9.4724 7.06267C9.52267 6.94208 9.38861 6.82838 9.28304 6.90246C8.62782 7.3607 7.28555 8.43911 6.6605 9.95682C5.81425 12.0086 5.87457 13.0129 6.37562 14.2395C6.67726 14.9785 6.32702 15.1353 6.15107 15.1628C5.98014 15.1904 5.82262 15.0733 5.69694 14.9509C5.33538 14.5941 5.07773 14.1407 4.95291 13.6417C4.9261 13.5349 4.79036 13.5056 4.72836 13.5935C4.25915 14.2601 4.01617 15.3299 4.00444 16.0862C3.96757 18.4239 5.84608 20.3189 8.1184 20.3189C10.9822 20.3189 13.0686 17.063 11.423 14.3411C10.9454 13.5487 10.4963 13.0301 9.93993 12.2945Z" stroke="${strokeColor}" stroke-width="1.05" fill="none"/>
         </g>
       `;
-
-    // 4. ファイル・フォルダ（作成セット数・整理・保存系）
     case 'folder':
       return `
         <g transform="translate(23, 13.5) scale(0.92)">
@@ -74,8 +68,6 @@ function getSymbolInnerSvg(symbolKey, strokeColor) {
           <path d="M0 5.5C0 4.11929 1.11929 3 2.5 3H16.5C17.8807 3 19 4.12027 19 5.50098" stroke="${strokeColor}" stroke-width="0.85" fill="none"/>
         </g>
       `;
-
-    // 5. 太陽（朝活・ランチ・週末・週間パーフェクト）
     case 'sun':
       return `
         <g transform="translate(24, 12.5) scale(0.73)">
@@ -83,16 +75,12 @@ function getSymbolInnerSvg(symbolKey, strokeColor) {
           <path d="M11 0.7V2.7M11 19.3V21.3M21.3 11H19.3M2.7 11H0.7M3.4 3.4L4.8 4.8M17.2 17.2L18.6 18.6M18.6 3.4L17.2 4.8M4.8 17.2L3.4 18.6" stroke="${strokeColor}" stroke-width="1.1" stroke-linecap="round"/>
         </g>
       `;
-
-    // 6. 月（深夜・夕暮れ学習）
     case 'moon':
       return `
         <g transform="translate(25, 13) scale(0.76)">
           <path d="M9.01656 0.778257C8.99206 0.681804 8.99119 0.580976 9.01401 0.484123C9.03683 0.38727 9.08269 0.297179 9.14778 0.221311C9.21288 0.145443 9.29534 0.0859815 9.38834 0.0478506C9.48134 0.00971972 9.5822 -0.00598332 9.68257 0.0020421C14.8983 0.416023 19 4.7261 19 9.98433C19 15.5163 14.4596 20 8.85766 20C7.08159 20.0007 5.33649 19.5406 3.7971 18.6659C2.25771 17.7911 0.978046 16.5323 0.0862336 15.0155C0.0365992 14.9314 0.00750783 14.8371 0.00127051 14.7399C-0.0049668 14.6428 0.0118219 14.5455 0.0503028 14.4559C0.0887837 14.3663 0.147896 14.2868 0.222945 14.2237C0.297993 14.1606 0.38691 14.1156 0.48263 14.0924C1.8341 13.7644 3.48307 13.2378 4.97907 12.4198C6.4776 11.5994 7.77666 10.511 8.50184 9.07874C9.9505 6.21844 9.56763 2.94832 9.01656 0.778257Z" stroke="${strokeColor}" stroke-width="1.05" fill="none"/>
         </g>
       `;
-
-    // 7. 鉛筆（作成カード枚数）
     case 'pencil':
       return `
         <g transform="translate(24.5, 13) scale(0.8)">
@@ -101,8 +89,6 @@ function getSymbolInnerSvg(symbolKey, strokeColor) {
           <path d="M15.707 0.203125L18.707 3.20312L16.6945 5.18892L13.7072 2.20011L15.707 0.203125Z" stroke="${strokeColor}" stroke-width="1.0" fill="none"/>
         </g>
       `;
-
-    // 8. 開いた本（累計解答数・1日突破）
     case 'book':
       return `
         <g transform="translate(21, 13.5)">
@@ -110,8 +96,6 @@ function getSymbolInnerSvg(symbolKey, strokeColor) {
           <path d="M2.5 3.2H5.5M2.5 5.5H7.5M2.5 7.8H6.5M19.5 3.2H16.5M19.5 5.5H14.5M19.5 7.8H15.5" stroke="${strokeColor}" stroke-width="0.7" stroke-linecap="round"/>
         </g>
       `;
-
-    // 9. カレンダー（連続学習週数・スピード/マラソン系）
     case 'calendar':
       return `
         <g transform="translate(24, 13) scale(0.88)">
@@ -127,8 +111,6 @@ function getSymbolInnerSvg(symbolKey, strokeColor) {
           <circle cx="13.5" cy="13.5" r="0.8" fill="${strokeColor}"/>
         </g>
       `;
-
-    // 10. 盾（連続正解・リベンジ・反復定着）
     case 'shield':
       return `
         <g transform="translate(24.5, 12.5) scale(0.82)">
@@ -137,8 +119,6 @@ function getSymbolInnerSvg(symbolKey, strokeColor) {
           <path d="M9 5.5V12.5M7 8.5H11" stroke="${strokeColor}" stroke-width="0.8" stroke-linecap="round"/>
         </g>
       `;
-
-    // 11. 王冠（パーフェクト・デイリー目標達成）
     case 'crown':
     default:
       return `
@@ -156,15 +136,47 @@ function getSymbolInnerSvg(symbolKey, strokeColor) {
 }
 
 // ==========================================
-// 64x64 月桂冠メダルSVG生成ビルダー（未獲得時はロック表示＋グレースケール）
+// カスタムSVGサニタイズ＆サイズ自動フィットヘルパー
 // ==========================================
-export function renderBadgeMedalSvg({ symbolKey = 'cap', rank = 'gold', numberText = '', isUnlocked = true, sizeClass = 'w-14 h-14' }) {
+function formatCustomBadgeSvg(rawSvg, isUnlocked, sizeClass) {
+  const trimmed = String(rawSvg || '').trim();
+  if (!trimmed || !trimmed.startsWith('<svg')) return null;
+
+  const stateClass = isUnlocked
+    ? `${sizeClass} shrink-0 select-none drop-shadow-2xs`
+    : `${sizeClass} shrink-0 select-none opacity-65 grayscale`;
+
+  // <svg ...> タグ内の固定 width / height を除去して Tailwind の sizeClass に自動フィットさせる
+  return trimmed.replace(/<svg\b([^>]*)>/i, (_, attrs) => {
+    let cleanedAttrs = attrs
+      .replace(/\s+width\s*=\s*["'][^"']*["']/gi, '')
+      .replace(/\s+height\s*=\s*["'][^"']*["']/gi, '');
+
+    if (/\bclass\s*=\s*["']/i.test(cleanedAttrs)) {
+      cleanedAttrs = cleanedAttrs.replace(/\bclass\s*=\s*["']([^"']*)["']/i, `class="$1 ${stateClass}"`);
+    } else {
+      cleanedAttrs += ` class="${stateClass}"`;
+    }
+    return `<svg${cleanedAttrs}>`;
+  });
+}
+
+// ==========================================
+// バッジSVG描画ビルダー（カスタムSVG優先 → 未登録時はデフォルト月桂冠に自動フォールバック）
+// ==========================================
+export function renderBadgeMedalSvg({ id = '', symbolKey = 'cap', rank = 'gold', numberText = '', isUnlocked = true, sizeClass = 'w-14 h-14' }) {
+  // 1. badgeSvgs.js にカスタムSVGが登録されていればそちらを優先描画
+  if (id && CUSTOM_BADGE_SVGS[id]) {
+    const customHtml = formatCustomBadgeSvg(CUSTOM_BADGE_SVGS[id], isUnlocked, sizeClass);
+    if (customHtml) return customHtml;
+  }
+
+  // 2. 未登録（空欄）のバッジは従来の月桂冠メダルSVGを表示
   const palette = isUnlocked
     ? (RANK_PALETTES[rank] || RANK_PALETTES.gold)
     : { outer: '#CBD5E1', inner: '#94A3B8', stroke: '#475569' };
 
   const textStr = String(numberText || '');
-  // 文字数に応じてフォントサイズを自動最適化（64x64ビューポート内でX:14〜50に収める）
   let fontSize = 11.5;
   if (textStr.length >= 5) fontSize = 7.2;
   else if (textStr.length === 4) fontSize = 8.4;
@@ -182,14 +194,10 @@ export function renderBadgeMedalSvg({ symbolKey = 'cap', rank = 'gold', numberTe
 
   return `
     <svg viewBox="0 0 64 64" class="${sizeClass} shrink-0 select-none ${isUnlocked ? 'drop-shadow-2xs' : 'opacity-75 grayscale'}" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <!-- 外側・内側の二重メダル円（不透明度50%重ね） -->
       <circle cx="32" cy="32" r="30" fill="${palette.outer}" fill-opacity="0.5"/>
       <circle cx="32" cy="32" r="28" fill="${palette.inner}" fill-opacity="0.5"/>
       <circle cx="32" cy="32" r="28" stroke="${palette.stroke}" stroke-width="0.5" stroke-opacity="0.25"/>
-
-      <!-- 共通ベース：左右の月桂冠 -->
       <g stroke="${palette.stroke}" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
-        <!-- 左側の茎と葉 -->
         <path d="M27.5 55.5C19.5 52.2 13.8 44.5 13.2 35.2C12.7 27.6 15.6 20.5 20.4 15.2"/>
         <path d="M19.8 16.5C17.2 16.8 15.5 18.5 15.6 20.5C17.6 20.3 19.3 18.6 19.8 16.5Z"/>
         <path d="M16.5 22.2C13.8 22.8 12.2 24.8 12.6 27.0C14.7 26.5 16.3 24.5 16.5 22.2Z"/>
@@ -197,8 +205,6 @@ export function renderBadgeMedalSvg({ symbolKey = 'cap', rank = 'gold', numberTe
         <path d="M13.6 36.0C11.1 37.5 10.3 40.0 11.5 42.0C13.5 40.7 14.2 38.2 13.6 36.0Z"/>
         <path d="M15.0 43.0C12.9 45.0 12.7 47.6 14.3 49.3C16.0 47.6 16.2 45.0 15.0 43.0Z"/>
         <path d="M18.6 49.2C17.1 51.6 17.5 54.2 19.5 55.5C20.8 53.4 20.4 50.8 18.6 49.2Z"/>
-
-        <!-- 右側の茎と葉 -->
         <path d="M36.5 55.5C44.5 52.2 50.2 44.5 50.8 35.2C51.3 27.6 48.4 20.5 43.6 15.2"/>
         <path d="M44.2 16.5C46.8 16.8 48.5 18.5 48.4 20.5C46.4 20.3 44.7 18.6 44.2 16.5Z"/>
         <path d="M47.5 22.2C50.2 22.8 51.8 24.8 51.4 27.0C49.3 26.5 47.7 24.5 47.5 22.2Z"/>
@@ -206,17 +212,11 @@ export function renderBadgeMedalSvg({ symbolKey = 'cap', rank = 'gold', numberTe
         <path d="M50.4 36.0C52.9 37.5 53.7 40.0 52.5 42.0C50.5 40.7 49.8 38.2 50.4 36.0Z"/>
         <path d="M49.0 43.0C51.1 45.0 51.3 47.6 49.7 49.3C48.0 47.6 47.8 45.0 49.0 43.0Z"/>
         <path d="M45.4 49.2C46.9 51.6 46.5 54.2 44.5 55.5C43.2 53.4 43.6 50.8 45.4 49.2Z"/>
-
-        <!-- 下部のリボン結び -->
         <path d="M27.5 55.5L32 53.5L36.5 55.5"/>
         <path d="M29.2 55.0L27.5 58.2"/>
         <path d="M34.8 55.0L36.5 58.2"/>
       </g>
-
-      <!-- 上部カテゴリ固有シンボル（X:19〜45, Y:12.5〜28） -->
       ${symbolSvg}
-
-      <!-- 中央可変テキスト（X:14〜50, Y:29.5〜45.5） -->
       <text
         x="32"
         y="39.5"
@@ -264,7 +264,7 @@ const CREATED_CARDS_STEPS = [10, 30, 50, 100, 200, 300, 500, 750, 1000, 1500, 20
 const DECK_COUNT_STEPS = [1, 3, 5, 10, 15, 20, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300, 400, 500, 1000];
 
 // ==========================================
-// セクションメタ情報（全9セクション・合計174個）
+// セクションメタ情報（全10セクション・合計174個）
 // ==========================================
 const BADGE_SECTIONS = [
   { key: 'learning_milestones', group: 'learning', title: '🎯 学習・はじめて＆基本達成', subtitle: 'アプリの第一歩と基本的な達成記録（10個）' },
@@ -432,7 +432,7 @@ export function buildAllBadgesCatalog() {
     });
   });
 
-  // 10. 学習セット数（20個：1,000個は特別ゴールドメダル仕様）
+  // 10. 学習セット数（20個）
   DECK_COUNT_STEPS.forEach((cnt, idx) => {
     const isSpecial1k = cnt === 1000;
     list.push({
@@ -483,9 +483,6 @@ function saveStoredEarnedDates(userId, mapObj) {
   }
 }
 
-/**
- * 過去全履歴から全174個のバッジの獲得日（YYYY-MM-DD）を自動算出し、永続保存とマージして返す
- */
 export function evaluateAllBadgesWithDates({
   userId,
   logsAsc = [],
@@ -508,28 +505,26 @@ export function evaluateAllBadgesWithDates({
     }
   };
 
-  // 参加クラスIDセット（クラスセット学習判定用）
   const joinedClassIds = new Set(
     joinedClassesAsc.map(c => c.class_id || c.id).filter(Boolean)
   );
 
-  // --- A. 学習ログ（昇順）から全獲得日を逆算 ---
   const studiedDeckSet = new Set();
   const dailyCountMap = {};
-  const dailyHourlyBuckets = {}; // { 'YYYY-MM-DD': { lunch: 0, evening: 0 } }
+  const dailyHourlyBuckets = {};
   const deckSessionStats = {};
-  const deckStudiedDatesMap = {}; // { deckId: Set('YYYY-MM-DD') }
+  const deckStudiedDatesMap = {};
   const activeDatesAsc = [];
   const activeDateSeen = new Set();
 
   let runningCombo = 0;
   let sessionCount = 0;
   let prevLogTime = null;
-  const recentTimestamps = []; // スピードスター判定用（直近15問のタイムスタンプ）
+  const recentTimestamps = [];
 
   const wrongCardIdsEver = new Set();
-  const dailyWrongCardIds = {}; // { 'YYYY-MM-DD': Set(cardId) }
-  const dailyRevengeStreak = {}; // { 'YYYY-MM-DD': number }
+  const dailyWrongCardIds = {};
+  const dailyRevengeStreak = {};
   let revengeCorrectTotal = 0;
   let perfectSessionCount = 0;
   let classStudiedSolved = 0;
@@ -546,7 +541,6 @@ export function evaluateAllBadgesWithDates({
     const deckId = log.cards?.deck_id;
     const deckClassId = log.cards?.decks?.class_id || log.class_id;
 
-    // 1. 基本＆時間帯系
     if (idx === 0) recordDate('first_study', dStr);
     if (hour >= 5 && hour < 9) recordDate('early_bird_study', dStr);
     if (hour >= 0 && hour < 3) recordDate('night_owl_study', dStr);
@@ -561,7 +555,6 @@ export function evaluateAllBadgesWithDates({
       if (dailyHourlyBuckets[dStr].evening === 10) recordDate('evening_study', dStr);
     }
 
-    // 2. スピードスター（1分間に15問以上）
     if (!isNaN(ts)) {
       recentTimestamps.push(ts);
       while (recentTimestamps.length > 0 && ts - recentTimestamps[0] > 60 * 1000) {
@@ -571,7 +564,6 @@ export function evaluateAllBadgesWithDates({
         recordDate('speed_star', dStr);
       }
 
-      // 連続セッション演習数（15分以内の間隔を同一セッションとみなす）
       if (prevLogTime !== null && ts - prevLogTime <= 15 * 60 * 1000) {
         sessionCount++;
       } else {
@@ -582,7 +574,6 @@ export function evaluateAllBadgesWithDates({
       if (sessionCount >= 100) recordDate('session_marathon_100', dStr);
     }
 
-    // 3. 連続正解コンボ
     if (log.is_correct) {
       runningCombo++;
       if (runningCombo >= 10) recordDate('combo_10', dStr);
@@ -593,7 +584,6 @@ export function evaluateAllBadgesWithDates({
       runningCombo = 0;
     }
 
-    // 4. 苦手克服・リベンジ判定
     if (!dailyWrongCardIds[dStr]) dailyWrongCardIds[dStr] = new Set();
     if (!log.is_correct) {
       if (cardId) {
@@ -612,13 +602,11 @@ export function evaluateAllBadgesWithDates({
       }
     }
 
-    // 5. 累計解答数ステップ
     const solvedSoFar = idx + 1;
     SOLVED_STEPS.forEach(step => {
       if (solvedSoFar === step) recordDate(`total_solved_${step}`, dStr);
     });
 
-    // 6. セット別統計・反復学習・パーフェクト判定
     if (deckId) {
       if (!studiedDeckSet.has(deckId)) {
         studiedDeckSet.add(deckId);
@@ -656,14 +644,12 @@ export function evaluateAllBadgesWithDates({
       }
     }
 
-    // 7. クラスセット学習数
     if (deckClassId && joinedClassIds.has(deckClassId)) {
       classStudiedSolved++;
       if (classStudiedSolved >= 50) recordDate('class_study_50', dStr);
       if (classStudiedSolved >= 300) recordDate('class_study_300', dStr);
     }
 
-    // 8. 1日の解答数・デイリー目標達成
     dailyCountMap[dStr] = (dailyCountMap[dStr] || 0) + 1;
     if (dailyCountMap[dStr] > maxDailySolved) maxDailySolved = dailyCountMap[dStr];
     if (dailyCountMap[dStr] === dailyGoal) recordDate('first_daily_goal', dStr);
@@ -676,7 +662,6 @@ export function evaluateAllBadgesWithDates({
     }
   });
 
-  // --- B. 連続学習日数・週数・週末・週間パーフェクト・目標連続を算出 ---
   let maxStreakDays = 0;
   let runningStreak = 0;
   let prevDateObj = null;
@@ -688,7 +673,7 @@ export function evaluateAllBadgesWithDates({
 
   activeDatesAsc.forEach(dStr => {
     const curObj = new Date(`${dStr}T00:00:00`);
-    const dayOfWeek = curObj.getDay(); // 0:日, 6:土
+    const dayOfWeek = curObj.getDay();
 
     if (prevDateObj) {
       const diff = Math.round((curObj - prevDateObj) / (1000 * 60 * 60 * 24));
@@ -697,14 +682,11 @@ export function evaluateAllBadgesWithDates({
       runningStreak = 1;
     }
     prevDateObj = curObj;
-
     if (runningStreak > maxStreakDays) maxStreakDays = runningStreak;
 
-    // 週末ウォリアー（日曜日に到達し、かつ連続2日以上＝土日両方学習）
     if (dayOfWeek === 0 && runningStreak >= 2) {
       recordDate('weekend_warrior', dStr);
     }
-    // 週間パーフェクト（日曜日に到達し、かつ連続7日以上＝月〜日皆勤）
     if (dayOfWeek === 0 && runningStreak >= 7) {
       recordDate('weekly_perfect_7', dStr);
     }
@@ -717,7 +699,6 @@ export function evaluateAllBadgesWithDates({
       if (weeksReached >= wStep) recordDate(`streak_weeks_${wStep}`, dStr);
     });
 
-    // デイリー目標達成日の連続＆累計カウント
     if ((dailyCountMap[dStr] || 0) >= dailyGoal) {
       totalGoalDays++;
       if (totalGoalDays >= 50) recordDate('goal_total_50', dStr);
@@ -730,14 +711,12 @@ export function evaluateAllBadgesWithDates({
       }
       prevGoalDateObj = curObj;
       if (runningGoalStreak > maxGoalStreakDays) maxGoalStreakDays = runningGoalStreak;
-
       if (runningGoalStreak >= 3) recordDate('goal_streak_3', dStr);
       if (runningGoalStreak >= 7) recordDate('goal_streak_7', dStr);
       if (runningGoalStreak >= 30) recordDate('goal_streak_30', dStr);
     }
   });
 
-  // --- C. 作成系・保存系・整理系（昇順）から獲得日を逆算 ---
   myDecksAsc.forEach((d, idx) => {
     const dStr = toYmd(d.created_at) || todayStr;
     if (idx === 0) recordDate('first_deck', dStr);
@@ -776,7 +755,6 @@ export function evaluateAllBadgesWithDates({
     if (idx + 1 === 20) recordDate('saved_decks_20', dStr);
   });
 
-  // 永続保存とマージ（一度獲得した日付は絶対に消さない）
   const mergedDates = { ...computedDates, ...storedDates };
   Object.keys(computedDates).forEach(k => {
     if (!mergedDates[k]) mergedDates[k] = computedDates[k];
@@ -821,7 +799,7 @@ export function evaluateAllBadgesWithDates({
 }
 
 // ==========================================
-// 1枚のバッジカードHTML生成ヘルパー（64x64月桂冠メダルSVG統合版）
+// 1枚のバッジカードHTML生成ヘルパー
 // ==========================================
 function renderSingleBadgeCardHtml(b) {
   const rankCardStyles = {
@@ -831,9 +809,10 @@ function renderSingleBadgeCardHtml(b) {
     emerald: { card: 'bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/60 border-emerald-300', datePill: 'bg-emerald-100 text-emerald-800' },
     royal:   { card: 'bg-gradient-to-br from-blue-50/90 via-white to-indigo-50/60 border-blue-300', datePill: 'bg-blue-100 text-blue-800' }
   };
-
   const accent = rankCardStyles[b.rank] || rankCardStyles.gold;
+
   const medalSvg = renderBadgeMedalSvg({
+    id: b.id,
     symbolKey: b.symbolKey,
     rank: b.rank,
     numberText: b.numberText,
@@ -886,7 +865,6 @@ function renderSingleBadgeCardHtml(b) {
   `;
 }
 
-// 折りたたみ時に表示するスマートピックアップ（最大4枚：直近の獲得済み＋次の目標）
 function pickPreviewBadges(items, limit = 4) {
   if (items.length <= limit) return items;
   const unlocked = items.filter(x => x.isUnlocked);
@@ -899,13 +877,13 @@ function pickPreviewBadges(items, limit = 4) {
 }
 
 const expandedSectionKeys = new Set();
-
 if (typeof window !== 'undefined') {
   window.toggleBadgeSectionExpand = function(sectionKey) {
     const previewEl = document.getElementById(`badge-sec-preview-${sectionKey}`);
     const fullEl = document.getElementById(`badge-sec-full-${sectionKey}`);
     const btnEl = document.getElementById(`badge-sec-btn-${sectionKey}`);
     if (!previewEl || !fullEl || !btnEl) return;
+
     const isExpanded = expandedSectionKeys.has(sectionKey);
     if (isExpanded) {
       expandedSectionKeys.delete(sectionKey);
@@ -921,16 +899,15 @@ if (typeof window !== 'undefined') {
   };
 }
 
-/**
- * バッジ一覧のHTML描画（項目別セクション整理＋スマート折りたたみ対応）
- */
 export function renderBadgesCollectionHtml(evaluatedBadges, filterGroup = 'all', onlyUnlocked = false) {
   const targetSections = BADGE_SECTIONS.filter(sec => filterGroup === 'all' || sec.group === filterGroup);
+
   const sectionsHtml = targetSections.map(sec => {
     const allInSection = evaluatedBadges.filter(b => b.sectionKey === sec.key);
     const unlockedCount = allInSection.filter(b => b.isUnlocked).length;
     const totalCount = allInSection.length;
     const pct = totalCount > 0 ? Math.round((unlockedCount / totalCount) * 100) : 0;
+
     const visibleItems = onlyUnlocked ? allInSection.filter(b => b.isUnlocked) : allInSection;
     if (onlyUnlocked && visibleItems.length === 0) return '';
 
@@ -941,7 +918,6 @@ export function renderBadgesCollectionHtml(evaluatedBadges, filterGroup = 'all',
 
     return `
       <div class="col-span-full bg-slate-50/70 border border-slate-200/80 rounded-2xl p-4 space-y-3.5">
-        <!-- セクションヘッダー -->
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
@@ -971,12 +947,10 @@ export function renderBadgesCollectionHtml(evaluatedBadges, filterGroup = 'all',
           </div>
         </div>
 
-        <!-- プレビュー表示（通常時は直近獲得＋次の目標の4枚のみ） -->
         <div id="badge-sec-preview-${sec.key}" class="${isExpanded ? 'hidden' : ''} grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           ${previewItems.map(renderSingleBadgeCardHtml).join('')}
         </div>
 
-        <!-- 全件展開表示 -->
         ${hasMore ? `
           <div id="badge-sec-full-${sec.key}" class="${isExpanded ? '' : 'hidden'} grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             ${visibleItems.map(renderSingleBadgeCardHtml).join('')}
@@ -989,12 +963,10 @@ export function renderBadgesCollectionHtml(evaluatedBadges, filterGroup = 'all',
   if (!sectionsHtml) {
     return `<p class="col-span-full text-xs text-slate-400 py-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200">条件に一致するバッジがまだありません。学習を進めてバッジを集めよう！</p>`;
   }
+
   return sectionsHtml;
 }
 
-// ==========================================
-// 作成者プロフィール画面（creator.js）との後方互換用エクスポート
-// ==========================================
 export function evaluateAchievements(metrics = {}) {
   const streak = Number(metrics.streak || 0);
   const solved = Number(metrics.solved || 0);
@@ -1029,10 +1001,10 @@ export function renderAchievementCardsHtml(evaluatedList = []) {
   if (unlocked.length === 0) {
     return `<p class="col-span-full text-xs text-slate-400 py-4 text-center">まだ獲得しているバッジはありません。</p>`;
   }
-
   return unlocked.slice(0, 12).map(b => `
     <div class="p-3 rounded-2xl border border-indigo-200 bg-indigo-50/40 flex items-center gap-2.5">
       ${renderBadgeMedalSvg({
+        id: b.id,
         symbolKey: b.symbolKey,
         rank: b.rank,
         numberText: b.numberText,
