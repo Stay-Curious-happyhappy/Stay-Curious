@@ -136,9 +136,38 @@ function getSymbolInnerSvg(symbolKey, strokeColor) {
 }
 
 // ==========================================
-// カスタムSVGサニタイズ＆サイズ自動フィットヘルパー
+// カスタムSVGサニタイズ＆ランク自動配色＆サイズ自動フィットヘルパー
 // ==========================================
-function formatCustomBadgeSvg(rawSvg, isUnlocked, sizeClass) {
+function applyRankColorsToCustomSvg(svgHtml, rank) {
+  const palette = RANK_PALETTES[rank] || RANK_PALETTES.gold;
+  let circleCount = 0;
+
+  return svgHtml.replace(/<circle\b[^>]*>/gi, (circleTag) => {
+    circleCount++;
+    if (circleCount > 2) return circleTag;
+
+    const targetFill = circleCount === 1 ? palette.outer : palette.inner;
+    let updated = circleTag;
+
+    // fill="..." をランク色に上書き（なければ追加）
+    if (/\bfill\s*=\s*["'][^"']*["']/i.test(updated)) {
+      updated = updated.replace(/\bfill\s*=\s*["'][^"']*["']/i, `fill="${targetFill}"`);
+    } else {
+      updated = updated.replace(/\/?>$/, (end) => ` fill="${targetFill}"${end}`);
+    }
+
+    // fill-opacity="..." を 0.5 に統一（なければ追加）
+    if (/\bfill-opacity\s*=\s*["'][^"']*["']/i.test(updated)) {
+      updated = updated.replace(/\bfill-opacity\s*=\s*["'][^"']*["']/i, `fill-opacity="0.5"`);
+    } else {
+      updated = updated.replace(/\/?>$/, (end) => ` fill-opacity="0.5"${end}`);
+    }
+
+    return updated;
+  });
+}
+
+function formatCustomBadgeSvg(rawSvg, rank, isUnlocked, sizeClass) {
   const trimmed = String(rawSvg || '').trim();
   if (!trimmed || !trimmed.startsWith('<svg')) return null;
 
@@ -146,12 +175,14 @@ function formatCustomBadgeSvg(rawSvg, isUnlocked, sizeClass) {
     ? `${sizeClass} shrink-0 select-none drop-shadow-2xs`
     : `${sizeClass} shrink-0 select-none opacity-65 grayscale`;
 
-  // <svg ...> タグ内の固定 width / height を除去して Tailwind の sizeClass に自動フィットさせる
-  return trimmed.replace(/<svg\b([^>]*)>/i, (_, attrs) => {
+  // 1. 最初の2つの <circle> をバッジのランク色に自動置換
+  const recolored = applyRankColorsToCustomSvg(trimmed, rank);
+
+  // 2. <svg ...> タグ内の固定 width / height を除去して Tailwind の sizeClass に自動フィットさせる
+  return recolored.replace(/<svg\b([^>]*)>/i, (_, attrs) => {
     let cleanedAttrs = attrs
       .replace(/\s+width\s*=\s*["'][^"']*["']/gi, '')
       .replace(/\s+height\s*=\s*["'][^"']*["']/gi, '');
-
     if (/\bclass\s*=\s*["']/i.test(cleanedAttrs)) {
       cleanedAttrs = cleanedAttrs.replace(/\bclass\s*=\s*["']([^"']*)["']/i, `class="$1 ${stateClass}"`);
     } else {
@@ -165,11 +196,12 @@ function formatCustomBadgeSvg(rawSvg, isUnlocked, sizeClass) {
 // バッジSVG描画ビルダー（カスタムSVG優先 → 未登録時はデフォルト月桂冠に自動フォールバック）
 // ==========================================
 export function renderBadgeMedalSvg({ id = '', symbolKey = 'cap', rank = 'gold', numberText = '', isUnlocked = true, sizeClass = 'w-14 h-14' }) {
-  // 1. badgeSvgs.js にカスタムSVGが登録されていればそちらを優先描画
+  // 1. badgeSvgs.js にカスタムSVGが登録されていればそちらを優先描画（ランク色も自動適用）
   if (id && CUSTOM_BADGE_SVGS[id]) {
-    const customHtml = formatCustomBadgeSvg(CUSTOM_BADGE_SVGS[id], isUnlocked, sizeClass);
+    const customHtml = formatCustomBadgeSvg(CUSTOM_BADGE_SVGS[id], rank, isUnlocked, sizeClass);
     if (customHtml) return customHtml;
   }
+  
 
   // 2. 未登録（空欄）のバッジは従来の月桂冠メダルSVGを表示
   const palette = isUnlocked
