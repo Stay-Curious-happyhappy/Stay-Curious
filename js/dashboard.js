@@ -7,6 +7,7 @@ import { showView, switchDashboardSubView, getInitialRouteFromUrl, updateUrlPara
 import { sortByRecentUsage, getRecentDeckIdsFromStorage } from './recentTracker.js';
 import { initGlobalSearchEvents, invalidateGlobalSearchCache } from './globalSearch.js';
 import { evaluateAllBadgesWithDates, renderBadgesCollectionHtml } from './achievements.js';
+import { checkAndCelebrateNewBadges } from './badgeCelebration.js';
 import { loadMyClasses, openClassPage, renderLibraryClassesList } from './classes.js';
 import { loadMyFolders, openFolderPage, renderLibraryFoldersList } from './folders.js';
 import { initDeckMergeEvents } from './deckMerge.js';
@@ -1060,6 +1061,16 @@ export async function loadLearningStats() {
     joinedClassesAsc: joinedOtherClasses,
     savedDecksAsc: savedDecksRows || [],
     dailyGoal
+  });
+
+  checkAndCelebrateNewBadges(uid, cachedEvaluatedBadges, {
+    onNavigateBadges: () => {
+      switchDashboardSubView('stats', true);
+      showView('dashboard');
+      setTimeout(() => {
+        document.getElementById('stats-achievements-grid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+    }
   });
 
   const unlockedCount = cachedEvaluatedBadges.filter(b => b.isUnlocked).length;
