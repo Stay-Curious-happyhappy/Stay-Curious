@@ -899,6 +899,14 @@ if (typeof window !== 'undefined') {
   };
 }
 
+let badgeSvgRenderSeq = 0;
+function scopeBadgeSvgIds(html) {
+  const prefix = `bsvg_${++badgeSvgRenderSeq}_`;
+  return html
+    .replace(/\bid="([^"]+)"/g, (_, id) => `id="${prefix}${id}"`)
+    .replace(/\burl\(#([^)]+)\)/g, (_, id) => `url(#${prefix}${id})`);
+}
+
 export function renderBadgesCollectionHtml(evaluatedBadges, filterGroup = 'all', onlyUnlocked = false) {
   const targetSections = BADGE_SECTIONS.filter(sec => filterGroup === 'all' || sec.group === filterGroup);
 
@@ -948,12 +956,12 @@ export function renderBadgesCollectionHtml(evaluatedBadges, filterGroup = 'all',
         </div>
 
         <div id="badge-sec-preview-${sec.key}" class="${isExpanded ? 'hidden' : ''} grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          ${previewItems.map(renderSingleBadgeCardHtml).join('')}
+          ${previewItems.map(b => scopeBadgeSvgIds(renderSingleBadgeCardHtml(b))).join('')}
         </div>
 
         ${hasMore ? `
           <div id="badge-sec-full-${sec.key}" class="${isExpanded ? '' : 'hidden'} grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            ${visibleItems.map(renderSingleBadgeCardHtml).join('')}
+            ${visibleItems.map(b => scopeBadgeSvgIds(renderSingleBadgeCardHtml(b))).join('')}
           </div>
         ` : ''}
       </div>
