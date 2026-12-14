@@ -10,11 +10,58 @@ let routeHandlers = {
   openFolderPage: null
 };
 
-// 直前の遷移元コンテキスト（詳細画面の「← 〇〇に戻る」用）
+// 直前の遷移元コンテキスト（詳細画面の「← 〇〇に戻る」＆スクロール位置復元用）
 let returnContext = null;
+
+// 画面ごとの直前スクロール位置メモ
+const scrollPositionsByKey = new Map();
+const EXTERNAL_SCROLL_KEY = 'sc_external_return_scroll';
+
+function getCurrentPageKey() {
+  return window.location.search || '__home__';
+}
+
+function saveCurrentScrollPosition() {
+  const y = window.scrollY || 0;
+  scrollPositionsByKey.set(getCurrentPageKey(), y);
+  try {
+    sessionStorage.setItem(
+      EXTERNAL_SCROLL_KEY,
+      JSON.stringify({ key: getCurrentPageKey(), scrollY: y, ts: Date.now() })
+    );
+  } catch {}
+}
 
 function scrollToPageTop() {
   window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+}
+
+export function restoreScrollPosition(targetY = 0) {
+  const y = Math.max(0, Number(targetY) || 0);
+  if (y <= 0) return;
+  requestAnimationFrame(() => {
+    window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+    setTimeout(() => {
+      window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+    }, 80);
+    setTimeout(() => {
+      window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+    }, 250);
+  });
+}
+
+/**
+ * 別サイトや他タブから戻ってきたときに直前のスクロール位置を復元する
+ */
+export function restoreExternalReturnScrollIfAny() {
+  try {
+    const raw = sessionStorage.getItem(EXTERNAL_SCROLL_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (saved && saved.key === getCurrentPageKey() && saved.scrollY > 0) {
+      restoreScrollPosition(saved.scrollY);
+    }
+  } catch {}
 }
 
 export function registerRouteHandlers(handlers) {
@@ -36,6 +83,9 @@ export function getInitialRouteFromUrl() {
 }
 
 export function updateUrlParams(paramsObj, replace = false) {
+  if (!replace) {
+    saveCurrentScrollPosition();
+  }
   const url = new URL(window.location.href);
   url.search = '';
   Object.entries(paramsObj).forEach(([key, val]) => {
@@ -49,45 +99,46 @@ export function updateUrlParams(paramsObj, replace = false) {
 
 /**
  * 現在表示中の画面から「次に開く詳細画面の戻り先コンテキスト」を自動生成して保存する
- * 詳細画面を開く直前（openDeck / openClassPage / openFolderPage / openCreatorPage）に呼ぶ
  */
 export function captureReturnContext(nextTarget = {}) {
+  const savedScrollY = window.scrollY || 0;
+  saveCurrentScrollPosition();
+
   const isShown = (id) => {
     const el = document.getElementById(id);
     return el && !el.classList.contains('hidden');
   };
 
-  // 1. クラス詳細から別の画面（単語帳や作成者ページなど）へ移動する場合
   if (isShown('class-detail-section') && state.currentClass && nextTarget.type !== 'class') {
     returnContext = {
       type: 'class',
       id: state.currentClass.id,
-      label: `← 「${state.currentClass.name}」に戻る`
+      label: `← 「${state.currentClass.name}」に戻る`,
+      scrollY: savedScrollY
     };
     return;
   }
 
-  // 2. フォルダ詳細から別の画面（単語帳や作成者ページなど）へ移動する場合
   if (isShown('folder-detail-section') && state.currentFolder && nextTarget.type !== 'folder') {
     returnContext = {
       type: 'folder',
       id: state.currentFolder.id,
-      label: `← 「${state.currentFolder.title}」に戻る`
+      label: `← 「${state.currentFolder.title}」に戻る`,
+      scrollY: savedScrollY
     };
     return;
   }
 
-  // 3. 単語帳詳細から作成者ページへ移動する場合
   if (isShown('deck-detail-section') && state.currentDeck && nextTarget.type !== 'deck') {
     returnContext = {
       type: 'deck',
       id: state.currentDeck.id,
-      label: `← 「${state.currentDeck.title}」に戻る`
+      label: `← 「${state.currentDeck.title}」に戻る`,
+      scrollY: savedScrollY
     };
     return;
   }
 
-  // 4. 作成者ページから単語帳詳細へ移動する場合
   if (isShown('creator-section') && nextTarget.type !== 'creator') {
     const creatorId = new URLSearchParams(window.location.search).get('creator');
     const creatorName = document.getElementById('creator-page-name')?.textContent?.trim();
@@ -95,74 +146,73 @@ export function captureReturnContext(nextTarget = {}) {
       returnContext = {
         type: 'creator',
         id: creatorId,
-        label: creatorName ? `← ${creatorName}さんのページに戻る` : '← 作成者ページに戻る'
+        label: creatorName ? `← ${creatorName}さんのページに戻る` : '← 作成者ページに戻る',
+        scrollY: savedScrollY
       };
       return;
     }
   }
 
-  // 5. ダッシュボード（ホーム / ライブラリ / カレンダー / レポート）から開く場合
   if (isShown('dashboard-section')) {
     if (isShown('dash-subview-home')) {
-      returnContext = { type: 'home', label: '← ホームに戻る' };
+      returnContext = { type: 'home', label: '← ホームに戻る', scrollY: savedScrollY };
       return;
     }
     if (isShown('dash-subview-calendar')) {
-      returnContext = { type: 'subview', subView: 'calendar', label: '← カレンダーに戻る' };
+      returnContext = { type: 'subview', subView: 'calendar', label: '← カレンダーに戻る', scrollY: savedScrollY };
       return;
     }
     if (isShown('dash-subview-stats')) {
-      returnContext = { type: 'subview', subView: 'stats', label: '← 学習レポートに戻る' };
+      returnContext = { type: 'subview', subView: 'stats', label: '← 学習レポートに戻る', scrollY: savedScrollY };
       return;
     }
     if (isShown('dash-subview-library')) {
       if (isShown('lib-pane-folders')) {
-        returnContext = { type: 'library', libTab: 'folders', label: '← ライブラリ（フォルダ）に戻る' };
+        returnContext = { type: 'library', libTab: 'folders', label: '← ライブラリ（フォルダ）に戻る', scrollY: savedScrollY };
       } else if (isShown('lib-pane-classes')) {
-        returnContext = { type: 'library', libTab: 'classes', label: '← ライブラリ（クラス）に戻る' };
+        returnContext = { type: 'library', libTab: 'classes', label: '← ライブラリ（クラス）に戻る', scrollY: savedScrollY };
       } else {
-        returnContext = { type: 'library', libTab: 'sets', label: '← ライブラリ（セット）に戻る' };
+        returnContext = { type: 'library', libTab: 'sets', label: '← ライブラリ（セット）に戻る', scrollY: savedScrollY };
       }
       return;
     }
   }
 
-  // URL直リンクなどで前画面がない場合はリセット（各画面のデフォルト戻り先を使う）
   returnContext = null;
 }
 
-/**
- * 各詳細画面の戻るボタンのラベルを現在の returnContext に合わせて更新する
- */
 export function applyReturnButtonLabel(btnId, fallbackLabel) {
   const btn = document.getElementById(btnId);
   if (!btn) return;
   btn.textContent = (returnContext && returnContext.label) ? returnContext.label : fallbackLabel;
 }
 
-/**
- * 記録された戻り先コンテキストに従って元の画面へ戻る（なければ指定のフォールバックタブへ）
- */
 export async function navigateBackSmart(fallbackLibTab = 'sets') {
   if (!state.currentUser) return;
   const ctx = returnContext;
   returnContext = null;
 
   if (ctx) {
+    const savedY = ctx.scrollY ?? 0;
+
     if (ctx.type === 'class' && ctx.id && routeHandlers.openClassPage) {
       await routeHandlers.openClassPage(ctx.id, false, true);
+      restoreScrollPosition(savedY);
       return;
     }
     if (ctx.type === 'folder' && ctx.id && routeHandlers.openFolderPage) {
       await routeHandlers.openFolderPage(ctx.id, false, true);
+      restoreScrollPosition(savedY);
       return;
     }
     if (ctx.type === 'deck' && ctx.id && routeHandlers.openDeck) {
       await routeHandlers.openDeck(ctx.id, null, false, null, true);
+      restoreScrollPosition(savedY);
       return;
     }
     if (ctx.type === 'creator' && ctx.id && routeHandlers.openCreatorPage) {
       await routeHandlers.openCreatorPage(ctx.id, false, true);
+      restoreScrollPosition(savedY);
       return;
     }
     if (ctx.type === 'home') {
@@ -172,6 +222,7 @@ export async function navigateBackSmart(fallbackLibTab = 'sets') {
       switchDashboardSubView('home', true);
       showView('dashboard');
       if (window.refreshDashboard) await window.refreshDashboard();
+      restoreScrollPosition(savedY);
       return;
     }
     if (ctx.type === 'subview' && ctx.subView) {
@@ -180,6 +231,7 @@ export async function navigateBackSmart(fallbackLibTab = 'sets') {
       state.currentFolder = null;
       switchDashboardSubView(ctx.subView, true);
       showView('dashboard');
+      restoreScrollPosition(savedY);
       return;
     }
     if (ctx.type === 'library') {
@@ -189,6 +241,7 @@ export async function navigateBackSmart(fallbackLibTab = 'sets') {
       switchDashboardSubView('library', true, false, { libTab: ctx.libTab || fallbackLibTab });
       showView('dashboard');
       if (window.refreshDashboard) await window.refreshDashboard();
+      restoreScrollPosition(savedY);
       return;
     }
   }
@@ -203,6 +256,7 @@ export async function navigateBackSmart(fallbackLibTab = 'sets') {
   }
   showView('dashboard');
   if (window.refreshDashboard) await window.refreshDashboard();
+  restoreScrollPosition(scrollPositionsByKey.get(getCurrentPageKey()) || 0);
 }
 
 export function switchDashboardSubView(subView = 'home', syncUrl = false, replace = false, extraParams = {}) {
@@ -291,9 +345,22 @@ export function showView(viewName) {
 }
 
 export function initRouterEvents() {
+  // 別サイト・他タブへ移動する瞬間にスクロール位置を保存し、戻ってきたら復元する
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      saveCurrentScrollPosition();
+    } else if (document.visibilityState === 'visible') {
+      restoreExternalReturnScrollIfAny();
+    }
+  });
+
+  window.addEventListener('pagehide', saveCurrentScrollPosition);
+  window.addEventListener('pageshow', restoreExternalReturnScrollIfAny);
+
   window.addEventListener('popstate', async () => {
     if (!state.currentUser) return;
     returnContext = null;
+    const savedY = scrollPositionsByKey.get(getCurrentPageKey()) || 0;
     const route = getInitialRouteFromUrl();
     if (route.classId && routeHandlers.openClassPage) {
       await routeHandlers.openClassPage(route.classId, true, true);
@@ -309,6 +376,7 @@ export function initRouterEvents() {
       switchDashboardSubView(route.tab || 'home', false, false, { libTab: route.libTab || 'sets' });
       showView('dashboard');
     }
+    restoreScrollPosition(savedY);
   });
 
   const goHome = async () => {
