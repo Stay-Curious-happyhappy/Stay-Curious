@@ -52,14 +52,20 @@ function ensureGoogleAuth() {
 }
 
 /**
- * Stay Curious のカードをスプレッドシート書き込み用の2次元配列に変換
- */
-/**
-- Stay Curious のカードをスプレッドシート書き込み用の2次元配列に変換
+ * Stay Curious のカードをスプレッドシート書き込み用の2次元配列に変換（5列: 表面・裏面・ページ番号・問題番号・タグ）
  */
 function buildSheetValues(cards) {
   const tsv = serializeCards(cards, '\t');
-  const rows = tsv.split('\n').map(line => line.split('\t'));
+  const rows = tsv.split('\n').map(line => {
+    const cols = line.split('\t');
+    return [
+      cols[0] || '',
+      cols[1] || '',
+      cols[2] || '',
+      cols[3] || '',
+      cols[4] || ''
+    ];
+  });
 
   // カードが0枚の場合は全5形式のサンプル行を自動挿入
   if (rows.length <= 1) {
@@ -73,7 +79,6 @@ function buildSheetValues(cards) {
   }
   return rows;
 }
-
 
 /**
  * 自分のGoogleドライブにスプレッドシートを直接作成してデータを書き込む
@@ -107,7 +112,7 @@ export async function createSpreadsheetInDrive() {
   const spreadsheetId = sheetData.spreadsheetId;
   const sheetId = sheetData.sheets[0].properties.sheetId;
 
-  // 2. 全カードデータを書き込み
+  // 2. 全カードデータを書き込み（A1:E）
   await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/Cards!A1?valueInputOption=USER_ENTERED`, {
     method: 'PUT',
     headers: {
@@ -117,7 +122,7 @@ export async function createSpreadsheetInDrive() {
     body: JSON.stringify({ values })
   });
 
-  // 3. ヘッダー装飾＆列幅自動調整
+  // 3. ヘッダー装飾＆5列分の列幅自動調整（A列〜E列: endIndex = 5）
   await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`, {
     method: 'POST',
     headers: {
@@ -128,7 +133,7 @@ export async function createSpreadsheetInDrive() {
       requests: [
         {
           repeatCell: {
-            range: { sheetId, startRowIndex: 0, endRowIndex: 1 },
+            range: { sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 5 },
             cell: {
               userEnteredFormat: {
                 backgroundColor: { red: 0.06, green: 0.72, blue: 0.5 },
@@ -140,7 +145,7 @@ export async function createSpreadsheetInDrive() {
         },
         {
           autoResizeDimensions: {
-            dimensions: { sheetId, dimension: 'COLUMNS', startIndex: 0, endIndex: 4 }
+            dimensions: { sheetId, dimension: 'COLUMNS', startIndex: 0, endIndex: 5 }
           }
         }
       ]
@@ -174,11 +179,11 @@ export async function listDriveSpreadsheets() {
 }
 
 /**
- * 指定したスプレッドシートから全行を取得してTSV文字列に変換
+ * 指定したスプレッドシートから全行（A1:E1000）を取得してTSV文字列に変換
  */
 export async function fetchSpreadsheetAsTsv(spreadsheetId) {
   const token = await ensureGoogleAuth();
-  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/A1:D1000`, {
+  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/A1:E1000`, {
     headers: { 'Authorization': `Bearer ${token}` }
   });
   const data = await res.json();
@@ -189,7 +194,7 @@ export async function fetchSpreadsheetAsTsv(spreadsheetId) {
 
   const rows = data.values || [];
   return rows.map(row => {
-    const cells = [row[0] || '', row[1] || '', row[2] || '', row[3] || ''];
+    const cells = [row[0] || '', row[1] || '', row[2] || '', row[3] || '', row[4] || ''];
     return cells.map(cell => {
       const str = String(cell);
       return (str.includes('\t') || str.includes('"') || str.includes('\n'))
