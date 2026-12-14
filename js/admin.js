@@ -499,29 +499,77 @@ function openUserDetailModal(userId) {
     </div>
 
     <div class="space-y-2">
-      <h4 class="font-extrabold text-slate-900">📚 作成した単語帳一覧（${userDecks.length}件）</h4>
+      <h4 class="font-extrabold text-slate-900">📚 作成した単語帳一覧（非公開含む全 ${userDecks.length}件）</h4>
       ${userDecks.length === 0
         ? `<p class="text-slate-400 p-4 text-center bg-slate-50 rounded-xl">まだ作成した単語帳がありません</p>`
         : userDecks.map((d) => `
-          <div class="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <p class="font-extrabold text-slate-900 truncate">${escapeHtml(d.title)}</p>
-              <p class="text-[11px] text-slate-500">
-                公開状態: <strong>${escapeHtml(d.visibility || 'private')}</strong>
-                ${d.is_featured ? ' ・ 🌟 ピックアップ中' : ''}
-              </p>
+          <div class="p-3 rounded-xl border border-slate-200 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="font-extrabold text-slate-900 truncate">${escapeHtml(d.title)}</p>
+                <p class="text-[11px] text-slate-500">
+                  公開状態: <strong>${escapeHtml(d.visibility || 'private')}</strong>
+                  ${d.is_featured ? ' ・ 🌟 ピックアップ中' : ''}
+                </p>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-modal-inspect-deck="${escapeHtml(d.id)}"
+                  class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-extrabold">
+                  🃏 カード閲覧
+                </button>
+                ${d.visibility === 'public' ? `
+                  <button type="button" data-modal-unpublish-deck="${escapeHtml(d.id)}"
+                    class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold">
+                    🔒 強制非公開
+                  </button>
+                ` : ''}
+              </div>
             </div>
-            ${d.visibility === 'public' ? `
-              <button type="button" data-modal-unpublish-deck="${escapeHtml(d.id)}"
-                class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold shrink-0">
-                🔒 強制非公開
-              </button>
-            ` : ''}
+            <div id="modal-deck-cards-${escapeHtml(d.id)}" class="hidden bg-slate-50 rounded-lg p-2.5 border border-slate-200 space-y-1.5 max-h-48 overflow-y-auto"></div>
           </div>
         `).join('')
       }
     </div>
   `;
+
+  // 非公開含むデッキ内カードの全件プレビュー
+  bodyEl.querySelectorAll('[data-modal-inspect-deck]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const deckId = btn.dataset.modalInspectDeck;
+      const box = document.getElementById(`modal-deck-cards-${deckId}`);
+      if (!box) return;
+      if (!box.classList.contains('hidden')) {
+        box.classList.add('hidden');
+        return;
+      }
+      box.classList.remove('hidden');
+      box.innerHTML = `<p class="text-[11px] text-slate-400">カードを読み込み中...</p>`;
+
+      const { data: cards, error } = await supabase
+        .from('cards')
+        .select('id, front, back, note, created_at')
+        .eq('deck_id', deckId)
+        .order('created_at', { ascending: true });
+
+      if (error) {
+        box.innerHTML = `<p class="text-[11px] text-rose-600">取得エラー: ${escapeHtml(error.message)}</p>`;
+        return;
+      }
+      if (!cards || cards.length === 0) {
+        box.innerHTML = `<p class="text-[11px] text-slate-400">カードが0枚です</p>`;
+        return;
+      }
+      box.innerHTML = `
+        <p class="text-[10px] font-extrabold text-slate-500 mb-1">全 ${cards.length} 枚</p>
+        ${cards.map((c, i) => `
+          <div class="bg-white p-2 rounded border border-slate-200/80 text-[11px] grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            <div><span class="text-slate-400 font-bold">#${i + 1} 表:</span> ${escapeHtml(c.front)}</div>
+            <div><span class="text-slate-400 font-bold">裏:</span> ${escapeHtml(c.back)}</div>
+          </div>
+        `).join('')}
+      `;
+    });
+  });
 
   bodyEl.querySelectorAll('[data-modal-unpublish-deck]').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -541,7 +589,6 @@ function openUserDetailModal(userId) {
 
   modal.classList.remove('hidden');
 }
-
 // ==========================================================================
 // 3. 🌟 運営ピックアップ単語帳管理
 // ==========================================================================
