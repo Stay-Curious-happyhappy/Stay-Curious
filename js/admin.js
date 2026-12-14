@@ -473,7 +473,7 @@ async function updateUserFlags(targetUserId, params) {
   }
 }
 
-function openUserDetailModal(userId) {
+async function openUserDetailModal(userId) {
   const modal = document.getElementById('admin-user-detail-modal');
   const titleEl = document.getElementById('admin-user-modal-title');
   const bodyEl = document.getElementById('admin-user-modal-body');
@@ -482,57 +482,133 @@ function openUserDetailModal(userId) {
   const user = allProfilesList.find((u) => u.id === userId);
   if (!user) return;
 
-  const userDecks = allDecksCache.filter((d) => d.user_id === userId);
-  titleEl.textContent = `👤 ${user.display_name || 'ユーザー'} の詳細情報`;
+  titleEl.textContent = `🕵️ ${user.display_name || 'ユーザー'} の完全調査ビュー`;
+  bodyEl.innerHTML = `<div class="py-10 text-center text-slate-400">全データを取得中...</div>`;
+  modal.classList.remove('hidden');
+
+  // 該当ユーザーの単語帳・フォルダ・クラス・直近学習ログを並列取得
+  const [
+    { data: userDecks },
+    { data: userFolders },
+    { data: userClasses },
+    { data: recentUserLogs }
+  ] = await Promise.all([
+    supabase.from('decks').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
+    supabase.from('folders').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
+    supabase.from('classes').select('*').eq('owner_id', userId).order('created_at', { ascending: false }),
+    supabase.from('learning_logs').select('reviewed_at, is_correct, cards(front, deck_id)').eq('user_id', userId).order('reviewed_at', { ascending: false }).limit(20)
+  ]);
+
+  const decksList = userDecks || [];
+  const foldersList = userFolders || [];
+  const classesList = userClasses || [];
+  const logsList = recentUserLogs || [];
 
   bodyEl.innerHTML = `
-    <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2">
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <p><span class="text-slate-400 font-bold">ユーザーID:</span> <code class="font-mono text-[11px]">${escapeHtml(user.id)}</code></p>
-        <p><span class="text-slate-400 font-bold">1日の目標:</span> <strong>${user.daily_goal || 20}問</strong></p>
-        <p><span class="text-slate-400 font-bold">利用規約同意日時:</span> ${user.terms_agreed_at ? new Date(user.terms_agreed_at).toLocaleString('ja-JP') : '未同意/未記録'}</p>
-        <p><span class="text-slate-400 font-bold">最終認証ログイン:</span> ${user.last_verified_login_at ? new Date(user.last_verified_login_at).toLocaleString('ja-JP') : '未記録'}</p>
+    <!-- 1. アカウント・プロフィール全情報 -->
+    <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
+      <div class="flex items-center gap-3">
+        ${user.avatar_url
+          ? `<a href="${escapeHtml(user.avatar_url)}" target="_blank" rel="noopener"><img src="${escapeHtml(user.avatar_url)}" class="w-14 h-14 rounded-2xl object-cover border border-slate-300"></a>`
+          : `<div class="w-14 h-14 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center text-2xl">${escapeHtml(user.avatar_emoji || '🦉')}</div>`
+        }
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-extrabold text-slate-900">${escapeHtml(user.display_name || 'ユーザー')} ${user.status_tag ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600">${escapeHtml(user.status_tag)}</span>` : ''}</p>
+          <p class="text-[11px] font-mono text-slate-500 break-all">ID: ${escapeHtml(user.id)}</p>
+        </div>
       </div>
-      ${user.goal_title ? `<p><span class="text-slate-400 font-bold">学習目標:</span> ${escapeHtml(user.goal_title)} ${user.goal_date ? `(${escapeHtml(user.goal_date)})` : ''}</p>` : ''}
-      ${user.bio ? `<p class="text-slate-700 bg-white p-2.5 rounded-xl border border-slate-200 whitespace-pre-wrap">${escapeHtml(user.bio)}</p>` : ''}
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
+        <p><span class="text-slate-400 font-bold">1日の目標:</span> <strong>${user.daily_goal || 20}問</strong></p>
+        <p><span class="text-slate-400 font-bold">規約同意日時:</span> ${user.terms_agreed_at ? new Date(user.terms_agreed_at).toLocaleString('ja-JP') : '未同意/未記録'}</p>
+        <p><span class="text-slate-400 font-bold">最終認証日時:</span> ${user.last_verified_login_at ? new Date(user.last_verified_login_at).toLocaleString('ja-JP') : '未記録'}</p>
+        <p><span class="text-slate-400 font-bold">学習目標:</span> ${escapeHtml(user.goal_title || '未設定')} ${user.goal_date ? `(${escapeHtml(user.goal_date)})` : ''}</p>
+      </div>
+
+      ${user.bio ? `<div class="bg-white p-2.5 rounded-xl border border-slate-200 text-slate-700 whitespace-pre-wrap">${escapeHtml(user.bio)}</div>` : ''}
       ${user.external_url ? `<p><span class="text-slate-400 font-bold">外部URL:</span> <a href="${escapeHtml(user.external_url)}" target="_blank" rel="noopener" class="text-indigo-600 underline break-all">${escapeHtml(user.external_url)}</a></p>` : ''}
+      ${Array.isArray(user.study_tags) && user.study_tags.length > 0 ? `<p><span class="text-slate-400 font-bold">学習タグ:</span> ${user.study_tags.map(t => `<span class="inline-block bg-white border border-slate-200 px-2 py-0.5 rounded mr-1">${escapeHtml(t)}</span>`).join('')}</p>` : ''}
     </div>
 
+    <!-- 2. 作成した全単語帳（非公開含む）＆中身プレビュー -->
     <div class="space-y-2">
-      <h4 class="font-extrabold text-slate-900">📚 作成した単語帳一覧（非公開含む全 ${userDecks.length}件）</h4>
-      ${userDecks.length === 0
-        ? `<p class="text-slate-400 p-4 text-center bg-slate-50 rounded-xl">まだ作成した単語帳がありません</p>`
-        : userDecks.map((d) => `
-          <div class="p-3 rounded-xl border border-slate-200 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <div class="min-w-0">
-                <p class="font-extrabold text-slate-900 truncate">${escapeHtml(d.title)}</p>
-                <p class="text-[11px] text-slate-500">
-                  公開状態: <strong>${escapeHtml(d.visibility || 'private')}</strong>
-                  ${d.is_featured ? ' ・ 🌟 ピックアップ中' : ''}
+      <h4 class="font-extrabold text-slate-900">📚 作成した単語帳一覧（非公開含む全 ${decksList.length}件）</h4>
+      ${decksList.length === 0
+        ? `<p class="text-slate-400 p-4 text-center bg-slate-50 rounded-xl">作成した単語帳はありません</p>`
+        : decksList.map((d) => `
+          <div class="p-3 rounded-xl border border-slate-200 space-y-2 bg-white">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-[10px] font-extrabold px-2 py-0.5 rounded ${
+                    d.visibility === 'public' ? 'bg-emerald-100 text-emerald-800' :
+                    d.visibility === 'unlisted' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700'
+                  }">${escapeHtml(d.visibility || 'private')}</span>
+                  <p class="font-extrabold text-slate-900 truncate">${escapeHtml(d.title)}</p>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-0.5">
+                  教科書: ${escapeHtml(d.textbook_name || 'なし')} ・ 作成: ${new Date(d.created_at).toLocaleString('ja-JP')}
                 </p>
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
                 <button type="button" data-modal-inspect-deck="${escapeHtml(d.id)}"
-                  class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-extrabold">
-                  🃏 カード閲覧
+                  class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold">
+                  🃏 中身を見る
                 </button>
                 ${d.visibility === 'public' ? `
                   <button type="button" data-modal-unpublish-deck="${escapeHtml(d.id)}"
-                    class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold">
-                    🔒 強制非公開
+                    class="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-extrabold">
+                    🔒 非公開化
                   </button>
                 ` : ''}
               </div>
             </div>
-            <div id="modal-deck-cards-${escapeHtml(d.id)}" class="hidden bg-slate-50 rounded-lg p-2.5 border border-slate-200 space-y-1.5 max-h-48 overflow-y-auto"></div>
+            <div id="modal-deck-cards-${escapeHtml(d.id)}" class="hidden bg-slate-50 rounded-xl p-3 border border-slate-200 space-y-2 max-h-72 overflow-y-auto"></div>
           </div>
         `).join('')
       }
     </div>
+
+    <!-- 3. 作成クラス＆フォルダ -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-1.5">
+        <h4 class="font-extrabold text-slate-900">🏫 作成クラス（${classesList.length}件）</h4>
+        ${classesList.length === 0 ? `<p class="text-slate-400">なし</p>` : classesList.map(c => `
+          <div class="bg-white p-2 rounded-lg border border-slate-200">
+            <p class="font-bold text-slate-800">${escapeHtml(c.name)}</p>
+            <p class="text-[10px] text-slate-500">招待コード: <code>${escapeHtml(c.invite_code || '-')}</code></p>
+          </div>
+        `).join('')}
+      </div>
+      <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-1.5">
+        <h4 class="font-extrabold text-slate-900">📁 作成フォルダ（${foldersList.length}件）</h4>
+        ${foldersList.length === 0 ? `<p class="text-slate-400">なし</p>` : foldersList.map(f => `
+          <div class="bg-white p-2 rounded-lg border border-slate-200">
+            <p class="font-bold text-slate-800">${escapeHtml(f.title)}</p>
+            <p class="text-[10px] text-slate-500">${escapeHtml(f.description || '説明なし')}</p>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <!-- 4. 直近の学習ログ（異常連打・ボットチェック） -->
+    <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
+      <h4 class="font-extrabold text-slate-900">🕒 直近の学習履歴（最新20件）</h4>
+      ${logsList.length === 0
+        ? `<p class="text-slate-400">学習履歴なし</p>`
+        : `<div class="space-y-1 max-h-40 overflow-y-auto">
+            ${logsList.map(l => `
+              <div class="flex items-center justify-between bg-white px-2.5 py-1.5 rounded border border-slate-200/80 text-[11px]">
+                <span class="truncate flex-1 pr-2">${l.is_correct ? '⭕' : '❌'} ${escapeHtml(l.cards?.front || '(削除済カード)')}</span>
+                <span class="text-slate-400 shrink-0 font-mono">${new Date(l.reviewed_at).toLocaleString('ja-JP')}</span>
+              </div>
+            `).join('')}
+          </div>`
+      }
+    </div>
   `;
 
-  // 非公開含むデッキ内カードの全件プレビュー
+  // カード中身プレビュー（表・裏・画像URL・ページ/問題番号・タグまで全表示）
   bodyEl.querySelectorAll('[data-modal-inspect-deck]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const deckId = btn.dataset.modalInspectDeck;
@@ -543,11 +619,11 @@ function openUserDetailModal(userId) {
         return;
       }
       box.classList.remove('hidden');
-      box.innerHTML = `<p class="text-[11px] text-slate-400">カードを読み込み中...</p>`;
+      box.innerHTML = `<p class="text-[11px] text-slate-400">カード全件を読み込み中...</p>`;
 
       const { data: cards, error } = await supabase
         .from('cards')
-        .select('id, front, back, note, created_at')
+        .select('*')
         .eq('deck_id', deckId)
         .order('created_at', { ascending: true });
 
@@ -560,17 +636,32 @@ function openUserDetailModal(userId) {
         return;
       }
       box.innerHTML = `
-        <p class="text-[10px] font-extrabold text-slate-500 mb-1">全 ${cards.length} 枚</p>
+        <p class="text-[11px] font-extrabold text-slate-700">収録カード全 ${cards.length} 枚</p>
         ${cards.map((c, i) => `
-          <div class="bg-white p-2 rounded border border-slate-200/80 text-[11px] grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-            <div><span class="text-slate-400 font-bold">#${i + 1} 表:</span> ${escapeHtml(c.front)}</div>
-            <div><span class="text-slate-400 font-bold">裏:</span> ${escapeHtml(c.back)}</div>
+          <div class="bg-white p-2.5 rounded-lg border border-slate-200 text-[11px] space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-1 text-[10px] text-slate-400">
+              <span class="font-extrabold text-slate-600">#${i + 1}</span>
+              <span>${c.page_number ? `P.${escapeHtml(c.page_number)} ` : ''}${c.question_number ? `No.${escapeHtml(c.question_number)} ` : ''}${Array.isArray(c.tags) && c.tags.length ? `[${escapeHtml(c.tags.join(', '))}]` : ''}</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div class="bg-slate-50 p-2 rounded">
+                <span class="text-[10px] font-bold text-slate-400 block">表面</span>
+                <p class="whitespace-pre-wrap break-words text-slate-800">${escapeHtml(c.front || '')}</p>
+                ${c.front_image_url ? `<a href="${escapeHtml(c.front_image_url)}" target="_blank" rel="noopener"><img src="${escapeHtml(c.front_image_url)}" class="mt-1.5 max-h-24 rounded border border-slate-200"></a>` : ''}
+              </div>
+              <div class="bg-slate-50 p-2 rounded">
+                <span class="text-[10px] font-bold text-slate-400 block">裏面</span>
+                <p class="whitespace-pre-wrap break-words text-slate-800">${escapeHtml(c.back || '')}</p>
+                ${c.back_image_url ? `<a href="${escapeHtml(c.back_image_url)}" target="_blank" rel="noopener"><img src="${escapeHtml(c.back_image_url)}" class="mt-1.5 max-h-24 rounded border border-slate-200"></a>` : ''}
+              </div>
+            </div>
           </div>
         `).join('')}
       `;
     });
   });
 
+  // 強制非公開ボタン
   bodyEl.querySelectorAll('[data-modal-unpublish-deck]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const deckId = btn.dataset.modalUnpublishDeck;
@@ -586,9 +677,8 @@ function openUserDetailModal(userId) {
       }
     });
   });
-
-  modal.classList.remove('hidden');
 }
+
 // ==========================================================================
 // 3. 🌟 運営ピックアップ単語帳管理
 // ==========================================================================
