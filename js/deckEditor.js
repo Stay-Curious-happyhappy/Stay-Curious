@@ -1,7 +1,7 @@
 // js/deckEditor.js
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
-import { updateUrlParams } from './router.js';
+import { updateUrlParams, switchDashboardSubView, showView } from './router.js';
 import {
   renderRichEditorHtml,
   bindRichEditors,
@@ -54,6 +54,7 @@ function syncDraftFromDom() {
     const itemEl = listEl.querySelector(`[data-editor-idx="${idx}"]`);
     if (!itemEl) return;
     const uid = card._uid;
+
     const font = document.getElementById(`ed-font-${uid}`)?.value || card.content?.font || 'sans';
     const pageStr = document.getElementById(`ed-page-${uid}`)?.value ?? '';
     const qNumStr = document.getElementById(`ed-qnum-${uid}`)?.value ?? '';
@@ -267,7 +268,7 @@ function renderEditorCardsList() {
                     ? 'bg-indigo-600 text-white border-indigo-600'
                     : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-indigo-400'
                 }">
-                ${hasTag ? '✓' : '+'}${escapeHtml(t)}
+                ${hasTag ? '✓ ' : '+ '}${escapeHtml(t)}
               </button>
             `;
           }).join('')}
@@ -348,7 +349,6 @@ function bindDragAndDropEvents(listEl) {
   rows.forEach((row) => {
     const idx = Number(row.dataset.editorIdx);
     const handle = row.querySelector('.drag-handle');
-
     if (handle) {
       handle.addEventListener('pointerdown', () => {
         row.setAttribute('draggable', 'true');
@@ -435,6 +435,7 @@ function validateCardBeforeSave(card, indexNum) {
 
 async function saveAllEdits() {
   if (!state.currentDeck || !state.isDeckOwner) return;
+
   const titleInput = document.getElementById('deck-editor-title-input');
   const textbookInput = document.getElementById('deck-editor-textbook-input');
   const newTitle = titleInput?.value.trim() || '';
@@ -447,6 +448,7 @@ async function saveAllEdits() {
   }
 
   syncDraftFromDom();
+
   for (let i = 0; i < draftCards.length; i++) {
     const errMsg = validateCardBeforeSave(draftCards[i], i + 1);
     if (errMsg) {
@@ -497,14 +499,23 @@ async function saveAllEdits() {
   }
 }
 
+/**
+ * 単語帳（セット）を完全に削除する
+ */
 async function deleteCurrentDeck() {
   if (!state.currentDeck || !state.isDeckOwner) return;
   const title = state.currentDeck.title || 'この単語帳';
   if (!confirm(`「${title}」を完全に削除しますか？\n含まれるカードや学習履歴も削除され、元に戻せません。`)) return;
 
+  const delBtn = document.getElementById('deck-editor-delete-deck-btn');
+  if (delBtn) {
+    delBtn.disabled = true;
+    delBtn.textContent = '削除中...';
+  }
+
   const deckId = state.currentDeck.id;
   try {
-    // 関連テーブルを先に掃除（CASCADE未設定でも確実に消せるように）
+    // 外部キー制約（CASCADE未設定でも確実に削除できるように関連レコードを先に削除）
     await Promise.all([
       supabaseClient.from('folder_decks').delete().eq('deck_id', deckId),
       supabaseClient.from('class_decks').delete().eq('deck_id', deckId),
@@ -518,15 +529,16 @@ async function deleteCurrentDeck() {
     state.currentDeck = null;
     invalidateGlobalSearchCache();
     exitDeckEditMode(true);
-
-    // ライブラリ（マイセット）へ戻る
-    const { switchDashboardSubView, showView } = await import('./router.js');
     switchDashboardSubView('library', true, false, { libTab: 'sets' });
     showView('dashboard');
     if (window.refreshDashboard) await window.refreshDashboard();
   } catch (err) {
     console.error('Delete deck error:', err);
     alert(`単語帳の削除に失敗しました: ${err.message || err}`);
+    if (delBtn) {
+      delBtn.disabled = false;
+      delBtn.textContent = '🗑 この単語帳を削除';
+    }
   }
 }
 
@@ -535,6 +547,7 @@ async function deleteCurrentDeck() {
  */
 export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved = null, onCancel = null } = {}) {
   if (!deck || !state.isDeckOwner) return;
+
   onSavedCallback = onSaved;
   onCancelCallback = onCancel;
   deletedCardIds = [];
@@ -552,8 +565,8 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
   document.getElementById('deck-view-mode-container')?.classList.add('hidden');
   const editContainer = document.getElementById('deck-edit-mode-container');
   if (!editContainer) return;
-  editContainer.classList.remove('hidden');
 
+  editContainer.classList.remove('hidden');
   editContainer.innerHTML = `
     <!-- 編集モード ヘッダーバー -->
     <div class="sticky top-14 z-20 bg-white/95 backdrop-blur-xs p-4 rounded-2xl shadow-md border-2 border-indigo-200 flex flex-wrap items-center justify-between gap-3">
@@ -576,7 +589,13 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
 
     <!-- タイトル・教科書名の編集 -->
     <div class="bg-white p-5 rounded-2xl shadow-2xs border border-slate-200/80 space-y-3">
-      <h3 class="text-sm font-extrabold text-slate-800">📘 単語帳タイトル・基本情報</h3>
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="text-sm font-extrabold text-slate-800">📘 単語帳タイトル・基本情報</h3>
+        <button type="button" id="deck-editor-delete-deck-btn"
+          class="text-xs font-bold px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition">
+          🗑 この単語帳を削除
+        </button>
+      </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">タイトル <span class="text-rose-500">*</span></label>
@@ -701,6 +720,8 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
   editContainer.querySelectorAll('.deck-editor-save-btn').forEach((btn) => {
     btn.addEventListener('click', saveAllEdits);
   });
+
+  document.getElementById('deck-editor-delete-deck-btn')?.addEventListener('click', deleteCurrentDeck);
 
   document.getElementById('deck-editor-cancel-btn')?.addEventListener('click', () => {
     if (!confirm('編集中の内容を破棄して閲覧モードに戻りますか？')) return;
