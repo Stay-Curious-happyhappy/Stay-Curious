@@ -255,14 +255,14 @@ function getTemplateTsv() {
 export function initImportExportEvents(onCardsImported) {
   const toggleBtn = document.getElementById('toggle-import-export-btn');
   const panel = document.getElementById('import-export-panel');
-  if (!toggleBtn || !panel) return;
 
   let parsedPreviewCards = [];
 
-  toggleBtn.addEventListener('click', () => {
-    panel.classList.toggle('hidden');
-  });
-
+  if (toggleBtn && panel) {
+    toggleBtn.addEventListener('click', () => {
+      panel.classList.toggle('hidden');
+    });
+  }
   // 1. スプレッドシート貼付用コピー（エクスポート）
   document.getElementById('export-tsv-copy-btn').addEventListener('click', async () => {
     if (!state.currentCards || state.currentCards.length === 0) {
