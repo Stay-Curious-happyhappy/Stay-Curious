@@ -497,6 +497,39 @@ async function saveAllEdits() {
   }
 }
 
+async function deleteCurrentDeck() {
+  if (!state.currentDeck || !state.isDeckOwner) return;
+  const title = state.currentDeck.title || 'この単語帳';
+  if (!confirm(`「${title}」を完全に削除しますか？\n含まれるカードや学習履歴も削除され、元に戻せません。`)) return;
+
+  const deckId = state.currentDeck.id;
+  try {
+    // 関連テーブルを先に掃除（CASCADE未設定でも確実に消せるように）
+    await Promise.all([
+      supabaseClient.from('folder_decks').delete().eq('deck_id', deckId),
+      supabaseClient.from('class_decks').delete().eq('deck_id', deckId),
+      supabaseClient.from('saved_decks').delete().eq('deck_id', deckId),
+      supabaseClient.from('cards').delete().eq('deck_id', deckId)
+    ]);
+
+    const { error } = await supabaseClient.from('decks').delete().eq('id', deckId);
+    if (error) throw error;
+
+    state.currentDeck = null;
+    invalidateGlobalSearchCache();
+    exitDeckEditMode(true);
+
+    // ライブラリ（マイセット）へ戻る
+    const { switchDashboardSubView, showView } = await import('./router.js');
+    switchDashboardSubView('library', true, false, { libTab: 'sets' });
+    showView('dashboard');
+    if (window.refreshDashboard) await window.refreshDashboard();
+  } catch (err) {
+    console.error('Delete deck error:', err);
+    alert(`単語帳の削除に失敗しました: ${err.message || err}`);
+  }
+}
+
 /**
  * 編集モード画面を開く（?deck=xxx&mode=edit）
  */
