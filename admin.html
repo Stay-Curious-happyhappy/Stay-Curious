@@ -22,10 +22,10 @@
     <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-md">
       <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
-          <span class="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center text-base">🛠️</span>
+          <img src="./Logo.png" alt="Stay Curious!" class="w-8 h-8 rounded-xl object-contain bg-white p-0.5">
           <div>
             <h1 class="text-base md:text-lg font-extrabold tracking-tight">Stay Curious! 開発者コンソール</h1>
-            <p class="text-[10px] text-slate-400">フィードバック・お知らせ配信・ピックアップ・サービス統計</p>
+            <p class="text-[10px] text-slate-400">フィードバック・お知らせ配信・ピックアップ・ユーザー管理・統計</p>
           </div>
         </div>
         <div class="flex items-center gap-2">
@@ -40,8 +40,8 @@
     </header>
 
     <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
-      <!-- メインモード切り替えタブ（4タブ） -->
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-2xs">
+      <!-- メインモード切り替えタブ（5タブ） -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-2xs">
         <button type="button" data-admin-section="feedback"
           class="admin-main-section-tab py-2.5 px-3 rounded-xl text-xs font-extrabold bg-slate-900 text-white transition">
           🛠️ フィードバック管理
@@ -53,6 +53,10 @@
         <button type="button" data-admin-section="featured"
           class="admin-main-section-tab py-2.5 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition">
           🌟 運営ピックアップ
+        </button>
+        <button type="button" data-admin-section="users"
+          class="admin-main-section-tab py-2.5 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition">
+          👥 ユーザー管理・権限
         </button>
         <button type="button" data-admin-section="analytics"
           class="admin-main-section-tab py-2.5 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition">
@@ -241,7 +245,59 @@
       </section>
 
       <!-- ============================================================== -->
-      <!-- [セクション 4] 📊 サービス全体統計（アナリティクス） -->
+      <!-- [セクション 4] 👥 ユーザー管理・権限・利用制限 -->
+      <!-- ============================================================== -->
+      <section id="admin-pane-users" class="hidden space-y-6">
+        <!-- ユーザーKPI -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+            <p class="text-xs font-bold text-slate-500">👥 総登録ユーザー</p>
+            <p id="usr-kpi-total" class="text-2xl font-extrabold text-slate-900 mt-1">0</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-indigo-200 shadow-2xs">
+            <p class="text-xs font-bold text-indigo-700">🛡️ 開発者・管理者</p>
+            <p id="usr-kpi-admins" class="text-2xl font-extrabold text-indigo-600 mt-1">0</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-emerald-200 shadow-2xs">
+            <p class="text-xs font-bold text-emerald-700">🟢 7日以内ログイン</p>
+            <p id="usr-kpi-recent" class="text-2xl font-extrabold text-emerald-600 mt-1">0</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-rose-200 shadow-2xs">
+            <p class="text-xs font-bold text-rose-700">⛔ 利用停止中</p>
+            <p id="usr-kpi-suspended" class="text-2xl font-extrabold text-rose-600 mt-1">0</p>
+          </div>
+        </div>
+
+        <!-- 検索・フィルタバー -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+          <div class="relative flex-1 min-w-[220px]">
+            <input type="text" id="admin-users-search-input"
+              placeholder="🔍 表示名・ユーザーID・肩書き・学習目標で検索..."
+              class="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <select id="admin-users-filter-select" class="rounded-xl border border-slate-300 bg-white px-3 py-2 font-bold text-slate-700">
+              <option value="all" selected>👥 すべてのユーザー</option>
+              <option value="admins">🛡️ 管理者のみ</option>
+              <option value="suspended">⛔ 利用停止中のみ</option>
+              <option value="active7d">🟢 7日以内ログイン</option>
+            </select>
+            <select id="admin-users-sort-select" class="rounded-xl border border-slate-300 bg-white px-3 py-2 font-bold text-slate-700">
+              <option value="last_login">🕒 最終ログイン順</option>
+              <option value="decks">📚 作成セット数順</option>
+              <option value="logs">✅ 直近14日解答数順</option>
+              <option value="name">🔤 名前順</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- ユーザー一覧 -->
+        <div id="admin-users-list" class="space-y-3"></div>
+      </section>
+
+      <!-- ============================================================== -->
+      <!-- [セクション 5] 📊 サービス全体統計（アナリティクス） -->
       <!-- ============================================================== -->
       <section id="admin-pane-analytics" class="hidden space-y-6">
         <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
@@ -302,6 +358,19 @@
     </div>
   </div>
 
-  <script type="module" src="js/admin.js?v=4"></script>
+  <!-- ユーザー詳細＆作成コンテンツ確認モーダル -->
+  <div id="admin-user-detail-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[88vh]">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
+        <h3 id="admin-user-modal-title" class="text-sm font-extrabold">ユーザー詳細</h3>
+        <button type="button" id="close-admin-user-modal-btn" class="text-slate-300 hover:text-white text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-800">
+          ✕ 閉じる
+        </button>
+      </div>
+      <div id="admin-user-modal-body" class="p-5 overflow-y-auto space-y-4 text-xs"></div>
+    </div>
+  </div>
+
+  <script type="module" src="js/admin.js?v=5"></script>
 </body>
 </html>
