@@ -1,7 +1,7 @@
 /**
  * js/admin.js
  * Stay Curious! 開発者専用管理コンソール ロジック
- * （フィードバック管理 ＋ フルスクリーンお知らせ配信 ＋ 運営ピックアップ ＋ サービス全体統計）
+ * （フィードバック管理 ＋ フルスクリーンお知らせ配信 ＋ 運営ピックアップ ＋ ユーザー管理 ＋ サービス全体統計）
  */
 const CANDIDATE_FILES = ['./auth.js', './supabaseClient.js', './config.js', './state.js', './utils.js'];
 
@@ -93,15 +93,19 @@ const ANNOUNCEMENT_TEMPLATES = {
 };
 
 let supabase = null;
+let currentAdminUserId = null;
 let allFeedbacks = [];
 let voteCounts = {};
 let profilesMap = {};
+let allProfilesList = [];
 let totalProfilesCount = 0;
 let catFilter = 'all';
 let statusFilter = 'unfinished';
 let sortBy = 'newest';
 let allAnnouncements = [];
 let publicDecksList = [];
+let allDecksCache = [];
+let user14dLogsCountMap = {};
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -140,12 +144,13 @@ async function initAdminConsole() {
     supabase = await resolveSupabase();
     const { data: authData } = await supabase.auth.getUser();
     const user = authData?.user;
-
     if (!user) {
       guardMsg.textContent = 'ログインが必要です。トップページへ移動します...';
       setTimeout(() => { window.location.href = './index.html'; }, 1200);
       return;
     }
+
+    currentAdminUserId = user.id;
 
     const { data: profile, error } = await supabase
       .from('profiles')
@@ -161,7 +166,6 @@ async function initAdminConsole() {
 
     document.getElementById('admin-guard-screen').classList.add('hidden');
     document.getElementById('admin-app').classList.remove('hidden');
-
     bindEvents();
     resetAnnouncementForm();
     await refreshEverything();
@@ -178,12 +182,13 @@ async function refreshEverything() {
     loadPublicDecksForFeatured(),
     loadServiceAnalytics()
   ]);
+  renderUsersManager();
 }
 
 function bindEvents() {
   document.getElementById('admin-refresh-btn').addEventListener('click', refreshEverything);
 
-  // メインセクション切り替え（4タブ）
+  // メインセクション切り替え（5タブ）
   document.querySelectorAll('.admin-main-section-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
       const target = btn.dataset.adminSection;
@@ -193,9 +198,10 @@ function bindEvents() {
           ? 'admin-main-section-tab py-2.5 px-3 rounded-xl text-xs font-extrabold bg-slate-900 text-white transition'
           : 'admin-main-section-tab py-2.5 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition';
       });
-      ['feedback', 'announcements', 'featured', 'analytics'].forEach((sec) => {
+      ['feedback', 'announcements', 'featured', 'users', 'analytics'].forEach((sec) => {
         document.getElementById(`admin-pane-${sec}`)?.classList.toggle('hidden', sec !== target);
       });
+      if (target === 'users') renderUsersManager();
     });
   });
 
@@ -242,6 +248,7 @@ function bindEvents() {
     document.getElementById('admin-ann-test-body').innerHTML = sanitizeAnnouncementHtml(rawHtml);
     document.getElementById('admin-ann-test-modal').classList.remove('hidden');
   });
+
   document.getElementById('close-admin-ann-test-btn').addEventListener('click', () => {
     document.getElementById('admin-ann-test-modal').classList.add('hidden');
   });
@@ -251,10 +258,292 @@ function bindEvents() {
 
   // ピックアップ管理検索
   document.getElementById('admin-featured-search-input')?.addEventListener('input', renderFeaturedManager);
+
+  // ユーザー管理検索・絞り込み
+  document.getElementById('admin-users-search-input')?.addEventListener('input', renderUsersManager);
+  document.getElementById('admin-users-filter-select')?.addEventListener('change', renderUsersManager);
+  document.getElementById('admin-users-sort-select')?.addEventListener('change', renderUsersManager);
+  document.getElementById('close-admin-user-modal-btn')?.addEventListener('click', () => {
+    document.getElementById('admin-user-detail-modal')?.classList.add('hidden');
+  });
 }
 
 // ==========================================================================
-// 2. 🌟 運営ピックアップ単語帳管理
+// 2. 👥 ユーザー管理・権限・利用制限
+// ==========================================================================
+function renderUsersManager() {
+  const listEl = document.getElementById('admin-users-list');
+  if (!listEl) return;
+
+  const nowMs = Date.now();
+  const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+
+  // ユーザーごとの作成デッキ数集計
+  const deckCountByUser = {};
+  const publicDeckCountByUser = {};
+  allDecksCache.forEach((d) => {
+    if (!d.user_id) return;
+    deckCountByUser[d.user_id] = (deckCountByUser[d.user_id] || 0) + 1;
+    if (d.visibility === 'public') {
+      publicDeckCountByUser[d.user_id] = (publicDeckCountByUser[d.user_id] || 0) + 1;
+    }
+  });
+
+  // KPI更新
+  const adminCount = allProfilesList.filter((p) => p.is_admin).length;
+  const suspendedCount = allProfilesList.filter((p) => p.is_suspended).length;
+  const recentCount = allProfilesList.filter((p) => {
+    if (!p.last_verified_login_at) return false;
+    return (nowMs - new Date(p.last_verified_login_at).getTime()) <= sevenDaysMs;
+  }).length;
+
+  const setText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val.toLocaleString();
+  };
+  setText('usr-kpi-total', allProfilesList.length);
+  setText('usr-kpi-admins', adminCount);
+  setText('usr-kpi-recent', recentCount);
+  setText('usr-kpi-suspended', suspendedCount);
+
+  const kw = (document.getElementById('admin-users-search-input')?.value || '').trim().toLowerCase();
+  const filterMode = document.getElementById('admin-users-filter-select')?.value || 'all';
+  const sortMode = document.getElementById('admin-users-sort-select')?.value || 'last_login';
+
+  let filtered = allProfilesList.filter((p) => {
+    if (filterMode === 'admins' && !p.is_admin) return false;
+    if (filterMode === 'suspended' && !p.is_suspended) return false;
+    if (filterMode === 'active7d') {
+      if (!p.last_verified_login_at) return false;
+      if ((nowMs - new Date(p.last_verified_login_at).getTime()) > sevenDaysMs) return false;
+    }
+    if (!kw) return true;
+    return (
+      (p.display_name || '').toLowerCase().includes(kw) ||
+      (p.id || '').toLowerCase().includes(kw) ||
+      (p.status_tag || '').toLowerCase().includes(kw) ||
+      (p.goal_title || '').toLowerCase().includes(kw)
+    );
+  });
+
+  filtered.sort((a, b) => {
+    if (sortMode === 'decks') {
+      return (deckCountByUser[b.id] || 0) - (deckCountByUser[a.id] || 0);
+    }
+    if (sortMode === 'logs') {
+      return (user14dLogsCountMap[b.id] || 0) - (user14dLogsCountMap[a.id] || 0);
+    }
+    if (sortMode === 'name') {
+      return (a.display_name || '').localeCompare(b.display_name || '', 'ja');
+    }
+    const tA = a.last_verified_login_at ? new Date(a.last_verified_login_at).getTime() : 0;
+    const tB = b.last_verified_login_at ? new Date(b.last_verified_login_at).getTime() : 0;
+    return tB - tA;
+  });
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-400">条件に一致するユーザーが見つかりません</div>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered.map((u) => {
+    const isSelf = u.id === currentAdminUserId;
+    const isAdmin = Boolean(u.is_admin);
+    const isSuspended = Boolean(u.is_suspended);
+    const totalDecks = deckCountByUser[u.id] || 0;
+    const pubDecks = publicDeckCountByUser[u.id] || 0;
+    const recentLogs = user14dLogsCountMap[u.id] || 0;
+    const lastLoginStr = u.last_verified_login_at
+      ? new Date(u.last_verified_login_at).toLocaleString('ja-JP')
+      : '未記録';
+
+    const avatarHtml = u.avatar_url
+      ? `<img src="${escapeHtml(u.avatar_url)}" alt="avatar" class="w-11 h-11 rounded-2xl object-cover border border-slate-200 shrink-0">`
+      : `<div class="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-700 border border-indigo-100 flex items-center justify-center text-xl shrink-0">${escapeHtml(u.avatar_emoji || '🦉')}</div>`;
+
+    return `
+      <div class="bg-white rounded-2xl border ${isSuspended ? 'border-rose-300 bg-rose-50/20' : 'border-slate-200'} p-4 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-start gap-3 min-w-0 flex-1">
+          ${avatarHtml}
+          <div class="min-w-0 flex-1 space-y-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <p class="text-sm font-extrabold text-slate-900 truncate">${escapeHtml(u.display_name || 'ユーザー')}</p>
+              ${isSelf ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-800 text-white">あなた</span>` : ''}
+              ${isAdmin ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">🛡️ 管理者</span>` : ''}
+              ${isSuspended ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-600 text-white">⛔ 利用停止中</span>` : ''}
+              ${u.status_tag ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${escapeHtml(u.status_tag)}</span>` : ''}
+            </div>
+            <p class="text-[11px] font-mono text-slate-400 truncate">ID: ${escapeHtml(u.id)}</p>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 pt-0.5">
+              <span>📚 作成セット: <strong>${totalDecks}</strong>（公開 ${pubDecks}）</span>
+              <span>✅ 直近14日演習: <strong>${recentLogs.toLocaleString()}</strong>問</span>
+              <span>🕒 最終認証: <strong>${lastLoginStr}</strong></span>
+            </div>
+            ${isSuspended && u.suspended_reason ? `
+              <p class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1 mt-1">
+                停止理由: ${escapeHtml(u.suspended_reason)}
+              </p>
+            ` : ''}
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          <button type="button" data-usr-detail-id="${escapeHtml(u.id)}"
+            class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">
+            🔍 詳細・作成セット
+          </button>
+          ${!isSelf ? `
+            <button type="button" data-usr-admin-id="${escapeHtml(u.id)}" data-next-admin="${!isAdmin}"
+              class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                isAdmin
+                  ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200'
+                  : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300'
+              }">
+              ${isAdmin ? '🛡️ 管理者解除' : '🛡️ 管理者付与'}
+            </button>
+            <button type="button" data-usr-suspend-id="${escapeHtml(u.id)}" data-next-suspend="${!isSuspended}"
+              class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${
+                isSuspended
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200'
+              }">
+              ${isSuspended ? '🔓 停止を解除' : '⛔ 利用停止'}
+            </button>
+          ` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // 詳細モーダル表示イベント
+  listEl.querySelectorAll('[data-usr-detail-id]').forEach((btn) => {
+    btn.addEventListener('click', () => openUserDetailModal(btn.dataset.usrDetailId));
+  });
+
+  // 管理者権限付与・解除イベント
+  listEl.querySelectorAll('[data-usr-admin-id]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const targetId = btn.dataset.usrAdminId;
+      const nextAdmin = btn.dataset.nextAdmin === 'true';
+      const targetUser = allProfilesList.find((x) => x.id === targetId);
+      const name = targetUser?.display_name || targetId;
+      const msg = nextAdmin
+        ? `「${name}」に開発者・管理者権限（is_admin）を付与しますか？\n管理コンソールへのアクセスが可能になります。`
+        : `「${name}」の管理者権限を解除しますか？`;
+      if (!confirm(msg)) return;
+
+      await updateUserFlags(targetId, { p_is_admin: nextAdmin });
+    });
+  });
+
+  // アカウント利用停止・解除イベント
+  listEl.querySelectorAll('[data-usr-suspend-id]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const targetId = btn.dataset.usrSuspendId;
+      const nextSuspend = btn.dataset.nextSuspend === 'true';
+      const targetUser = allProfilesList.find((x) => x.id === targetId);
+      const name = targetUser?.display_name || targetId;
+
+      if (nextSuspend) {
+        const reason = prompt(`「${name}」を利用停止にします。\n停止理由を入力してください（任意）:`, '利用規約違反のため');
+        if (reason === null) return;
+        await updateUserFlags(targetId, { p_is_suspended: true, p_suspended_reason: reason.trim() });
+      } else {
+        if (!confirm(`「${name}」の利用停止を解除しますか？`)) return;
+        await updateUserFlags(targetId, { p_is_suspended: false, p_suspended_reason: '' });
+      }
+    });
+  });
+}
+
+async function updateUserFlags(targetUserId, params) {
+  try {
+    const { error } = await supabase.rpc('admin_update_user_flags', {
+      p_target_user_id: targetUserId,
+      p_is_admin: params.p_is_admin ?? null,
+      p_is_suspended: params.p_is_suspended ?? null,
+      p_suspended_reason: params.p_suspended_reason ?? null
+    });
+    if (error) throw error;
+    alert('ユーザー設定を更新しました！');
+    await loadAllData();
+    renderUsersManager();
+  } catch (err) {
+    alert('更新エラー: ' + err.message);
+  }
+}
+
+function openUserDetailModal(userId) {
+  const modal = document.getElementById('admin-user-detail-modal');
+  const titleEl = document.getElementById('admin-user-modal-title');
+  const bodyEl = document.getElementById('admin-user-modal-body');
+  if (!modal || !bodyEl) return;
+
+  const user = allProfilesList.find((u) => u.id === userId);
+  if (!user) return;
+
+  const userDecks = allDecksCache.filter((d) => d.user_id === userId);
+  titleEl.textContent = `👤 ${user.display_name || 'ユーザー'} の詳細情報`;
+
+  bodyEl.innerHTML = `
+    <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <p><span class="text-slate-400 font-bold">ユーザーID:</span> <code class="font-mono text-[11px]">${escapeHtml(user.id)}</code></p>
+        <p><span class="text-slate-400 font-bold">1日の目標:</span> <strong>${user.daily_goal || 20}問</strong></p>
+        <p><span class="text-slate-400 font-bold">利用規約同意日時:</span> ${user.terms_agreed_at ? new Date(user.terms_agreed_at).toLocaleString('ja-JP') : '未同意/未記録'}</p>
+        <p><span class="text-slate-400 font-bold">最終認証ログイン:</span> ${user.last_verified_login_at ? new Date(user.last_verified_login_at).toLocaleString('ja-JP') : '未記録'}</p>
+      </div>
+      ${user.goal_title ? `<p><span class="text-slate-400 font-bold">学習目標:</span> ${escapeHtml(user.goal_title)} ${user.goal_date ? `(${escapeHtml(user.goal_date)})` : ''}</p>` : ''}
+      ${user.bio ? `<p class="text-slate-700 bg-white p-2.5 rounded-xl border border-slate-200 whitespace-pre-wrap">${escapeHtml(user.bio)}</p>` : ''}
+      ${user.external_url ? `<p><span class="text-slate-400 font-bold">外部URL:</span> <a href="${escapeHtml(user.external_url)}" target="_blank" rel="noopener" class="text-indigo-600 underline break-all">${escapeHtml(user.external_url)}</a></p>` : ''}
+    </div>
+
+    <div class="space-y-2">
+      <h4 class="font-extrabold text-slate-900">📚 作成した単語帳一覧（${userDecks.length}件）</h4>
+      ${userDecks.length === 0
+        ? `<p class="text-slate-400 p-4 text-center bg-slate-50 rounded-xl">まだ作成した単語帳がありません</p>`
+        : userDecks.map((d) => `
+          <div class="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="font-extrabold text-slate-900 truncate">${escapeHtml(d.title)}</p>
+              <p class="text-[11px] text-slate-500">
+                公開状態: <strong>${escapeHtml(d.visibility || 'private')}</strong>
+                ${d.is_featured ? ' ・ 🌟 ピックアップ中' : ''}
+              </p>
+            </div>
+            ${d.visibility === 'public' ? `
+              <button type="button" data-modal-unpublish-deck="${escapeHtml(d.id)}"
+                class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold shrink-0">
+                🔒 強制非公開
+              </button>
+            ` : ''}
+          </div>
+        `).join('')
+      }
+    </div>
+  `;
+
+  bodyEl.querySelectorAll('[data-modal-unpublish-deck]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const deckId = btn.dataset.modalUnpublishDeck;
+      if (!confirm('この単語帳を強制的に非公開（private）に変更しますか？')) return;
+      try {
+        const { error } = await supabase.rpc('admin_unpublish_deck', { p_deck_id: deckId });
+        if (error) throw error;
+        alert('非公開に変更しました。');
+        await refreshEverything();
+        openUserDetailModal(userId);
+      } catch (err) {
+        alert('非公開化エラー: ' + err.message);
+      }
+    });
+  });
+
+  modal.classList.remove('hidden');
+}
+
+// ==========================================================================
+// 3. 🌟 運営ピックアップ単語帳管理
 // ==========================================================================
 async function loadPublicDecksForFeatured() {
   const { data, error } = await supabase
@@ -349,7 +638,6 @@ function renderFeaturedManager() {
     }).join('');
   }
 
-  // イベント紐付け
   document.querySelectorAll('[data-feat-toggle-id]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const deckId = btn.dataset.featToggleId;
@@ -385,7 +673,7 @@ async function setDeckFeaturedStatus(deckId, isFeatured, featuredOrder) {
 }
 
 // ==========================================================================
-// 3. 📊 サービス全体統計（アナリティクス）
+// 4. 📊 サービス全体統計（アナリティクス）
 // ==========================================================================
 async function loadServiceAnalytics() {
   const chartEl = document.getElementById('stat-svc-14d-chart');
@@ -411,9 +699,10 @@ async function loadServiceAnalytics() {
     ]);
 
     const logsArr = recentLogs || [];
+    allDecksCache = allDecksMeta || [];
     const decksMap = {};
     let publicCount = 0;
-    (allDecksMeta || []).forEach((d) => {
+    allDecksCache.forEach((d) => {
       decksMap[d.id] = d;
       if (d.visibility === 'public') publicCount++;
     });
@@ -429,6 +718,7 @@ async function loadServiceAnalytics() {
     const dailyCounts = {};
     const dailyUsers = {};
     const deckUsageCounts = {};
+    user14dLogsCountMap = {};
 
     logsArr.forEach((l) => {
       if (!l.reviewed_at) return;
@@ -436,7 +726,10 @@ async function loadServiceAnalytics() {
       const dStr = getLocalDateStr(dt);
       dailyCounts[dStr] = (dailyCounts[dStr] || 0) + 1;
       if (!dailyUsers[dStr]) dailyUsers[dStr] = new Set();
-      if (l.user_id) dailyUsers[dStr].add(l.user_id);
+      if (l.user_id) {
+        dailyUsers[dStr].add(l.user_id);
+        user14dLogsCountMap[l.user_id] = (user14dLogsCountMap[l.user_id] || 0) + 1;
+      }
 
       if (dStr === todayStr && l.user_id) dauUsers.add(l.user_id);
       if (dt >= weekAgo && l.user_id) wauUsers.add(l.user_id);
@@ -453,7 +746,6 @@ async function loadServiceAnalytics() {
     document.getElementById('stat-svc-public-decks').textContent = publicCount.toLocaleString();
     document.getElementById('stat-svc-total-logs').textContent = (totalLogsCount ?? logsArr.length).toLocaleString();
 
-    // 直近14日間グラフ描画
     const days14 = [];
     let sum14 = 0;
     for (let offset = -13; offset <= 0; offset++) {
@@ -465,8 +757,8 @@ async function loadServiceAnalytics() {
       sum14 += cnt;
       days14.push({ date: d, dStr, cnt, uCnt, isToday: offset === 0 });
     }
-
     document.getElementById('stat-svc-14d-summary').textContent = `14日間合計: ${sum14.toLocaleString()}問`;
+
     const max14 = Math.max(1, ...days14.map((x) => x.cnt));
     chartEl.style.gridTemplateColumns = 'repeat(14, minmax(0, 1fr))';
     chartEl.innerHTML = days14.map((item) => {
@@ -482,7 +774,6 @@ async function loadServiceAnalytics() {
       `;
     }).join('');
 
-    // 人気単語帳 TOP10
     const rankedDecks = Object.entries(deckUsageCounts)
       .map(([deckId, count]) => ({ deckId, count, deck: decksMap[deckId] }))
       .filter((x) => x.deck)
@@ -541,7 +832,7 @@ async function loadServiceAnalytics() {
 }
 
 // ==========================================================================
-// 4. フルスクリーンお知らせ配信スタジオ ロジック
+// 5. フルスクリーンお知らせ配信スタジオ ロジック
 // ==========================================================================
 function updateAnnouncementLivePreview() {
   const rawHtml = document.getElementById('ann-html-input').value;
@@ -563,6 +854,7 @@ function resetAnnouncementForm() {
 async function loadAnnouncements() {
   const listEl = document.getElementById('admin-announcements-list');
   if (!listEl) return;
+
   const { data, error } = await supabase
     .from('system_announcements')
     .select('*')
@@ -572,7 +864,6 @@ async function loadAnnouncements() {
     listEl.innerHTML = `<p class="text-xs text-rose-600">取得エラー: ${escapeHtml(error.message)}</p>`;
     return;
   }
-
   allAnnouncements = data || [];
   renderAnnouncementsList();
 }
@@ -588,7 +879,6 @@ function renderAnnouncementsList() {
   listEl.innerHTML = allAnnouncements.map((item) => {
     const startMs = new Date(item.starts_at).getTime();
     const endMs = item.ends_at ? new Date(item.ends_at).getTime() : null;
-
     let statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800">🟢 公開中</span>`;
     if (!item.is_active) {
       statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-200 text-slate-700">⏸️ 非公開（停止中）</span>`;
@@ -745,7 +1035,7 @@ async function saveAnnouncement() {
 }
 
 // ==========================================================================
-// 5. フィードバックデータ取得＆一覧描画
+// 6. フィードバックデータ取得＆一覧描画
 // ==========================================================================
 async function loadAllData() {
   const listEl = document.getElementById('admin-feedback-list');
@@ -757,7 +1047,6 @@ async function loadAllData() {
       supabase.from('feedback_votes').select('feedback_id'),
       supabase.from('profiles').select('*')
     ]);
-
     if (fbErr) throw fbErr;
 
     allFeedbacks = fbs || [];
@@ -767,8 +1056,9 @@ async function loadAllData() {
     });
 
     profilesMap = {};
-    totalProfilesCount = (profs || []).length;
-    (profs || []).forEach((p) => {
+    allProfilesList = profs || [];
+    totalProfilesCount = allProfilesList.length;
+    allProfilesList.forEach((p) => {
       profilesMap[p.id] = p.display_name || p.username || p.name || 'ユーザー';
     });
 
@@ -794,7 +1084,6 @@ function renderList() {
   if (catFilter !== 'all') {
     filtered = filtered.filter((f) => f.category === catFilter);
   }
-
   if (statusFilter === 'unfinished') {
     filtered = filtered.filter((f) => f.status === 'open' || f.status === 'in_progress');
   } else if (statusFilter !== 'all') {
