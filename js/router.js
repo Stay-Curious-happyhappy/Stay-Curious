@@ -16,12 +16,14 @@ let returnContext = null;
 // 画面ごとの直前スクロール位置メモ
 const scrollPositionsByKey = new Map();
 const EXTERNAL_SCROLL_KEY = 'sc_external_return_scroll';
+let isRestoringExternalReturn = false;
 
 function getCurrentPageKey() {
   return window.location.search || '__home__';
 }
 
 function saveCurrentScrollPosition() {
+  if (isRestoringExternalReturn) return;
   const y = window.scrollY || 0;
   scrollPositionsByKey.set(getCurrentPageKey(), y);
   try {
@@ -33,21 +35,24 @@ function saveCurrentScrollPosition() {
 }
 
 function scrollToPageTop() {
+  if (isRestoringExternalReturn) return;
   window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
 }
 
 export function restoreScrollPosition(targetY = 0) {
   const y = Math.max(0, Number(targetY) || 0);
   if (y <= 0) return;
-  requestAnimationFrame(() => {
-    window.scrollTo({ top: y, left: 0, behavior: 'instant' });
-    setTimeout(() => {
-      window.scrollTo({ top: y, left: 0, behavior: 'instant' });
-    }, 80);
-    setTimeout(() => {
-      window.scrollTo({ top: y, left: 0, behavior: 'instant' });
-    }, 250);
-  });
+  isRestoringExternalReturn = true;
+
+  const apply = () => window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+  apply();
+  requestAnimationFrame(apply);
+  setTimeout(apply, 100);
+  setTimeout(apply, 300);
+  setTimeout(() => {
+    apply();
+    isRestoringExternalReturn = false;
+  }, 600);
 }
 
 /**
@@ -345,7 +350,8 @@ export function showView(viewName) {
 }
 
 export function initRouterEvents() {
-  // 別サイト・他タブへ移動する瞬間にスクロール位置を保存し、戻ってきたら復元する
+  window.addEventListener('scroll', saveCurrentScrollPosition, { passive: true });
+
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       saveCurrentScrollPosition();
