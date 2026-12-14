@@ -17,11 +17,81 @@ import { invalidateGlobalSearchCache } from './globalSearch.js';
 import { trackRecentAccess } from './recentTracker.js';
 import { parseTagsInput, collectUniqueTags } from './studyOptions.js';
 
+const DRAFT_STORAGE_PREFIX = 'sc_deck_edit_draft_';
+
 let draftCards = [];
 let deletedCardIds = [];
 let draggingIndex = null;
 let onSavedCallback = null;
 let onCancelCallback = null;
+let isEditModeDirty = false;
+let isBeforeUnloadBound = false;
+
+function handleBeforeUnload(e) {
+  if (!state.isEditingDeck || !isEditModeDirty) return;
+  e.preventDefault();
+  e.returnValue = '';
+}
+
+function bindBeforeUnloadGuard() {
+  if (isBeforeUnloadBound) return;
+  window.addEventListener('beforeunload', handleBeforeUnload);
+  isBeforeUnloadBound = true;
+}
+
+function saveDraftToSession(deckId) {
+  if (!deckId) return;
+  try {
+    syncDraftFromDom();
+    const title = document.getElementById('deck-editor-title-input')?.value ?? '';
+    const textbook = document.getElementById('deck-editor-textbook-input')?.value ?? '';
+    sessionStorage.setItem(
+      DRAFT_STORAGE_PREFIX + deckId,
+      JSON.stringify({
+        title,
+        textbook,
+        draftCards,
+        deletedCardIds,
+        savedAt: Date.now()
+      })
+    );
+    isEditModeDirty = true;
+  } catch {
+    // storage制限時は無視
+  }
+}
+
+function loadDraftFromSession(deckId) {
+  if (!deckId) return null;
+  try {
+    const raw = sessionStorage.getItem(DRAFT_STORAGE_PREFIX + deckId);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearDeckEditDraft(deckId) {
+  isEditModeDirty = false;
+  if (!deckId) return;
+  try {
+    sessionStorage.removeItem(DRAFT_STORAGE_PREFIX + deckId);
+  } catch {}
+}
+
+/**
+ * アプリ内ページ遷移前に未保存の編集内容があるか確認するガード
+ * （遷移を中止したい場合は true を返す）
+ */
+export function confirmLeaveDeckEditMode() {
+  if (!state.isEditingDeck || !isEditModeDirty) return false;
+  const ok = confirm('編集中の未保存データがあります。このページを離れますか？（下書きは自動保存されています）');
+  if (!ok) return true;
+  if (state.currentDeck?.id) {
+    saveDraftToSession(state.currentDeck.id);
+  }
+  return false;
+}
 
 function createTempId() {
   return 'new_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
@@ -254,7 +324,6 @@ function renderEditorCardsList() {
     const currentFont = card.content?.font || 'sans';
     const cardTags = Array.isArray(card.tags) ? card.tags : [];
 
-    // すでにこの単語帳で使われているタグのクイック追加チップ
     const tagSuggestionsHtml = existingDeckTags.length > 0
       ? `
         <div class="flex flex-wrap items-center gap-1 mt-1">
@@ -392,6 +461,7 @@ function bindDragAndDropEvents(listEl) {
       draftCards.splice(idx, 0, moved);
       draggingIndex = null;
       renderEditorCardsList();
+      if (state.currentDeck?.id) saveDraftToSession(state.currentDeck.id);
     });
   });
 }
@@ -464,6 +534,7 @@ async function saveAllEdits() {
   });
 
   try {
+    const deckId = state.currentDeck.id;
     const cardsPayload = draftCards.map(card => ({
       id: card.id || null,
       card_type: card.card_type,
@@ -473,9 +544,8 @@ async function saveAllEdits() {
       tags: Array.isArray(card.tags) ? card.tags : []
     }));
 
-    // iPad(WebKit)のPATCH通信エラー回避＆高速化のため、RPC(POST)で一括保存
     const { error } = await supabaseClient.rpc('save_deck_edits_batch', {
-      p_deck_id: state.currentDeck.id,
+      p_deck_id: deckId,
       p_title: newTitle,
       p_textbook_name: newTextbook,
       p_deleted_ids: deletedCardIds,
@@ -484,7 +554,8 @@ async function saveAllEdits() {
 
     if (error) throw error;
 
-    trackRecentAccess('decks', state.currentDeck.id);
+    clearDeckEditDraft(deckId);
+    trackRecentAccess('decks', deckId);
     invalidateGlobalSearchCache();
     exitDeckEditMode(true);
     if (onSavedCallback) await onSavedCallback();
@@ -515,7 +586,6 @@ async function deleteCurrentDeck() {
 
   const deckId = state.currentDeck.id;
   try {
-    // 外部キー制約（CASCADE未設定でも確実に削除できるように関連レコードを先に削除）
     await Promise.all([
       supabaseClient.from('folder_decks').delete().eq('deck_id', deckId),
       supabaseClient.from('class_decks').delete().eq('deck_id', deckId),
@@ -526,6 +596,7 @@ async function deleteCurrentDeck() {
     const { error } = await supabaseClient.from('decks').delete().eq('id', deckId);
     if (error) throw error;
 
+    clearDeckEditDraft(deckId);
     state.currentDeck = null;
     invalidateGlobalSearchCache();
     exitDeckEditMode(true);
@@ -548,15 +619,35 @@ async function deleteCurrentDeck() {
 export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved = null, onCancel = null } = {}) {
   if (!deck || !state.isDeckOwner) return;
 
+  bindBeforeUnloadGuard();
   onSavedCallback = onSaved;
   onCancelCallback = onCancel;
-  deletedCardIds = [];
-  draftCards = (cards || []).map((c) => ({
-    ...c,
-    content: JSON.parse(JSON.stringify(c.content || {})),
-    tags: Array.isArray(c.tags) ? [...c.tags] : [],
-    _uid: String(c.id)
-  }));
+  state.isEditingDeck = true;
+
+  // 未保存の自動下書きがあれば復元する
+  const savedDraft = loadDraftFromSession(deck.id);
+  const hasRestoredDraft = Boolean(savedDraft && Array.isArray(savedDraft.draftCards));
+
+  if (hasRestoredDraft) {
+    deletedCardIds = Array.isArray(savedDraft.deletedCardIds) ? savedDraft.deletedCardIds : [];
+    draftCards = savedDraft.draftCards.map((c) => ({
+      ...c,
+      _uid: c._uid || String(c.id || createTempId())
+    }));
+    isEditModeDirty = true;
+  } else {
+    deletedCardIds = [];
+    draftCards = (cards || []).map((c) => ({
+      ...c,
+      content: JSON.parse(JSON.stringify(c.content || {})),
+      tags: Array.isArray(c.tags) ? [...c.tags] : [],
+      _uid: String(c.id)
+    }));
+    isEditModeDirty = false;
+  }
+
+  const initialTitle = hasRestoredDraft && typeof savedDraft.title === 'string' ? savedDraft.title : (deck.title || '');
+  const initialTextbook = hasRestoredDraft && typeof savedDraft.textbook === 'string' ? savedDraft.textbook : (deck.textbook_name || '');
 
   if (!skipPushState) {
     updateUrlParams({ deck: deck.id, mode: 'edit' });
@@ -570,9 +661,10 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
   editContainer.innerHTML = `
     <!-- 編集モード ヘッダーバー -->
     <div class="sticky top-14 z-20 bg-white/95 backdrop-blur-xs p-4 rounded-2xl shadow-md border-2 border-indigo-200 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-2.5">
+      <div class="flex items-center gap-2.5 flex-wrap">
         <span class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-extrabold">✎ 編集モード</span>
         <span class="text-xs font-bold text-slate-600">カード数: <strong id="deck-editor-card-count" class="text-slate-900">${draftCards.length}枚</strong></span>
+        ${hasRestoredDraft ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">📝 下書きを復元しました</span>' : ''}
         <span class="hidden sm:inline text-[11px] text-slate-400">※「⋮⋮」をドラッグして順番を変更できます</span>
       </div>
       <div class="flex items-center gap-2">
@@ -599,13 +691,13 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">タイトル <span class="text-rose-500">*</span></label>
-          <input type="text" id="deck-editor-title-input" value="${escapeHtml(deck.title || '')}"
+          <input type="text" id="deck-editor-title-input" value="${escapeHtml(initialTitle)}"
             class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             placeholder="単語帳のタイトル">
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">教科書名・カテゴリ（任意）</label>
-          <input type="text" id="deck-editor-textbook-input" value="${escapeHtml(deck.textbook_name || '')}"
+          <input type="text" id="deck-editor-textbook-input" value="${escapeHtml(initialTextbook)}"
             class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             placeholder="例: ターゲット1900 / 世界史B">
         </div>
@@ -643,6 +735,16 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
 
   renderEditorCardsList();
 
+  // 入力・変更のたびに自動で sessionStorage に下書きをバックアップ
+  let draftSaveTimer = null;
+  const scheduleDraftSave = () => {
+    isEditModeDirty = true;
+    clearTimeout(draftSaveTimer);
+    draftSaveTimer = setTimeout(() => saveDraftToSession(deck.id), 300);
+  };
+  editContainer.addEventListener('input', scheduleDraftSave);
+  editContainer.addEventListener('change', scheduleDraftSave);
+
   const listEl = document.getElementById('deck-editor-cards-list');
   listEl?.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-action]');
@@ -654,9 +756,11 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
     if (action === 'move-up' && idx > 0) {
       [draftCards[idx - 1], draftCards[idx]] = [draftCards[idx], draftCards[idx - 1]];
       renderEditorCardsList();
+      saveDraftToSession(deck.id);
     } else if (action === 'move-down' && idx < draftCards.length - 1) {
       [draftCards[idx], draftCards[idx + 1]] = [draftCards[idx + 1], draftCards[idx]];
       renderEditorCardsList();
+      saveDraftToSession(deck.id);
     } else if (action === 'insert-below') {
       const prevType = draftCards[idx]?.card_type || 'basic';
       draftCards.splice(idx + 1, 0, {
@@ -669,6 +773,7 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
         tags: [...(draftCards[idx]?.tags || [])]
       });
       renderEditorCardsList();
+      saveDraftToSession(deck.id);
     } else if (action === 'toggle-card-tag') {
       const tag = btn.dataset.tag;
       if (tag && draftCards[idx]) {
@@ -677,12 +782,14 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
         else cur.add(tag);
         draftCards[idx].tags = [...cur];
         renderEditorCardsList();
+        saveDraftToSession(deck.id);
       }
     } else if (action === 'delete') {
       const target = draftCards[idx];
       if (target?.id) deletedCardIds.push(target.id);
       draftCards.splice(idx, 1);
       renderEditorCardsList();
+      saveDraftToSession(deck.id);
     }
   });
 
@@ -695,6 +802,7 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
     draftCards[idx].card_type = newType;
     draftCards[idx].content = buildDefaultContent(newType);
     renderEditorCardsList();
+    saveDraftToSession(deck.id);
   });
 
   editContainer.querySelectorAll('.deck-editor-add-btn').forEach((btn) => {
@@ -712,6 +820,7 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
         tags: lastCard?.tags ? [...lastCard.tags] : []
       });
       renderEditorCardsList();
+      saveDraftToSession(deck.id);
       const lastEl = document.getElementById('deck-editor-cards-list')?.lastElementChild;
       lastEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
@@ -725,6 +834,7 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
 
   document.getElementById('deck-editor-cancel-btn')?.addEventListener('click', () => {
     if (!confirm('編集中の内容を破棄して閲覧モードに戻りますか？')) return;
+    clearDeckEditDraft(deck.id);
     exitDeckEditMode(false);
     if (onCancelCallback) onCancelCallback();
   });
@@ -734,6 +844,8 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
  * 編集モードを終了して閲覧モードに戻す
  */
 export function exitDeckEditMode(skipPushState = false) {
+  state.isEditingDeck = false;
+  isEditModeDirty = false;
   const editContainer = document.getElementById('deck-edit-mode-container');
   if (editContainer) {
     editContainer.classList.add('hidden');
