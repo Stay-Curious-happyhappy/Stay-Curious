@@ -608,7 +608,7 @@ async function openUserDetailModal(userId) {
     </div>
   `;
 
-  // カード中身プレビュー（表・裏・画像URL・ページ/問題番号・タグまで全表示）
+  // カード中身プレビュー（カラム名自動判定＋全フィールド表示）
   bodyEl.querySelectorAll('[data-modal-inspect-deck]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const deckId = btn.dataset.modalInspectDeck;
@@ -635,49 +635,82 @@ async function openUserDetailModal(userId) {
         box.innerHTML = `<p class="text-[11px] text-slate-400">カードが0枚です</p>`;
         return;
       }
+
+      const pickField = (obj, keys) => {
+        for (const k of keys) {
+          if (obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== '') {
+            return String(obj[k]);
+          }
+        }
+        return '';
+      };
+
+      const IGNORE_KEYS = new Set(['id', 'deck_id', 'user_id', 'created_at', 'updated_at', 'position', 'order_index', 'sort_order']);
+
       box.innerHTML = `
         <p class="text-[11px] font-extrabold text-slate-700">収録カード全 ${cards.length} 枚</p>
-        ${cards.map((c, i) => `
-          <div class="bg-white p-2.5 rounded-lg border border-slate-200 text-[11px] space-y-1.5">
-            <div class="flex flex-wrap items-center justify-between gap-1 text-[10px] text-slate-400">
-              <span class="font-extrabold text-slate-600">#${i + 1}</span>
-              <span>${c.page_number ? `P.${escapeHtml(c.page_number)} ` : ''}${c.question_number ? `No.${escapeHtml(c.question_number)} ` : ''}${Array.isArray(c.tags) && c.tags.length ? `[${escapeHtml(c.tags.join(', '))}]` : ''}</span>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div class="bg-slate-50 p-2 rounded">
-                <span class="text-[10px] font-bold text-slate-400 block">表面</span>
-                <p class="whitespace-pre-wrap break-words text-slate-800">${escapeHtml(c.front || '')}</p>
-                ${c.front_image_url ? `<a href="${escapeHtml(c.front_image_url)}" target="_blank" rel="noopener"><img src="${escapeHtml(c.front_image_url)}" class="mt-1.5 max-h-24 rounded border border-slate-200"></a>` : ''}
+        ${cards.map((c, i) => {
+          const frontVal = pickField(c, ['front_text', 'front', 'question', 'term', 'word', 'prompt', 'side1']);
+          const backVal = pickField(c, ['back_text', 'back', 'answer', 'meaning', 'definition', 'side2']);
+          const thirdVal = pickField(c, ['third_text', 'third', 'sub_text', 'explanation', 'note', 'memo', 'side3']);
+          const frontImg = pickField(c, ['front_image_url', 'front_image', 'image_url', 'front_img']);
+          const backImg = pickField(c, ['back_image_url', 'back_image', 'back_img']);
+          const pageVal = pickField(c, ['page_number', 'page', 'page_num']);
+          const qNumVal = pickField(c, ['question_number', 'q_number', 'number', 'no']);
+          const tagsRaw = c.tags || c.tag;
+          const tagsStr = Array.isArray(tagsRaw) ? tagsRaw.join(', ') : (tagsRaw ? String(tagsRaw) : '');
+
+          const hasKnownContent = Boolean(frontVal || backVal || thirdVal || frontImg || backImg);
+
+          // 万が一まったく別のカラム名だった場合は、全カラムの中身をそのままダンプ表示
+          const fallbackDump = !hasKnownContent
+            ? Object.entries(c)
+                .filter(([k, v]) => !IGNORE_KEYS.has(k) && v !== null && v !== '')
+                .map(([k, v]) => `<div><span class="font-mono text-[10px] text-indigo-600 font-bold">${escapeHtml(k)}:</span> <span class="text-slate-800">${escapeHtml(typeof v === 'object' ? JSON.stringify(v) : String(v))}</span></div>`)
+                .join('')
+            : '';
+
+          return `
+            <div class="bg-white p-2.5 rounded-lg border border-slate-200 text-[11px] space-y-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-1 text-[10px] text-slate-400">
+                <span class="font-extrabold text-slate-600">#${i + 1}</span>
+                <span>
+                  ${pageVal ? `P.${escapeHtml(pageVal)} ` : ''}
+                  ${qNumVal ? `No.${escapeHtml(qNumVal)} ` : ''}
+                  ${tagsStr ? `[${escapeHtml(tagsStr)}]` : ''}
+                </span>
               </div>
-              <div class="bg-slate-50 p-2 rounded">
-                <span class="text-[10px] font-bold text-slate-400 block">裏面</span>
-                <p class="whitespace-pre-wrap break-words text-slate-800">${escapeHtml(c.back || '')}</p>
-                ${c.back_image_url ? `<a href="${escapeHtml(c.back_image_url)}" target="_blank" rel="noopener"><img src="${escapeHtml(c.back_image_url)}" class="mt-1.5 max-h-24 rounded border border-slate-200"></a>` : ''}
-              </div>
+
+              ${hasKnownContent ? `
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div class="bg-slate-50 p-2 rounded">
+                    <span class="text-[10px] font-bold text-slate-400 block">表面</span>
+                    <p class="whitespace-pre-wrap break-words text-slate-800">${escapeHtml(frontVal || '（テキストなし）')}</p>
+                    ${frontImg ? `<a href="${escapeHtml(frontImg)}" target="_blank" rel="noopener"><img src="${escapeHtml(frontImg)}" class="mt-1.5 max-h-24 rounded border border-slate-200"></a>` : ''}
+                  </div>
+                  <div class="bg-slate-50 p-2 rounded">
+                    <span class="text-[10px] font-bold text-slate-400 block">裏面</span>
+                    <p class="whitespace-pre-wrap break-words text-slate-800">${escapeHtml(backVal || '（テキストなし）')}</p>
+                    ${backImg ? `<a href="${escapeHtml(backImg)}" target="_blank" rel="noopener"><img src="${escapeHtml(backImg)}" class="mt-1.5 max-h-24 rounded border border-slate-200"></a>` : ''}
+                  </div>
+                </div>
+                ${thirdVal ? `
+                  <div class="bg-indigo-50/60 p-2 rounded">
+                    <span class="text-[10px] font-bold text-indigo-500 block">補足 / 3面</span>
+                    <p class="whitespace-pre-wrap break-words text-slate-800">${escapeHtml(thirdVal)}</p>
+                  </div>
+                ` : ''}
+              ` : `
+                <div class="bg-slate-50 p-2 rounded space-y-1">
+                  ${fallbackDump || '<span class="text-slate-400">（空のレコード）</span>'}
+                </div>
+              `}
             </div>
-          </div>
-        `).join('')}
+          `;
+        }).join('')}
       `;
     });
   });
-
-  // 強制非公開ボタン
-  bodyEl.querySelectorAll('[data-modal-unpublish-deck]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const deckId = btn.dataset.modalUnpublishDeck;
-      if (!confirm('この単語帳を強制的に非公開（private）に変更しますか？')) return;
-      try {
-        const { error } = await supabase.rpc('admin_unpublish_deck', { p_deck_id: deckId });
-        if (error) throw error;
-        alert('非公開に変更しました。');
-        await refreshEverything();
-        openUserDetailModal(userId);
-      } catch (err) {
-        alert('非公開化エラー: ' + err.message);
-      }
-    });
-  });
-}
 
 // ==========================================================================
 // 3. 🌟 運営ピックアップ単語帳管理
