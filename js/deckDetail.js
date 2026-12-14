@@ -176,6 +176,10 @@ function ensureDeckBestRecordsSlot() {
 }
 
 export async function openDeck(deckId, autoStudyMode = null, skipPushState = false, initialToolTab = null, isBackNav = false) {
+  if (state.isEditingDeck && state.currentDeck?.id === deckId && autoStudyMode === null) {
+    showView('detail');
+    return;
+  }
   if (!isBackNav) {
     captureReturnContext({ type: 'deck', id: deckId });
   }
@@ -220,7 +224,9 @@ export async function setupAndRenderDeck(deck, autoStudyMode = null, skipPushSta
   trackRecentAccess('decks', deck.id);
   state.isDeckOwner = state.currentUser && deck.user_id === state.currentUser.id;
   activeCardFilterMode = 'all';
-  exitDeckEditMode(true);
+  if (autoStudyMode !== 'edit') {
+    exitDeckEditMode(true);
+  }
   const searchInput = document.getElementById('deck-card-search-input');
   const searchClear = document.getElementById('deck-card-search-clear');
   if (searchInput) searchInput.value = '';
