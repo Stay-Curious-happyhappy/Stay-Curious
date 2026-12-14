@@ -12,6 +12,10 @@ let routeHandlers = {
 // 直前の遷移元コンテキスト（詳細画面の「← 〇〇に戻る」用）
 let returnContext = null;
 
+function scrollToPageTop() {
+  window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+}
+
 export function registerRouteHandlers(handlers) {
   routeHandlers = { ...routeHandlers, ...handlers };
 }
@@ -173,7 +177,7 @@ export async function navigateBackSmart(fallbackLibTab = 'sets') {
       state.currentDeck = null;
       state.currentClass = null;
       state.currentFolder = null;
-      switchDashboardSubView(ctx.subView, true);
+      switchDashboardSubView('stats' === ctx.subView ? 'stats' : ctx.subView, true);
       showView('dashboard');
       return;
     }
@@ -245,6 +249,8 @@ export function switchDashboardSubView(subView = 'home', syncUrl = false, replac
       updateUrlParams({ tab: target }, replace);
     }
   }
+
+  scrollToPageTop();
 }
 
 export function showView(viewName) {
@@ -279,6 +285,8 @@ export function showView(viewName) {
   if (drawerBtn) {
     drawerBtn.classList.toggle('hidden', viewName === 'auth');
   }
+
+  scrollToPageTop();
 }
 
 export function initRouterEvents() {
@@ -322,7 +330,7 @@ export function initRouterEvents() {
   document.querySelectorAll('[data-footer-nav]').forEach(btn => {
     btn.addEventListener('click', async () => {
       if (!state.currentUser) {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        scrollToPageTop();
         return;
       }
       returnContext = null;
@@ -332,7 +340,6 @@ export function initRouterEvents() {
       state.currentFolder = null;
       switchDashboardSubView(target, true);
       showView('dashboard');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
       if ((target === 'home' || target === 'stats') && window.refreshDashboard) {
         await window.refreshDashboard();
       }
