@@ -1057,10 +1057,14 @@ export function initAuthEvents() {
   });
 }
 
+let initializedUserId = null;
+
 export function initAuthSession() {
   supabaseClient.auth.onAuthStateChange(async (event, session) => {
     if (isGateChecking) return;
-    state.currentUser = session ? session.user : null;
+    const nextUser = session ? session.user : null;
+    state.currentUser = nextUser;
+
     const userStatusEl = document.getElementById('user-status');
     const shareNoticeEl = document.getElementById('share-login-notice');
 
@@ -1071,6 +1075,16 @@ export function initAuthSession() {
         switchAuthSubView('reset-pw');
         return;
       }
+
+      // すでに同じユーザーで初期描画が完了している場合（別タブ復帰・トークン自動更新など）は再描画しない
+      if (
+        initializedUserId === state.currentUser.id &&
+        otpFlowState.mode !== 'signup' &&
+        otpFlowState.mode !== 'inactive_login'
+      ) {
+        return;
+      }
+
       isGateChecking = true;
       try {
         const prof = await loadCurrentUserProfile();
@@ -1109,11 +1123,17 @@ export function initAuthSession() {
         }
         await touchVerifiedLoginTimestamp();
         userStatusEl?.classList.remove('hidden');
+        initializedUserId = state.currentUser.id;
         await handleInitialRouting();
+
+        // モバイルブラウザ等でリロード復帰した直後の場合は元のスクロール位置を復元
+        const { restoreExternalReturnScrollIfAny } = await import('./router.js');
+        restoreExternalReturnScrollIfAny();
       } finally {
         isGateChecking = false;
       }
     } else {
+      initializedUserId = null;
       userStatusEl?.classList.add('hidden');
       showView('auth');
       if (!otpFlowState.mode) {
