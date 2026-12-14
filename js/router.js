@@ -1,5 +1,6 @@
 // js/router.js
 import { state } from './state.js';
+import { confirmLeaveDeckEditMode } from './deckEditor.js';
 
 let routeHandlers = {
   openDeck: null,
@@ -177,7 +178,7 @@ export async function navigateBackSmart(fallbackLibTab = 'sets') {
       state.currentDeck = null;
       state.currentClass = null;
       state.currentFolder = null;
-      switchDashboardSubView('stats' === ctx.subView ? 'stats' : ctx.subView, true);
+      switchDashboardSubView(ctx.subView, true);
       showView('dashboard');
       return;
     }
@@ -312,6 +313,7 @@ export function initRouterEvents() {
 
   const goHome = async () => {
     if (!state.currentUser) return;
+    if (confirmLeaveDeckEditMode()) return;
     returnContext = null;
     state.currentDeck = null;
     state.currentClass = null;
@@ -322,10 +324,26 @@ export function initRouterEvents() {
   };
 
   document.getElementById('home-logo')?.addEventListener('click', goHome);
-  document.getElementById('back-to-dashboard-btn')?.addEventListener('click', () => navigateBackSmart('sets'));
-  document.getElementById('class-back-btn')?.addEventListener('click', () => navigateBackSmart('classes'));
-  document.getElementById('folder-back-btn')?.addEventListener('click', () => navigateBackSmart('folders'));
-  document.getElementById('creator-back-btn')?.addEventListener('click', () => navigateBackSmart('home'));
+
+  document.getElementById('back-to-dashboard-btn')?.addEventListener('click', () => {
+    if (confirmLeaveDeckEditMode()) return;
+    navigateBackSmart('sets');
+  });
+
+  document.getElementById('class-back-btn')?.addEventListener('click', () => {
+    if (confirmLeaveDeckEditMode()) return;
+    navigateBackSmart('classes');
+  });
+
+  document.getElementById('folder-back-btn')?.addEventListener('click', () => {
+    if (confirmLeaveDeckEditMode()) return;
+    navigateBackSmart('folders');
+  });
+
+  document.getElementById('creator-back-btn')?.addEventListener('click', () => {
+    if (confirmLeaveDeckEditMode()) return;
+    navigateBackSmart('home');
+  });
 
   document.querySelectorAll('[data-footer-nav]').forEach(btn => {
     btn.addEventListener('click', async () => {
@@ -333,6 +351,7 @@ export function initRouterEvents() {
         scrollToPageTop();
         return;
       }
+      if (confirmLeaveDeckEditMode()) return;
       returnContext = null;
       const target = btn.dataset.footerNav;
       state.currentDeck = null;
