@@ -13,6 +13,10 @@ import { initCalendarEvents, refreshCalendar } from './calendar.js';
 import { initNotificationEvents, startNotificationService } from './notifications.js';
 import { initMaintenanceGuard, refreshMaintenanceRole } from './maintenance.js';
 import { initQrEvents } from './qrShare.js';
+import { restoreExternalReturnScrollIfAny } from './router.js';
+
+// 初期ルート復元処理（openDeck / openClassPage / switchDashboardSubView など）の直後に追加
+restoreExternalReturnScrollIfAny();
 
 registerRouteHandlers({
   openDeck,
