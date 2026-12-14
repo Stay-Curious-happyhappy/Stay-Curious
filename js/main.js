@@ -1,5 +1,5 @@
 // js/main.js
-import { registerRouteHandlers, initRouterEvents } from './router.js';
+import { registerRouteHandlers, initRouterEvents, restoreExternalReturnScrollIfAny } from './router.js';
 import { initAuthEvents, initAuthSession } from './auth.js';
 import { initDashboardEvents } from './dashboard.js';
 import { openDeck, openDeckByShareId, initDeckDetailEvents } from './deckDetail.js';
@@ -13,10 +13,6 @@ import { initCalendarEvents, refreshCalendar } from './calendar.js';
 import { initNotificationEvents, startNotificationService } from './notifications.js';
 import { initMaintenanceGuard, refreshMaintenanceRole } from './maintenance.js';
 import { initQrEvents } from './qrShare.js';
-import { restoreExternalReturnScrollIfAny } from './router.js';
-
-// 初期ルート復元処理（openDeck / openClassPage / switchDashboardSubView など）の直後に追加
-restoreExternalReturnScrollIfAny();
 
 registerRouteHandlers({
   openDeck,
@@ -48,7 +44,8 @@ window.refreshMaintenanceRole = refreshMaintenanceRole;
 // 1. 起動直後にメンテナンス状態をチェック＆監視開始
 initMaintenanceGuard();
 
-// 2. セッション復元後に開発者権限を再判定（開発者ならロック解除＆管理ボタン表示）
+// 2. セッション復元＆初期画面描画が終わってから、権限制御と外部サイト復帰スクロール復元を実行
 Promise.resolve(initAuthSession()).finally(() => {
   refreshMaintenanceRole();
+  restoreExternalReturnScrollIfAny();
 });
