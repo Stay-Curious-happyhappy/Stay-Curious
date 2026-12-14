@@ -278,7 +278,6 @@ function renderUsersManager() {
   const nowMs = Date.now();
   const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
 
-  // ユーザーごとの作成デッキ数集計
   const deckCountByUser = {};
   const publicDeckCountByUser = {};
   allDecksCache.forEach((d) => {
@@ -289,7 +288,6 @@ function renderUsersManager() {
     }
   });
 
-  // KPI更新
   const adminCount = allProfilesList.filter((p) => p.is_admin).length;
   const suspendedCount = allProfilesList.filter((p) => p.is_suspended).length;
   const recentCount = allProfilesList.filter((p) => {
@@ -415,12 +413,10 @@ function renderUsersManager() {
     `;
   }).join('');
 
-  // 詳細モーダル表示イベント
   listEl.querySelectorAll('[data-usr-detail-id]').forEach((btn) => {
     btn.addEventListener('click', () => openUserDetailModal(btn.dataset.usrDetailId));
   });
 
-  // 管理者権限付与・解除イベント
   listEl.querySelectorAll('[data-usr-admin-id]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const targetId = btn.dataset.usrAdminId;
@@ -436,7 +432,6 @@ function renderUsersManager() {
     });
   });
 
-  // アカウント利用停止・解除イベント
   listEl.querySelectorAll('[data-usr-suspend-id]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const targetId = btn.dataset.usrSuspendId;
@@ -486,7 +481,6 @@ async function openUserDetailModal(userId) {
   bodyEl.innerHTML = `<div class="py-10 text-center text-slate-400">全データを取得中...</div>`;
   modal.classList.remove('hidden');
 
-  // 該当ユーザーの単語帳・フォルダ・クラス・直近学習ログを並列取得
   const [
     { data: userDecks },
     { data: userFolders },
@@ -496,7 +490,7 @@ async function openUserDetailModal(userId) {
     supabase.from('decks').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
     supabase.from('folders').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
     supabase.from('classes').select('*').eq('owner_id', userId).order('created_at', { ascending: false }),
-    supabase.from('learning_logs').select('reviewed_at, is_correct, cards(front, deck_id)').eq('user_id', userId).order('reviewed_at', { ascending: false }).limit(20)
+    supabase.from('learning_logs').select('reviewed_at, is_correct, cards(*)').eq('user_id', userId).order('reviewed_at', { ascending: false }).limit(20)
   ]);
 
   const decksList = userDecks || [];
@@ -597,12 +591,16 @@ async function openUserDetailModal(userId) {
       ${logsList.length === 0
         ? `<p class="text-slate-400">学習履歴なし</p>`
         : `<div class="space-y-1 max-h-40 overflow-y-auto">
-            ${logsList.map(l => `
-              <div class="flex items-center justify-between bg-white px-2.5 py-1.5 rounded border border-slate-200/80 text-[11px]">
-                <span class="truncate flex-1 pr-2">${l.is_correct ? '⭕' : '❌'} ${escapeHtml(l.cards?.front || '(削除済カード)')}</span>
-                <span class="text-slate-400 shrink-0 font-mono">${new Date(l.reviewed_at).toLocaleString('ja-JP')}</span>
-              </div>
-            `).join('')}
+            ${logsList.map(l => {
+              const c = l.cards || {};
+              const label = c.front_text || c.front || c.question || c.term || '(削除済カード)';
+              return `
+                <div class="flex items-center justify-between bg-white px-2.5 py-1.5 rounded border border-slate-200/80 text-[11px]">
+                  <span class="truncate flex-1 pr-2">${l.is_correct ? '⭕' : '❌'} ${escapeHtml(label)}</span>
+                  <span class="text-slate-400 shrink-0 font-mono">${new Date(l.reviewed_at).toLocaleString('ja-JP')}</span>
+                </div>
+              `;
+            }).join('')}
           </div>`
       }
     </div>
@@ -662,7 +660,6 @@ async function openUserDetailModal(userId) {
 
           const hasKnownContent = Boolean(frontVal || backVal || thirdVal || frontImg || backImg);
 
-          // 万が一まったく別のカラム名だった場合は、全カラムの中身をそのままダンプ表示
           const fallbackDump = !hasKnownContent
             ? Object.entries(c)
                 .filter(([k, v]) => !IGNORE_KEYS.has(k) && v !== null && v !== '')
@@ -711,6 +708,24 @@ async function openUserDetailModal(userId) {
       `;
     });
   });
+
+  // 強制非公開ボタン
+  bodyEl.querySelectorAll('[data-modal-unpublish-deck]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const deckId = btn.dataset.modalUnpublishDeck;
+      if (!confirm('この単語帳を強制的に非公開（private）に変更しますか？')) return;
+      try {
+        const { error } = await supabase.rpc('admin_unpublish_deck', { p_deck_id: deckId });
+        if (error) throw error;
+        alert('非公開に変更しました。');
+        await refreshEverything();
+        openUserDetailModal(userId);
+      } catch (err) {
+        alert('非公開化エラー: ' + err.message);
+      }
+    });
+  });
+}
 
 // ==========================================================================
 // 3. 🌟 運営ピックアップ単語帳管理
