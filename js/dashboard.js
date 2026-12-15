@@ -1017,70 +1017,42 @@ export async function loadLearningStats() {
     homeGoalRing.classList.add(activeColorCls);
 
     const svgEl = homeGoalRing.closest('svg');
-    let tipGroup = svgEl ? svgEl.querySelector('#home-daily-goal-tip-group') : null;
+    let lapArc = svgEl ? svgEl.querySelector('#home-daily-goal-lap-arc') : null;
 
     if (rawGoalPct <= 100) {
       // 100%以下：通常の1周目リングのみ
       const offset = circumference - (rawGoalPct / 100) * circumference;
       homeGoalRing.style.strokeDashoffset = String(offset);
-      if (tipGroup) tipGroup.classList.add('hidden');
+      if (lapArc) lapArc.classList.add('hidden');
     } else {
-      // 100%超え：下地を100%満タンにし、その上で先端が何周でも回り続ける
+      // 100%超え：1周目は満タンにし、その上に「2周目以降の弧（先端に黒い影付き）」を重ねて伸ばす
       homeGoalRing.style.strokeDashoffset = '0';
 
       if (svgEl) {
-        const cx = Number(homeGoalRing.getAttribute('cx') || 40);
-        const cy = Number(homeGoalRing.getAttribute('cy') || 40);
-        const r = Number(homeGoalRing.getAttribute('r') || 32);
-        const sw = Number(homeGoalRing.getAttribute('stroke-width') || 8);
-
-        if (!tipGroup) {
-          const ns = 'http://www.w3.org/2000/svg';
-          tipGroup = document.createElementNS(ns, 'g');
-          tipGroup.id = 'home-daily-goal-tip-group';
-          tipGroup.style.transition = 'transform 0.5s ease-out';
-
-          // 進行方向側にだけ影を落とすSVGフィルター
-          const defs = document.createElementNS(ns, 'defs');
-          const filter = document.createElementNS(ns, 'filter');
-          filter.id = 'sc-ring-tip-shadow';
-          filter.setAttribute('x', '-50%');
-          filter.setAttribute('y', '-50%');
-          filter.setAttribute('width', '200%');
-          filter.setAttribute('height', '200%');
-
-          // 元のsvgが -rotate-90 のため、ローカル座標の +Y 方向が時計回り（進行方向）
-          const dropShadow = document.createElementNS(ns, 'feDropShadow');
-          dropShadow.setAttribute('dx', '0');
-          dropShadow.setAttribute('dy', '3');
-          dropShadow.setAttribute('stdDeviation', '2.2');
-          dropShadow.setAttribute('flood-color', '#0f172a');
-          dropShadow.setAttribute('flood-opacity', '0.55');
-
-          filter.appendChild(dropShadow);
-          defs.appendChild(filter);
-          tipGroup.appendChild(defs);
-
-          // 12時位置（ローカル座標では右端: cx + r, cy）にある先端キャップ
-          const tipDot = document.createElementNS(ns, 'circle');
-          tipDot.setAttribute('cx', String(cx + r));
-          tipDot.setAttribute('cy', String(cy));
-          tipDot.setAttribute('r', String(sw / 2));
-          tipDot.setAttribute('fill', 'currentColor');
-          tipDot.setAttribute('filter', 'url(#sc-ring-tip-shadow)');
-
-          tipGroup.appendChild(tipDot);
-          svgEl.appendChild(tipGroup);
+        if (!lapArc) {
+          lapArc = homeGoalRing.cloneNode(true);
+          lapArc.id = 'home-daily-goal-lap-arc';
+          lapArc.setAttribute('stroke-linecap', 'round');
+          lapArc.style.transition = 'stroke-dashoffset 0.5s ease-out, filter 0.5s ease-out';
+          svgEl.appendChild(lapArc);
         }
 
-        tipGroup.classList.remove('text-indigo-600', 'text-emerald-500');
-        tipGroup.classList.add(activeColorCls);
-        tipGroup.classList.remove('hidden');
+        lapArc.classList.remove('text-indigo-600', 'text-emerald-500', 'hidden');
+        lapArc.classList.add(activeColorCls);
 
-        // 累積角度（例: 125% → 450deg、250% → 900deg）で何周でも連続回転
-        const totalDeg = (rawGoalPct / 100) * 360;
-        tipGroup.style.transformOrigin = `${cx}px ${cy}px`;
-        tipGroup.style.transform = `rotate(${totalDeg}deg)`;
+        // 100%を超えた分の割合（例: 135% → 35%、200% → 100%、240% → 40%）
+        const remainder = rawGoalPct % 100;
+        const lapPct = remainder === 0 ? 100 : remainder;
+        const lapOffset = circumference - (lapPct / 100) * circumference;
+        lapArc.style.strokeDashoffset = String(lapOffset);
+
+        // 現在の先端位置の進行方向（時計回り接線方向）に黒いドロップシャドウを落とす
+        // 元のsvgが -rotate-90 のため、ローカル座標では0%が右(+X)、時計回りに +Y 方向へ進む
+        const angleRad = (lapPct / 100) * 2 * Math.PI;
+        const shadowDist = 3.5;
+        const dx = (-Math.sin(angleRad) * shadowDist).toFixed(2);
+        const dy = (Math.cos(angleRad) * shadowDist).toFixed(2);
+        lapArc.style.filter = `drop-shadow(${dx}px ${dy}px 2.5px rgba(15, 23, 42, 0.65))`;
       }
     }
   }
