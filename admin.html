@@ -195,6 +195,36 @@
           </div>
         </div>
 
+        <!-- 📜 アプリ内通知の送信履歴 -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900">📜 アプリ内通知の送信履歴（最新100件）</h3>
+              <p class="text-[11px] text-slate-500 mt-0.5">誰に・いつ・どのジャンルで送信したかと、現在の既読状況を確認できます。</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <select id="admin-notif-log-mode-filter" class="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 font-bold text-slate-700">
+                <option value="all">すべて（個別＋一斉）</option>
+                <option value="single">👤 個別送信のみ</option>
+                <option value="all_users">🌐 一斉送信のみ</option>
+              </select>
+              <select id="admin-notif-log-cat-filter" class="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 font-bold text-slate-700">
+                <option value="all">全ジャンル</option>
+                <option value="announcement">📢 お知らせ</option>
+                <option value="maintenance">🛠️ メンテナンス</option>
+                <option value="calendar">📅 予定</option>
+                <option value="study">📚 学習</option>
+                <option value="support">💬 サポート</option>
+              </select>
+              <button type="button" id="admin-notif-log-refresh-btn"
+                class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition">
+                🔄 更新
+              </button>
+            </div>
+          </div>
+          <div id="admin-notif-logs-list" class="space-y-2.5 max-h-[460px] overflow-y-auto pr-1"></div>
+        </div>
+
         <!-- 🖥️ フルスクリーンお知らせ配信スタジオ -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div class="lg:col-span-6 bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
