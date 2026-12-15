@@ -17,10 +17,11 @@ const NOTIF_CATEGORY_META = {
 function resolveNotificationCategory(n) {
   if (n.category && NOTIF_CATEGORY_META[n.category]) return n.category;
   const t = n.type || '';
-  if (['reminder', 'public_event', 'class_event'].includes(t)) return 'calendar';
-  if (['class_deck', 'study_nudge'].includes(t)) return 'study';
-  if (t === 'maintenance') return 'maintenance';
-  if (['feedback', 'feedback_reply'].includes(t)) return 'support';
+  const title = n.title || '';
+  if (['reminder', 'public_event', 'class_event', 'calendar'].includes(t)) return 'calendar';
+  if (['class_deck', 'study_nudge', 'study'].includes(t)) return 'study';
+  if (t === 'maintenance' || title.includes('メンテナンス')) return 'maintenance';
+  if (['feedback', 'feedback_reply', 'feedback_resolved', 'admin_reply', 'support'].includes(t) || title.includes('返信') || title.includes('ご意見')) return 'support';
   return 'announcement';
 }
 
