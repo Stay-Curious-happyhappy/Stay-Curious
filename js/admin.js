@@ -1,7 +1,7 @@
 /**
  * js/admin.js
  * Stay Curious! 開発者専用管理コンソール ロジック
- * （フィードバック管理 ＋ アプリ内通知個別/一斉送信 ＋ フルスクリーンお知らせ配信 ＋ 運営ピックアップ ＋ ユーザー管理 ＋ サービス全体統計）
+ * （フィードバック管理 ＋ アプリ内通知個別/一斉送信 ＋ 送信履歴 ＋ フルスクリーンお知らせ配信 ＋ 運営ピックアップ ＋ ユーザー管理 ＋ サービス全体統計）
  */
 const CANDIDATE_FILES = ['./auth.js', './supabaseClient.js', './config.js', './state.js', './utils.js'];
 
@@ -92,6 +92,22 @@ const ANNOUNCEMENT_TEMPLATES = {
   }
 };
 
+const NOTIF_LOG_CAT_META = {
+  announcement: { label: '📢 お知らせ', cls: 'bg-indigo-100 text-indigo-700 border-indigo-200' },
+  maintenance:  { label: '🛠️ メンテ',   cls: 'bg-amber-100 text-amber-800 border-amber-200' },
+  calendar:     { label: '📅 予定',     cls: 'bg-sky-100 text-sky-700 border-sky-200' },
+  study:        { label: '📚 学習',     cls: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+  support:      { label: '💬 サポート', cls: 'bg-purple-100 text-purple-700 border-purple-200' }
+};
+
+const LINK_TYPE_LABELS = {
+  '': '画面遷移なし',
+  library: '📚 ライブラリへ遷移',
+  calendar: '📅 カレンダーへ遷移',
+  stats: '📊 学習レポートへ遷移',
+  feedback: '💡 サポート画面へ遷移'
+};
+
 let supabase = null;
 let currentAdminUserId = null;
 let allFeedbacks = [];
@@ -106,6 +122,7 @@ let allAnnouncements = [];
 let publicDecksList = [];
 let allDecksCache = [];
 let user14dLogsCountMap = {};
+let adminNotifLogsList = [];
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -176,7 +193,8 @@ async function refreshEverything() {
   await Promise.all([
     loadAnnouncements(),
     loadPublicDecksForFeatured(),
-    loadServiceAnalytics()
+    loadServiceAnalytics(),
+    loadAdminNotificationLogs()
   ]);
   renderUsersManager();
 }
@@ -198,6 +216,7 @@ function bindEvents() {
         document.getElementById(`admin-pane-${sec}`)?.classList.toggle('hidden', sec !== target);
       });
       if (target === 'users') renderUsersManager();
+      if (target === 'announcements') loadAdminNotificationLogs();
     });
   });
 
@@ -294,6 +313,11 @@ function bindEvents() {
   });
 
   document.getElementById('admin-notif-send-btn')?.addEventListener('click', sendAdminInAppNotification);
+
+  // 送信履歴フィルター・更新
+  document.getElementById('admin-notif-log-mode-filter')?.addEventListener('change', renderAdminNotificationLogs);
+  document.getElementById('admin-notif-log-cat-filter')?.addEventListener('change', renderAdminNotificationLogs);
+  document.getElementById('admin-notif-log-refresh-btn')?.addEventListener('click', loadAdminNotificationLogs);
 }
 
 // ==========================================================================
@@ -1445,7 +1469,7 @@ async function updateFeedback(id, patch) {
 }
 
 // ==========================================================================
-// 7. 🔔 個別・一斉アプリ内通知送信ロジック
+// 7. 🔔 個別・一斉アプリ内通知送信＆履歴ロジック
 // ==========================================================================
 function openDirectNotifyForUser(userId) {
   document.querySelector('[data-admin-section="announcements"]')?.click();
@@ -1508,12 +1532,113 @@ async function sendAdminInAppNotification() {
     document.getElementById('admin-notif-title').value = '';
     document.getElementById('admin-notif-body').value = '';
     document.getElementById('admin-notif-important').checked = false;
+    await loadAdminNotificationLogs();
   } catch (err) {
     alert('送信エラー: ' + err.message);
   } finally {
     btn.disabled = false;
     btn.textContent = '🔔 通知を送信する';
   }
+}
+
+async function loadAdminNotificationLogs() {
+  const listEl = document.getElementById('admin-notif-logs-list');
+  if (!listEl) return;
+
+  const { data, error } = await supabase.rpc('admin_get_notification_logs');
+  if (error) {
+    listEl.innerHTML = `<p class="text-xs text-rose-600 p-3">送信履歴の取得エラー: ${escapeHtml(error.message)}</p>`;
+    return;
+  }
+  adminNotifLogsList = data || [];
+  renderAdminNotificationLogs();
+}
+
+function renderAdminNotificationLogs() {
+  const listEl = document.getElementById('admin-notif-logs-list');
+  if (!listEl) return;
+
+  const modeFilter = document.getElementById('admin-notif-log-mode-filter')?.value || 'all';
+  const catFilterVal = document.getElementById('admin-notif-log-cat-filter')?.value || 'all';
+
+  const filtered = adminNotifLogsList.filter((item) => {
+    if (modeFilter === 'single' && item.target_mode !== 'single') return false;
+    if (modeFilter === 'all_users' && item.target_mode !== 'all') return false;
+    if (catFilterVal !== 'all' && item.category !== catFilterVal) return false;
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<div class="p-8 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-slate-200">該当する送信履歴はまだありません</div>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered.map((item) => {
+    const catMeta = NOTIF_LOG_CAT_META[item.category] || NOTIF_LOG_CAT_META.announcement;
+    const senderName = profilesMap[item.sender_id] || '管理者';
+    const sentAtStr = new Date(item.created_at).toLocaleString('ja-JP');
+    const linkLabel = LINK_TYPE_LABELS[item.link_type || ''] || item.link_type;
+
+    const targetBadge = item.target_mode === 'all'
+      ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-800 text-white">🌐 全員一斉（${item.recipient_count}人）</span>`
+      : `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-sky-100 text-sky-800 border border-sky-200">👤 個別: ${escapeHtml(profilesMap[item.target_user_id] || (item.target_user_id ? item.target_user_id.slice(0, 8) + '...' : '不明'))}</span>`;
+
+    const readNum = Number(item.read_count || 0);
+    const totalNum = Math.max(1, Number(item.recipient_count || 1));
+    const readBadge = item.target_mode === 'single'
+      ? (readNum > 0
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800">✅ 既読</span>`
+          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500">⏳ 未読</span>`)
+      : `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">👁️ 既読 ${readNum} / ${item.recipient_count}人（${Math.round((readNum / totalNum) * 100)}%）</span>`;
+
+    return `
+      <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${targetBadge}
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${catMeta.cls}">${catMeta.label}</span>
+            ${item.is_important ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-600 text-white">📌 重要</span>` : ''}
+            ${readBadge}
+          </div>
+          <div class="flex items-center gap-2 text-[11px] text-slate-400">
+            <span>送信者: ${escapeHtml(senderName)}</span>
+            <span>🕒 ${sentAtStr}</span>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="min-w-0 flex-1">
+            <p class="text-xs font-extrabold text-slate-900">${escapeHtml(item.title)}</p>
+            ${item.body ? `<p class="text-[11px] text-slate-600 mt-0.5 whitespace-pre-line">${escapeHtml(item.body)}</p>` : ''}
+            <p class="text-[10px] text-slate-400 mt-1">形式: アプリ内通知センター（${escapeHtml(linkLabel)}）</p>
+          </div>
+          <button type="button" data-reuse-notif-log="${item.id}"
+            class="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 border border-slate-300 text-[11px] font-bold text-slate-700 hover:text-indigo-700 shrink-0 transition">
+            📋 内容をコピーして作成
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  listEl.querySelectorAll('[data-reuse-notif-log]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const log = adminNotifLogsList.find((x) => x.id === btn.dataset.reuseNotifLog);
+      if (!log) return;
+      const modeSel = document.getElementById('admin-notif-target-mode');
+      const userSel = document.getElementById('admin-notif-target-user');
+      if (modeSel) {
+        modeSel.value = log.target_mode === 'all' ? 'all' : 'single';
+        document.getElementById('admin-notif-user-select-wrap')?.classList.toggle('hidden', log.target_mode === 'all');
+      }
+      if (userSel && log.target_user_id) userSel.value = log.target_user_id;
+      document.getElementById('admin-notif-category').value = log.category || 'announcement';
+      document.getElementById('admin-notif-title').value = log.title || '';
+      document.getElementById('admin-notif-body').value = log.body || '';
+      document.getElementById('admin-notif-link-type').value = log.link_type || '';
+      document.getElementById('admin-notif-important').checked = Boolean(log.is_important);
+      document.getElementById('admin-notif-title')?.focus();
+    });
+  });
 }
 
 initAdminConsole();
