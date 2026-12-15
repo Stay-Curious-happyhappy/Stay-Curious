@@ -1011,18 +1011,34 @@ export async function loadLearningStats() {
   
   if (homeGoalRing) {
     const circumference = 201.06;
-    // 100%を超えてもそのまま2周目・3周目と回るように rawGoalPct を使用
-    const offset = circumference - (rawGoalPct / 100) * circumference;
-    homeGoalRing.style.strokeDashoffset = String(offset);
+    const basePct = Math.min(100, rawGoalPct);
+    const baseOffset = circumference - (basePct / 100) * circumference;
+    homeGoalRing.style.strokeDashoffset = String(baseOffset);
 
-    // 達成度に応じたリング色の切り替え（100%未満: インディゴ / 100〜199%: エメラルド / 200%以上: ゴールド）
     homeGoalRing.classList.remove('text-indigo-600', 'text-emerald-500', 'text-amber-500');
-    if (rawGoalPct >= 200) {
-      homeGoalRing.classList.add('text-amber-500');
-    } else if (rawGoalPct >= 100) {
-      homeGoalRing.classList.add('text-emerald-500');
-    } else {
-      homeGoalRing.classList.add('text-indigo-600');
+    homeGoalRing.classList.add(rawGoalPct >= 100 ? 'text-emerald-500' : 'text-indigo-600');
+
+    // 100%超過分（2周目・3周目…）を示すオーバーレイリングの制御
+    const svgEl = homeGoalRing.closest('svg');
+    if (svgEl) {
+      let overRing = svgEl.querySelector('#home-daily-goal-over-ring');
+      if (rawGoalPct > 100) {
+        if (!overRing) {
+          overRing = homeGoalRing.cloneNode(true);
+          overRing.id = 'home-daily-goal-over-ring';
+          overRing.classList.remove('text-indigo-600', 'text-emerald-500');
+          overRing.classList.add('text-amber-400', 'transition-all', 'duration-500');
+          svgEl.appendChild(overRing);
+        }
+        // 100%を超えた端数（例: 125% → 25%、200% → 100%）を計算して描画
+        const remainder = rawGoalPct % 100;
+        const overPct = remainder === 0 ? 100 : remainder;
+        const overOffset = circumference - (overPct / 100) * circumference;
+        overRing.style.strokeDashoffset = String(overOffset);
+        overRing.classList.remove('hidden');
+      } else if (overRing) {
+        overRing.classList.add('hidden');
+      }
     }
   }
 
