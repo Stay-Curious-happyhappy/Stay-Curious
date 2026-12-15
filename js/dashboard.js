@@ -44,6 +44,28 @@ function getLocalDateStr(dateObj) {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * Supabaseの1,000行上限を回避して全学習ログをページネーション取得する
+ */
+async function fetchAllUserLearningLogs(uid, maxRows = 25000) {
+  const pageSize = 1000;
+  let allRows = [];
+  for (let from = 0; from < maxRows; from += pageSize) {
+    const to = from + pageSize - 1;
+    const { data, error } = await supabaseClient
+      .from('learning_logs')
+      .select('card_id, is_correct, reviewed_at, response_time_ms, cards(deck_id, decks(title))')
+      .eq('user_id', uid)
+      .order('reviewed_at', { ascending: false })
+      .range(from, to);
+
+    if (error || !data || data.length === 0) break;
+    allRows = allRows.concat(data);
+    if (data.length < pageSize) break;
+  }
+  return allRows;
+}
+
 function renderDeckCardHtml(deck, options = {}) {
   const { isSaved = false, isPublic = false, badgeLabel = null, isFeatured = false } = options;
   const variant = isFeatured
@@ -87,6 +109,7 @@ function sortDecksList(decks, sortMode) {
 export function renderLibrarySetsGrid() {
   const gridEl = document.getElementById('library-sets-grid');
   if (!gridEl) return;
+
   const keyword = (document.getElementById('library-search-input')?.value || '').trim().toLowerCase();
   let sourceList = [];
   let emptyText = '';
@@ -436,7 +459,6 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
 
   const top8Contents = combinedItems.slice(0, 8);
   const recentContentsEl = document.getElementById('home-recent-contents-list');
-
   if (recentContentsEl) {
     if (top8Contents.length === 0) {
       recentContentsEl.innerHTML = `
@@ -577,8 +599,6 @@ function renderStatsHistoryChart() {
   }
 
   const maxVal = Math.max(1, ...daysList.map(x => x.cnt));
-
-  // 14日表示のときは1本あたり最低36px確保してスマホで横スクロール可能にする（7日表示は画面幅にフィット）
   if (daysCount === 14) {
     chartEl.style.minWidth = '500px';
     chartEl.style.gridTemplateColumns = 'repeat(14, minmax(32px, 1fr))';
@@ -598,13 +618,11 @@ function renderStatsHistoryChart() {
         : item.cnt > 0
           ? 'bg-indigo-400'
           : 'bg-slate-200';
-
     const dateLabel = item.isToday
       ? '今日'
       : (item.isFirstOfMonth || daysCount === 7)
         ? `${item.date.getMonth() + 1}/${item.date.getDate()}`
         : `${item.date.getDate()}日`;
-
     return `
       <div class="flex flex-col items-center justify-end h-full gap-1.5 group" title="${item.dStr}: ${item.cnt}問">
         <span class="text-[10px] sm:text-[11px] font-extrabold ${item.cnt > 0 ? 'text-slate-700' : 'text-transparent'} tabular-nums leading-none">
@@ -625,7 +643,6 @@ function renderStatsHistoryChart() {
   if (totalEl) totalEl.textContent = `${daysCount}日間合計: ${sumCount.toLocaleString()}問`;
   if (avgEl) avgEl.textContent = `1日平均: ${(sumCount / daysCount).toFixed(1)}問`;
 
-  // 14日表示時は最新日（右端＝今日）が見えるように自動スクロール
   if (scrollWrap && daysCount === 14) {
     requestAnimationFrame(() => {
       scrollWrap.scrollLeft = scrollWrap.scrollWidth;
@@ -679,6 +696,7 @@ function renderStatsMonthlyCalendars() {
     const month = targetDate.getMonth();
     const firstWeekday = targetDate.getDay();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
+
     let monthTotalLogs = 0;
     let activeDaysInMonth = 0;
     const cells = [];
@@ -693,11 +711,12 @@ function renderStatsMonthlyCalendars() {
       const cnt = logsCountByDate[dStr] || 0;
       monthTotalLogs += cnt;
       if (cnt > 0) activeDaysInMonth++;
+
       const isToday = dStr === todayStr;
       const isSelected = dStr === selectedStatsCalDateStr;
-
       let cardCls = 'bg-slate-50/80 border-slate-200/70 text-slate-400';
       let countTextCls = 'text-slate-300';
+
       if (cnt >= 25) {
         cardCls = 'bg-indigo-600 border-indigo-700 text-white';
         countTextCls = 'text-indigo-100';
@@ -724,9 +743,7 @@ function renderStatsMonthlyCalendars() {
       `);
     }
 
-    // スマホでは選択中の月タブのみ表示、PC(md以上)では両方表示
     const mobileVisibilityCls = mOffset === currentStatsCalMonthOffset ? 'block' : 'hidden md:block';
-
     monthsHtml.push(`
       <div class="${mobileVisibilityCls} bg-slate-50/60 border border-slate-200/80 rounded-2xl p-3 sm:p-3.5 space-y-2.5">
         <div class="flex justify-between items-center px-1 gap-2">
@@ -747,7 +764,6 @@ function renderStatsMonthlyCalendars() {
   }
 
   monthlyCalEl.innerHTML = monthsHtml.join('');
-
   monthlyCalEl.querySelectorAll('.stats-cal-day-cell').forEach(btn => {
     btn.addEventListener('click', () => {
       selectedStatsCalDateStr = btn.dataset.statsCalDate;
@@ -767,16 +783,21 @@ function renderStatsMonthlyCalendars() {
 export async function loadLearningStats() {
   if (!state.currentUser) return [];
   const uid = state.currentUser.id;
+
   const [
     { data: myDecksRows },
-    { data: logs },
+    logs,
+    { count: exactTotalLogsCount },
+    { count: exactTotalCorrectCount },
     { data: foldersRows },
     { data: ownedClassesRows },
     { data: joinedClassesRows },
     { data: savedDecksRows }
   ] = await Promise.all([
     supabaseClient.from('decks').select('id, title, visibility, created_at').eq('user_id', uid).order('created_at', { ascending: true }),
-    supabaseClient.from('learning_logs').select('card_id, is_correct, reviewed_at, response_time_ms, cards(deck_id, decks(title))').eq('user_id', uid).order('reviewed_at', { ascending: false }).limit(25000),
+    fetchAllUserLearningLogs(uid, 25000),
+    supabaseClient.from('learning_logs').select('*', { count: 'exact', head: true }).eq('user_id', uid),
+    supabaseClient.from('learning_logs').select('*', { count: 'exact', head: true }).eq('user_id', uid).eq('is_correct', true),
     supabaseClient.from('folders').select('id, created_at').eq('user_id', uid).order('created_at', { ascending: true }),
     supabaseClient.from('classes').select('id, created_at').eq('owner_id', uid).order('created_at', { ascending: true }),
     supabaseClient.from('class_members').select('class_id, joined_at, classes(owner_id, created_at)').eq('user_id', uid),
@@ -799,8 +820,10 @@ export async function loadLearningStats() {
   }
 
   const safeLogs = logs || [];
-  const totalLogs = safeLogs.length;
-  const totalCorrect = safeLogs.filter(l => l.is_correct).length;
+  const totalLogs = typeof exactTotalLogsCount === 'number' ? exactTotalLogsCount : safeLogs.length;
+  const totalCorrect = typeof exactTotalCorrectCount === 'number'
+    ? exactTotalCorrectCount
+    : safeLogs.filter(l => l.is_correct).length;
   const accText = totalLogs > 0 ? `${Math.round((totalCorrect / totalLogs) * 100)}%` : '--%';
 
   // 回答時間の集計
@@ -944,17 +967,19 @@ export async function loadLearningStats() {
   const homeStreakEl = document.getElementById('home-streak-days');
   if (homeStreakEl) homeStreakEl.textContent = streakDays;
 
+  // 今日の学習進捗率（100%超えもそのまま表示し、バーの描画幅だけ100%で止める）
   const userProf = getCurrentUserProfileData();
-  const dailyGoal = userProf.daily_goal || 20;
+  const dailyGoal = Math.max(1, Number(userProf.daily_goal || 20));
   const todaySolved = logsCountByDate[todayStr] || 0;
-  const goalPct = Math.min(100, Math.round((todaySolved / dailyGoal) * 100));
+  const rawGoalPct = Math.round((todaySolved / dailyGoal) * 100);
+  const clampedBarPct = Math.min(100, rawGoalPct);
 
   const statsGoalLabel = document.getElementById('stats-daily-goal-label');
   const statsGoalBar = document.getElementById('stats-daily-goal-bar');
-  if (statsGoalLabel) statsGoalLabel.textContent = `${todaySolved} / ${dailyGoal}問 (${goalPct}%)`;
+  if (statsGoalLabel) statsGoalLabel.textContent = `${todaySolved} / ${dailyGoal}問 (${rawGoalPct}%)`;
   if (statsGoalBar) {
-    statsGoalBar.style.width = `${goalPct}%`;
-    statsGoalBar.className = goalPct >= 100
+    statsGoalBar.style.width = `${clampedBarPct}%`;
+    statsGoalBar.className = rawGoalPct >= 100
       ? 'h-full bg-emerald-500 rounded-full transition-all duration-500'
       : 'h-full bg-indigo-600 rounded-full transition-all duration-500';
   }
@@ -964,26 +989,31 @@ export async function loadLearningStats() {
   const homeGoalSub = document.getElementById('home-daily-goal-sub');
   const homeGoalPct = document.getElementById('home-daily-goal-pct');
   const homeGoalRing = document.getElementById('home-daily-goal-ring');
+
   if (homeGoalBar) {
-    homeGoalBar.style.width = `${goalPct}%`;
-    homeGoalBar.className = goalPct >= 100
+    homeGoalBar.style.width = `${clampedBarPct}%`;
+    homeGoalBar.className = rawGoalPct >= 100
       ? 'h-full bg-emerald-500 rounded-full transition-all duration-500'
       : 'h-full bg-indigo-600 rounded-full transition-all duration-500';
   }
   if (homeGoalText) homeGoalText.textContent = `${todaySolved} / ${dailyGoal}問`;
-  if (homeGoalPct) homeGoalPct.textContent = `${goalPct}%`;
+  if (homeGoalPct) homeGoalPct.textContent = `${rawGoalPct}%`;
   if (homeGoalSub) {
-    const remain = Math.max(0, dailyGoal - todaySolved);
-    homeGoalSub.textContent = remain === 0
-      ? '🎉 本日の目標をクリアしました！'
-      : `あと ${remain}問 で目標達成`;
+    const overCount = todaySolved - dailyGoal;
+    if (overCount > 0) {
+      homeGoalSub.textContent = `🔥 目標を +${overCount}問 突破中！`;
+    } else if (overCount === 0) {
+      homeGoalSub.textContent = '🎉 本日の目標をクリアしました！';
+    } else {
+      homeGoalSub.textContent = `あと ${Math.abs(overCount)}問 で目標達成`;
+    }
   }
   if (homeGoalRing) {
     const circumference = 201.06;
-    const offset = circumference - (goalPct / 100) * circumference;
+    const offset = circumference - (clampedBarPct / 100) * circumference;
     homeGoalRing.style.strokeDashoffset = String(offset);
-    homeGoalRing.classList.toggle('text-emerald-500', goalPct >= 100);
-    homeGoalRing.classList.toggle('text-indigo-600', goalPct < 100);
+    homeGoalRing.classList.toggle('text-emerald-500', rawGoalPct >= 100);
+    homeGoalRing.classList.toggle('text-indigo-600', rawGoalPct < 100);
   }
 
   const weekDotsEl = document.getElementById('home-week-dots');
@@ -1028,7 +1058,7 @@ export async function loadLearningStats() {
   if (badgeEl) { badgeEl.textContent = badgeText; badgeEl.className = badgeCls; }
   if (homeBadgeEl) { homeBadgeEl.textContent = badgeText; homeBadgeEl.className = badgeCls; }
 
-  // 直近14日間の学習推移グラフ（スマホ横スクロール＆7日/14日切替対応）
+  // 直近14日間の学習推移グラフ
   cachedStatsChartPayload = {
     today,
     logsCountByDate,
@@ -1036,7 +1066,7 @@ export async function loadLearningStats() {
   };
   renderStatsHistoryChart();
 
-  // 月別学習カレンダー（スマホ今月/先月タブ切替＆日付タップ詳細対応）
+  // 月別学習カレンダー
   if (!selectedStatsCalDateStr) {
     selectedStatsCalDateStr = todayStr;
   }
@@ -1082,7 +1112,7 @@ export async function loadLearningStats() {
   }
   rerenderBadgesCollection();
 
-  // 苦手セット TOP3 & よく学習しているセットの習熟度（平均回答時間も表示）
+  // 苦手セット TOP3 & よく学習しているセットの習熟度
   const allDeckStatsArr = Object.values(deckStatsMap);
   const weakEl = document.getElementById('stats-weak-decks-list');
   if (weakEl) {
@@ -1334,7 +1364,6 @@ export function initDashboardEvents() {
     });
   });
 
-  // 学習レポート：推移グラフの期間切り替え（7日 / 14日）
   document.querySelectorAll('.stats-chart-range-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       currentStatsChartDays = Number(btn.dataset.chartRange) === 7 ? 7 : 14;
@@ -1348,7 +1377,6 @@ export function initDashboardEvents() {
     });
   });
 
-  // 学習レポート：スマホ用カレンダー月タブ切り替え（今月 / 先月）
   document.querySelectorAll('.stats-cal-month-tab').forEach(btn => {
     btn.addEventListener('click', () => {
       currentStatsCalMonthOffset = Number(btn.dataset.calMonthTab);
@@ -1488,8 +1516,8 @@ export function initDashboardEvents() {
 
   initGlobalSearchEvents();
   initDeckMergeEvents();
-  window.switchLibraryTab = switchLibraryTab;
 
+  window.switchLibraryTab = switchLibraryTab;
   const initialRoute = getInitialRouteFromUrl();
   switchDashboardSubView(initialRoute.tab || 'home', false, false, { libTab: initialRoute.libTab || 'sets' });
 
