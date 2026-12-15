@@ -1012,6 +1012,7 @@ export async function loadLearningStats() {
   if (homeGoalRing) {
     const circumference = 201.06;
     const svgEl = homeGoalRing.closest('svg');
+    const ringContainer = svgEl?.parentElement;
 
     // Tailwindの transition-all duration-700 を外してJSフレームアニメーションを効かせる
     homeGoalRing.classList.remove('transition-all', 'duration-700', 'ease-out');
@@ -1039,11 +1040,11 @@ export async function loadLearningStats() {
       }
 
       if (!tipShadow) {
-        // 先端の進行方向側に少しズラして配置する黒い影用の円（SVGフィルター不要で全ブラウザ対応）
+        // 先端の進行方向側に少しズラして配置する黒い影用の円
         tipShadow = document.createElementNS(ns, 'circle');
         tipShadow.id = 'home-daily-goal-tip-shadow';
-        tipShadow.setAttribute('r', '3.8');
-        tipShadow.setAttribute('fill', 'rgba(15, 23, 42, 0.32)');
+        tipShadow.setAttribute('r', '3.9');
+        tipShadow.setAttribute('fill', 'rgba(15, 23, 42, 0.36)');
         svgEl.appendChild(tipShadow);
       }
 
@@ -1054,6 +1055,24 @@ export async function loadLearningStats() {
         tipCap.setAttribute('r', '3.5');
         tipCap.setAttribute('fill', 'currentColor');
         svgEl.appendChild(tipCap);
+      }
+    }
+
+    // 100%超えのときにリング下に小さく「🔥 ◯周達成」バッジを表示する
+    if (ringContainer) {
+      let lapPill = ringContainer.querySelector('#home-daily-goal-lap-pill');
+      if (rawGoalPct >= 200) {
+        if (!lapPill) {
+          lapPill = document.createElement('span');
+          lapPill.id = 'home-daily-goal-lap-pill';
+          lapPill.className = 'absolute -bottom-1.5 px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-black shadow-xs tracking-tight leading-none pointer-events-none';
+          ringContainer.appendChild(lapPill);
+        }
+        const completedLaps = Math.floor(rawGoalPct / 100);
+        lapPill.textContent = `🔥 ${completedLaps}周達成`;
+        lapPill.classList.remove('hidden');
+      } else if (lapPill) {
+        lapPill.classList.add('hidden');
       }
     }
 
@@ -1110,41 +1129,63 @@ export async function loadLearningStats() {
       }
     };
 
-    // 前回のアニメーションを停止
+    // 前回のタイマー・アニメーションを停止
+    if (window._homeGoalRingDelayTimer) {
+      clearTimeout(window._homeGoalRingDelayTimer);
+      window._homeGoalRingDelayTimer = null;
+    }
     if (window._homeGoalRingAnimId) {
       cancelAnimationFrame(window._homeGoalRingAnimId);
+      window._homeGoalRingAnimId = null;
     }
 
-    if (rawGoalPct <= 0) {
-      drawAtPct(0);
-    } else {
-      // 0% から rawGoalPct（例: 960%）まで、実際の周回数分グルグル回りながら駆け上がる
-      const startTime = performance.now();
-      const laps = rawGoalPct / 100;
-      const durationMs = Math.min(1800, Math.max(750, 650 + laps * 110));
+    // 最初は必ず 0% で待機させておく（画面描画が落ち着く前に走り出すのを防ぐ）
+    drawAtPct(0);
+    if (homeGoalPct) homeGoalPct.textContent = '0%';
 
-      const animate = (now) => {
-        const t = Math.min(1, (now - startTime) / durationMs);
-        // easeOutQuart（最初は高速に何周も回り、最後は滑らかに減速してピタッと止まる）
-        const eased = 1 - Math.pow(1 - t, 4);
-        const currentPct = rawGoalPct * eased;
+    if (rawGoalPct > 0) {
+      // 画面表示から 450ms 待ってから 0% → rawGoalPct まで気持ちよく周回開始
+      window._homeGoalRingDelayTimer = setTimeout(() => {
+        const startTime = performance.now();
+        const laps = rawGoalPct / 100;
+        // 周回数に応じて 1.3秒〜2.4秒 でじっくり回す
+        const durationMs = Math.min(2400, Math.max(1300, 1100 + laps * 130));
+        let hasPulsed100 = false;
 
-        drawAtPct(currentPct);
-        if (homeGoalPct) {
-          homeGoalPct.textContent = `${Math.round(currentPct)}%`;
-        }
+        const animate = (now) => {
+          const t = Math.min(1, (now - startTime) / durationMs);
+          // easeInOutCubic：最初は0%からゆっくり立ち上がり、中盤で勢いよく何周も回り、最後は滑らかに減速してピタッと止まる
+          const eased = t < 0.5
+            ? 4 * t * t * t
+            : 1 - Math.pow(-2 * t + 2, 3) / 2;
+          const currentPct = rawGoalPct * eased;
 
-        if (t < 1) {
-          window._homeGoalRingAnimId = requestAnimationFrame(animate);
-        } else {
-          drawAtPct(rawGoalPct);
-          if (homeGoalPct) homeGoalPct.textContent = `${rawGoalPct}%`;
-          window._homeGoalRingAnimId = null;
-        }
-      };
+          // 100%を突破した瞬間にリングがポンッと弾む達成パルス演出
+          if (!hasPulsed100 && currentPct >= 100 && svgEl) {
+            hasPulsed100 = true;
+            svgEl.style.transition = 'transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1)';
+            svgEl.style.transform = 'scale(1.08)';
+            setTimeout(() => {
+              if (svgEl) svgEl.style.transform = 'scale(1)';
+            }, 220);
+          }
 
-      drawAtPct(0);
-      window._homeGoalRingAnimId = requestAnimationFrame(animate);
+          drawAtPct(currentPct);
+          if (homeGoalPct) {
+            homeGoalPct.textContent = `${Math.round(currentPct)}%`;
+          }
+
+          if (t < 1) {
+            window._homeGoalRingAnimId = requestAnimationFrame(animate);
+          } else {
+            drawAtPct(rawGoalPct);
+            if (homeGoalPct) homeGoalPct.textContent = `${rawGoalPct}%`;
+            window._homeGoalRingAnimId = null;
+          }
+        };
+
+        window._homeGoalRingAnimId = requestAnimationFrame(animate);
+      }, 450);
     }
   }
 
