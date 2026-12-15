@@ -1010,50 +1010,120 @@ export async function loadLearningStats() {
   }
   
   if (homeGoalRing) {
-    const circumference = 201.06;
-    const activeColorCls = rawGoalPct >= 100 ? 'text-emerald-500' : 'text-indigo-600';
+    const r = Number(homeGoalRing.getAttribute('r') || 32);
+    const cx = Number(homeGoalRing.getAttribute('cx') || 40);
+    const cy = Number(homeGoalRing.getAttribute('cy') || 40);
+    const sw = Number(homeGoalRing.getAttribute('stroke-width') || 8);
+    const circumference = 2 * Math.PI * r;
 
-    homeGoalRing.classList.remove('text-indigo-600', 'text-emerald-500', 'text-amber-500');
-    homeGoalRing.classList.add(activeColorCls);
+    homeGoalRing.setAttribute('stroke-dasharray', String(circumference));
+    // JSのフレームアニメーションとCSS transitionの競合を防ぐ
+    homeGoalRing.style.transition = 'none';
 
     const svgEl = homeGoalRing.closest('svg');
     let lapArc = svgEl ? svgEl.querySelector('#home-daily-goal-lap-arc') : null;
+    let tipCap = svgEl ? svgEl.querySelector('#home-daily-goal-tip-cap') : null;
 
-    if (rawGoalPct <= 100) {
-      // 100%以下：通常の1周目リングのみ
-      const offset = circumference - (rawGoalPct / 100) * circumference;
-      homeGoalRing.style.strokeDashoffset = String(offset);
-      if (lapArc) lapArc.classList.add('hidden');
-    } else {
-      // 100%超え：1周目は満タンにし、その上に「2周目以降の弧（先端に黒い影付き）」を重ねて伸ばす
-      homeGoalRing.style.strokeDashoffset = '0';
+    if (svgEl) {
+      if (!lapArc) {
+        lapArc = homeGoalRing.cloneNode(true);
+        lapArc.id = 'home-daily-goal-lap-arc';
+        lapArc.setAttribute('stroke-linecap', 'round');
+        lapArc.style.transition = 'none';
+        svgEl.appendChild(lapArc);
+      }
+      lapArc.setAttribute('stroke-dasharray', String(circumference));
+      lapArc.style.transition = 'none';
 
-      if (svgEl) {
-        if (!lapArc) {
-          lapArc = homeGoalRing.cloneNode(true);
-          lapArc.id = 'home-daily-goal-lap-arc';
-          lapArc.setAttribute('stroke-linecap', 'round');
-          lapArc.style.transition = 'stroke-dashoffset 0.5s ease-out, filter 0.5s ease-out';
-          svgEl.appendChild(lapArc);
+      if (!tipCap) {
+        const ns = 'http://www.w3.org/2000/svg';
+        tipCap = document.createElementNS(ns, 'circle');
+        tipCap.id = 'home-daily-goal-tip-cap';
+        tipCap.setAttribute('r', String(sw / 2));
+        tipCap.setAttribute('fill', 'currentColor');
+        svgEl.appendChild(tipCap);
+      }
+    }
+
+    // 任意の進捗率(pct)におけるリングと先端シャドウの描画関数
+    const renderRingFrame = (currentPct) => {
+      const isOver100 = currentPct >= 100;
+      const colorCls = isOver100 ? 'text-emerald-500' : 'text-indigo-600';
+
+      homeGoalRing.classList.remove('text-indigo-600', 'text-emerald-500', 'text-amber-500');
+      homeGoalRing.classList.add(colorCls);
+
+      if (currentPct <= 100) {
+        const offset = circumference - (Math.max(0, currentPct) / 100) * circumference;
+        homeGoalRing.style.strokeDashoffset = String(offset);
+        if (lapArc) lapArc.classList.add('hidden');
+        if (tipCap) tipCap.classList.add('hidden');
+      } else {
+        // 1周目は満タン
+        homeGoalRing.style.strokeDashoffset = '0';
+
+        // 現在の周回内の端数（例: 235% → 35%、300% → 100%）
+        const rem = currentPct % 100;
+        const lapPct = rem === 0 ? 100 : rem;
+        const lapOffset = circumference - (lapPct / 100) * circumference;
+
+        if (lapArc) {
+          lapArc.classList.remove('text-indigo-600', 'text-emerald-500', 'hidden');
+          lapArc.classList.add(colorCls);
+          lapArc.style.strokeDashoffset = String(lapOffset);
+          lapArc.style.filter = 'drop-shadow(0px 0px 2px rgba(15, 23, 42, 0.35))';
         }
 
-        lapArc.classList.remove('text-indigo-600', 'text-emerald-500', 'hidden');
-        lapArc.classList.add(activeColorCls);
+        if (tipCap) {
+          tipCap.classList.remove('text-indigo-600', 'text-emerald-500', 'hidden');
+          tipCap.classList.add(colorCls);
 
-        // 100%を超えた分の割合（例: 135% → 35%、200% → 100%、240% → 40%）
-        const remainder = rawGoalPct % 100;
-        const lapPct = remainder === 0 ? 100 : remainder;
-        const lapOffset = circumference - (lapPct / 100) * circumference;
-        lapArc.style.strokeDashoffset = String(lapOffset);
+          const angleRad = (lapPct / 100) * 2 * Math.PI;
+          const tipX = cx + r * Math.cos(angleRad);
+          const tipY = cy + r * Math.sin(angleRad);
+          tipCap.setAttribute('cx', tipX.toFixed(2));
+          tipCap.setAttribute('cy', tipY.toFixed(2));
 
-        // 現在の先端位置の進行方向（時計回り接線方向）に黒いドロップシャドウを落とす
-        // 元のsvgが -rotate-90 のため、ローカル座標では0%が右(+X)、時計回りに +Y 方向へ進む
-        const angleRad = (lapPct / 100) * 2 * Math.PI;
-        const shadowDist = 3.5;
-        const dx = (-Math.sin(angleRad) * shadowDist).toFixed(2);
-        const dy = (Math.cos(angleRad) * shadowDist).toFixed(2);
-        lapArc.style.filter = `drop-shadow(${dx}px ${dy}px 2.5px rgba(15, 23, 42, 0.65))`;
+          const dx = (-Math.sin(angleRad) * 3.5).toFixed(2);
+          const dy = (Math.cos(angleRad) * 3.5).toFixed(2);
+          tipCap.style.filter = `drop-shadow(${dx}px ${dy}px 2.5px rgba(15, 23, 42, 0.75))`;
+        }
       }
+    };
+
+    // 前回のアニメーションが残っていればキャンセル
+    if (window._homeGoalRingAnimId) {
+      cancelAnimationFrame(window._homeGoalRingAnimId);
+    }
+
+    if (rawGoalPct <= 0) {
+      renderRingFrame(0);
+    } else {
+      // 0%から目標達成率（例: 960%）まで、実際の周回数分グルグル回しながら駆け上がる
+      const startTime = performance.now();
+      // 周回数が多いほど少し長めに回す（最短700ms〜最長1600ms）
+      const laps = rawGoalPct / 100;
+      const durationMs = Math.min(1600, Math.max(700, 600 + laps * 110));
+
+      const step = (now) => {
+        const elapsed = now - startTime;
+        const progress = Math.min(1, elapsed / durationMs);
+        // easeOutCubic（最初は勢いよく何周も回り、最後は滑らかに減速してピタッと止まる）
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const currentPct = rawGoalPct * eased;
+
+        renderRingFrame(currentPct);
+
+        if (progress < 1) {
+          window._homeGoalRingAnimId = requestAnimationFrame(step);
+        } else {
+          renderRingFrame(rawGoalPct);
+          window._homeGoalRingAnimId = null;
+        }
+      };
+
+      renderRingFrame(0);
+      window._homeGoalRingAnimId = requestAnimationFrame(step);
     }
   }
 
