@@ -6,6 +6,24 @@ import { showView, switchDashboardSubView } from './router.js';
 const NOTIF_PREFS_KEY = 'sc_notif_prefs_v1';
 const LOCAL_READ_IDS_KEY = 'sc_notif_read_ids_v1';
 
+const NOTIF_CATEGORY_META = {
+  announcement: { label: '📢 お知らせ', badgeClass: 'bg-indigo-100 text-indigo-700 border-indigo-200', icon: '📢' },
+  maintenance:  { label: '🛠️ メンテ',   badgeClass: 'bg-amber-100 text-amber-800 border-amber-200',   icon: '🛠️' },
+  calendar:     { label: '📅 予定',     badgeClass: 'bg-sky-100 text-sky-700 border-sky-200',         icon: '📅' },
+  study:        { label: '📚 学習',     badgeClass: 'bg-emerald-100 text-emerald-700 border-emerald-200', icon: '📚' },
+  support:      { label: '💬 サポート', badgeClass: 'bg-purple-100 text-purple-700 border-purple-200', icon: '💬' }
+};
+
+function resolveNotificationCategory(n) {
+  if (n.category && NOTIF_CATEGORY_META[n.category]) return n.category;
+  const t = n.type || '';
+  if (['reminder', 'public_event', 'class_event'].includes(t)) return 'calendar';
+  if (['class_deck', 'study_nudge'].includes(t)) return 'study';
+  if (t === 'maintenance') return 'maintenance';
+  if (['feedback', 'feedback_reply'].includes(t)) return 'support';
+  return 'announcement';
+}
+
 export function getNotificationPrefs() {
   try {
     return {
@@ -52,9 +70,6 @@ let isCheckingReminders = false;
 let isNotifEventsInitialized = false;
 const processedReminderIds = new Set();
 
-/**
- * 画面右下にトースト通知を表示する
- */
 export function showToastNotification(title, body = '', onClick = null) {
   let container = document.getElementById('sc-toast-container');
   if (!container) {
@@ -95,27 +110,19 @@ export function showToastNotification(title, body = '', onClick = null) {
   }, 6000);
 }
 
-/**
- * ブラウザのデスクトップ/スマホ通知を送る（許可済みの場合）
- */
 function triggerBrowserNotification(title, body) {
   const prefs = getNotificationPrefs();
   if (!prefs.browserPush || !('Notification' in window)) return;
   if (Notification.permission === 'granted') {
-    new Notification(title, { body, icon: '🦉' });
+    new Notification(title, { body, icon: './Logo.png' });
   }
 }
 
-/**
- * 未発火のリマインドをチェックし、時刻を過ぎていれば通知を生成する（多重実行防止付き）
- */
 export async function checkDueReminders() {
   if (!state.currentUser || isCheckingReminders) return;
   isCheckingReminders = true;
-
   try {
     const nowIso = new Date().toISOString();
-
     const { data: dueReminders, error } = await supabaseClient
       .from('event_reminders')
       .select(`
@@ -129,7 +136,6 @@ export async function checkDueReminders() {
     if (error || !dueReminders || dueReminders.length === 0) return;
 
     let createdAny = false;
-
     for (const rem of dueReminders) {
       if (processedReminderIds.has(rem.id)) continue;
       processedReminderIds.add(rem.id);
@@ -137,7 +143,6 @@ export async function checkDueReminders() {
       const ev = rem.calendar_events;
       if (!ev) continue;
 
-      // 先に event_reminders を triggered=true に更新（1件だけ成功させることで重複insertを防止）
       const { data: updatedRem, error: updErr } = await supabaseClient
         .from('event_reminders')
         .update({ is_triggered: true })
@@ -146,9 +151,7 @@ export async function checkDueReminders() {
         .select('id')
         .maybeSingle();
 
-      if (updErr || !updatedRem) {
-        continue;
-      }
+      if (updErr || !updatedRem) continue;
 
       const labelMap = {
         0: 'まもなく開始',
@@ -165,6 +168,7 @@ export async function checkDueReminders() {
       await supabaseClient.from('notifications').insert({
         user_id: state.currentUser.id,
         type: 'reminder',
+        category: 'calendar',
         title,
         body,
         link_type: ev.linked_deck_id ? 'deck' : 'calendar',
@@ -185,9 +189,6 @@ export async function checkDueReminders() {
   }
 }
 
-/**
- * 学習リマインド（3日以上学習が空いている場合、1日1回だけ通知）
- */
 async function checkStudyNudge() {
   if (!state.currentUser) return;
   const prefs = getNotificationPrefs();
@@ -205,13 +206,14 @@ async function checkStudyNudge() {
     .limit(1);
 
   if (!logs || logs.length === 0) return;
+
   const lastDate = new Date(logs[0].reviewed_at);
   const diffDays = Math.floor((Date.now() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
-
   if (diffDays >= 3) {
     await supabaseClient.from('notifications').insert({
       user_id: state.currentUser.id,
       type: 'study_nudge',
+      category: 'study',
       title: `🔥 前回の学習から${diffDays}日が経過しました`,
       body: '1日5問だけでも復習すると記憶が定着しやすくなります！',
       link_type: 'stats',
@@ -220,18 +222,14 @@ async function checkStudyNudge() {
   }
 }
 
-/**
- * 通知一覧を再取得してバッジとリストを更新（重複排除＆既読保護付き）
- */
 export async function refreshNotifications() {
   if (!state.currentUser) return;
-
   const { data, error } = await supabaseClient
     .from('notifications')
     .select('*')
     .eq('user_id', state.currentUser.id)
     .order('created_at', { ascending: false })
-    .limit(50);
+    .limit(80);
 
   if (error) {
     console.error('Failed to fetch notifications:', error);
@@ -247,30 +245,41 @@ export async function refreshNotifications() {
     if (seenIds.has(row.id)) continue;
     seenIds.add(row.id);
 
-    // 同じタイトル・本文が10分以内に2件以上ある場合は1件に集約
     const timeBucket = Math.floor(new Date(row.created_at).getTime() / (10 * 60 * 1000));
     const contentKey = `${row.type || ''}|${row.title || ''}|${row.body || ''}|${timeBucket}`;
     if (seenContentBuckets.has(contentKey)) continue;
     seenContentBuckets.add(contentKey);
 
     const isRead = Boolean(row.is_read) || localReadIds.has(String(row.id));
-    deduped.push({ ...row, is_read: isRead });
+    deduped.push({
+      ...row,
+      category: resolveNotificationCategory(row),
+      is_read: isRead
+    });
   }
 
   cachedNotifications = deduped;
   updateUnreadBadge();
   renderNotificationList();
 }
+
 function updateUnreadBadge() {
   const unreadCount = cachedNotifications.filter(n => !n.is_read).length;
   const badge = document.getElementById('notif-unread-badge');
+  const headerDot = document.getElementById('header-menu-notif-dot');
   const drawerBadge = document.getElementById('drawer-calendar-badge');
+
   if (badge) {
     badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
     badge.classList.toggle('hidden', unreadCount === 0);
   }
+  if (headerDot) {
+    headerDot.classList.toggle('hidden', unreadCount === 0);
+  }
   if (drawerBadge) {
-    const reminderUnread = cachedNotifications.filter(n => !n.is_read && (n.type === 'reminder' || n.type === 'public_event' || n.type === 'class_event')).length;
+    const reminderUnread = cachedNotifications.filter(
+      n => !n.is_read && resolveNotificationCategory(n) === 'calendar'
+    ).length;
     drawerBadge.textContent = String(reminderUnread);
     drawerBadge.classList.toggle('hidden', reminderUnread === 0);
   }
@@ -288,37 +297,56 @@ function renderNotificationList() {
   const listEl = document.getElementById('notif-list-container');
   if (!listEl) return;
 
-  const filtered = cachedNotifications.filter(n => {
-    if (currentNotifFilter === 'calendar') return ['reminder', 'public_event', 'class_event'].includes(n.type);
-    if (currentNotifFilter === 'study') return ['class_deck', 'study_nudge'].includes(n.type);
-    return true;
+  let filtered = cachedNotifications.filter(n => {
+    const cat = resolveNotificationCategory(n);
+    if (currentNotifFilter === 'all') return true;
+    return cat === currentNotifFilter;
+  });
+
+  // 重要通知（未読の重要）を上部に優先表示
+  filtered.sort((a, b) => {
+    const impA = a.is_important && !a.is_read ? 1 : 0;
+    const impB = b.is_important && !b.is_read ? 1 : 0;
+    if (impA !== impB) return impB - impA;
+    return new Date(b.created_at) - new Date(a.created_at);
   });
 
   if (filtered.length === 0) {
-    listEl.innerHTML = `<div class="py-10 text-center text-xs text-slate-400">表示する通知はありません</div>`;
+    listEl.innerHTML = `<div class="py-10 text-center text-xs text-slate-400">このカテゴリの通知はありません</div>`;
     return;
   }
 
-  listEl.innerHTML = filtered.map(n => `
-    <div data-notif-id="${n.id}" class="notif-item p-3 rounded-xl border transition cursor-pointer flex items-start gap-2.5 ${
-      n.is_read ? 'bg-white border-slate-100 opacity-75 hover:opacity-100' : 'bg-indigo-50/60 border-indigo-200 hover:bg-indigo-50'
-    }">
-      <div class="w-2 h-2 rounded-full mt-1.5 shrink-0 ${n.is_read ? 'bg-transparent' : 'bg-indigo-600'}"></div>
-      <div class="min-w-0 flex-1">
-        <div class="flex justify-between items-start gap-2">
+  listEl.innerHTML = filtered.map(n => {
+    const catKey = resolveNotificationCategory(n);
+    const meta = NOTIF_CATEGORY_META[catKey] || NOTIF_CATEGORY_META.announcement;
+    const isImportant = Boolean(n.is_important);
+
+    const cardClass = n.is_read
+      ? 'bg-white border-slate-100 opacity-80 hover:opacity-100'
+      : isImportant
+        ? 'bg-amber-50/70 border-amber-300 hover:bg-amber-50'
+        : 'bg-indigo-50/60 border-indigo-200 hover:bg-indigo-50';
+
+    return `
+      <div data-notif-id="${n.id}" class="notif-item p-3 rounded-xl border transition cursor-pointer flex items-start gap-2.5 ${cardClass}">
+        <div class="w-2 h-2 rounded-full mt-2 shrink-0 ${n.is_read ? 'bg-transparent' : isImportant ? 'bg-rose-600' : 'bg-indigo-600'}"></div>
+        <div class="min-w-0 flex-1 space-y-1">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${meta.badgeClass}">${meta.label}</span>
+              ${isImportant ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-600 text-white">📌 重要</span>` : ''}
+            </div>
+            <span class="text-[10px] text-slate-400 shrink-0">${formatRelativeTime(n.created_at)}</span>
+          </div>
           <p class="text-xs font-extrabold text-slate-900 leading-snug">${escapeHtml(n.title)}</p>
-          <span class="text-[10px] text-slate-400 shrink-0">${formatRelativeTime(n.created_at)}</span>
+          ${n.body ? `<p class="text-[11px] text-slate-600 leading-relaxed whitespace-pre-line">${escapeHtml(n.body)}</p>` : ''}
         </div>
-        ${n.body ? `<p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">${escapeHtml(n.body)}</p>` : ''}
+        <button type="button" data-delete-notif="${n.id}" title="削除" class="text-slate-300 hover:text-rose-500 text-xs font-bold px-1 shrink-0">✕</button>
       </div>
-      <button type="button" data-delete-notif="${n.id}" title="削除" class="text-slate-300 hover:text-rose-500 text-xs font-bold px-1 shrink-0">✕</button>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
-/**
- * リアルタイム購読＆定期リマインド監視の開始（ログイン後に呼ぶ）
- */
 export async function startNotificationService() {
   if (!state.currentUser) return;
 
@@ -342,12 +370,14 @@ export async function startNotificationService() {
       (payload) => {
         const n = payload.new;
         if (!n) return;
-        // すでにキャッシュにあるIDは重複追加しない
-        if (cachedNotifications.some(existing => existing.id === n.id)) {
-          return;
-        }
+        if (cachedNotifications.some(existing => existing.id === n.id)) return;
+
         const localReadIds = getLocalReadIds();
-        const item = { ...n, is_read: Boolean(n.is_read) || localReadIds.has(String(n.id)) };
+        const item = {
+          ...n,
+          category: resolveNotificationCategory(n),
+          is_read: Boolean(n.is_read) || localReadIds.has(String(n.id))
+        };
         cachedNotifications.unshift(item);
         updateUnreadBadge();
         renderNotificationList();
@@ -358,9 +388,6 @@ export async function startNotificationService() {
     .subscribe();
 }
 
-/**
- * 通知UIイベント初期化
- */
 export function initNotificationEvents(handlers = {}) {
   if (isNotifEventsInitialized) return;
   isNotifEventsInitialized = true;
@@ -385,15 +412,15 @@ export function initNotificationEvents(handlers = {}) {
     }
   });
 
-  // フィルタタブ
+  // ジャンルフィルタタブ
   document.querySelectorAll('.notif-filter-tab').forEach(btn => {
     btn.addEventListener('click', () => {
       currentNotifFilter = btn.dataset.notifFilter;
       document.querySelectorAll('.notif-filter-tab').forEach(b => {
         const active = b === btn;
         b.className = active
-          ? 'notif-filter-tab px-3 py-1.5 rounded-xl text-xs font-extrabold bg-indigo-600 text-white'
-          : 'notif-filter-tab px-3 py-1.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200';
+          ? 'notif-filter-tab shrink-0 px-3 py-1.5 rounded-xl text-xs font-extrabold bg-indigo-600 text-white transition'
+          : 'notif-filter-tab shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:text-slate-900 transition';
       });
       renderNotificationList();
     });
@@ -413,10 +440,25 @@ export function initNotificationEvents(handlers = {}) {
       .update({ is_read: true })
       .eq('user_id', state.currentUser.id)
       .eq('is_read', false);
+    if (error) console.error('Mark all read DB error:', error);
+  });
 
-    if (error) {
-      console.error('Mark all read DB error:', error);
-    }
+  // 既読通知を一括削除
+  document.getElementById('clear-read-notifs-btn')?.addEventListener('click', async () => {
+    if (!state.currentUser) return;
+    const readIds = cachedNotifications.filter(n => n.is_read).map(n => n.id);
+    if (readIds.length === 0) return;
+    if (!confirm(`既読の通知 ${readIds.length}件 を削除しますか？`)) return;
+
+    cachedNotifications = cachedNotifications.filter(n => !n.is_read);
+    updateUnreadBadge();
+    renderNotificationList();
+
+    await supabaseClient
+      .from('notifications')
+      .delete()
+      .eq('user_id', state.currentUser.id)
+      .in('id', readIds);
   });
 
   // 通知設定パネル切替
@@ -424,7 +466,6 @@ export function initNotificationEvents(handlers = {}) {
     const isOpeningSettings = settingsPane.classList.contains('hidden');
     settingsPane.classList.toggle('hidden', !isOpeningSettings);
     listPane.classList.toggle('hidden', isOpeningSettings);
-
     if (isOpeningSettings) {
       const prefs = getNotificationPrefs();
       document.getElementById('pref-browser-push').checked = prefs.browserPush && Notification?.permission === 'granted';
@@ -434,7 +475,6 @@ export function initNotificationEvents(handlers = {}) {
     }
   });
 
-  // ブラウザ通知許可トグル
   document.getElementById('pref-browser-push')?.addEventListener('change', async (e) => {
     const prefs = getNotificationPrefs();
     if (e.target.checked) {
@@ -492,6 +532,7 @@ export function initNotificationEvents(handlers = {}) {
 
     const item = e.target.closest('.notif-item');
     if (!item) return;
+
     const notif = cachedNotifications.find(n => n.id === item.dataset.notifId);
     if (!notif) return;
 
@@ -500,37 +541,30 @@ export function initNotificationEvents(handlers = {}) {
       addLocalReadIds([notif.id]);
       updateUnreadBadge();
       renderNotificationList();
+
       const { error } = await supabaseClient
         .from('notifications')
         .update({ is_read: true })
         .eq('id', notif.id);
-      if (error) {
-        console.error('Mark single read DB error:', error);
-      }
+      if (error) console.error('Mark single read DB error:', error);
     }
 
     popover.classList.add('hidden');
 
-    const isFeedbackNotif =
-      notif.link_type === 'feedback' ||
-      notif.type === 'feedback' ||
-      notif.type === 'feedback_reply' ||
-      (notif.title && (notif.title.includes('ご意見') || notif.title.includes('リクエスト') || notif.title.includes('報告') || notif.title.includes('フィードバック')));
-
-    const isCalendarNotif =
-      notif.link_type === 'calendar' ||
-      ['reminder', 'public_event', 'class_event'].includes(notif.type);
-
+    const catKey = resolveNotificationCategory(notif);
     if (notif.link_type === 'deck' && notif.link_id && handlers.openDeck) {
       await handlers.openDeck(notif.link_id);
     } else if (notif.link_type === 'stats') {
       switchDashboardSubView('stats', true);
       showView('dashboard');
-    } else if (isFeedbackNotif) {
+    } else if (notif.link_type === 'library') {
+      switchDashboardSubView('library', true);
+      showView('dashboard');
+    } else if (notif.link_type === 'feedback' || catKey === 'support') {
       switchDashboardSubView('feedback', true);
       showView('dashboard');
       if (window.refreshFeedbackView) await window.refreshFeedbackView();
-    } else if (isCalendarNotif) {
+    } else if (notif.link_type === 'calendar' || catKey === 'calendar') {
       switchDashboardSubView('calendar', true);
       showView('dashboard');
       if (handlers.refreshCalendar) await handlers.refreshCalendar(notif.event_date);
