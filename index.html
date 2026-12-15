@@ -149,26 +149,29 @@
 
     <!-- 通知センター展開パネル（ドロワーのすぐ右横） -->
     <div id="notif-popover"
-      class="hidden fixed md:absolute top-4 md:top-3 left-4 md:left-[calc(100%+12px)] z-50 w-[calc(100vw-2rem)] md:w-[48vw] max-w-xl bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]">
-      <div class="px-4 py-3 border-b border-slate-200/80 flex items-center justify-between bg-white shrink-0">
-        <span class="text-sm font-extrabold text-slate-900 tracking-tight">🔔 通知・リマインド</span>
-        <div class="flex items-center gap-2">
-          <button type="button" id="mark-all-notifs-read-btn" class="text-xs font-bold text-indigo-600 hover:text-indigo-700 hover:underline">すべて既読</button>
+      class="hidden fixed md:absolute top-4 md:top-3 left-4 md:left-[calc(100%+12px)] z-50 w-[calc(100vw-2rem)] md:w-[50vw] max-w-xl bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+      <div class="px-4 py-3 border-b border-slate-200/80 flex items-center justify-between gap-2 bg-white shrink-0">
+        <span class="text-sm font-extrabold text-slate-900 tracking-tight shrink-0">🔔 通知センター</span>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" id="mark-all-notifs-read-btn" class="text-[11px] sm:text-xs font-bold text-indigo-600 hover:text-indigo-700 hover:underline">すべて既読</button>
+          <button type="button" id="clear-read-notifs-btn" class="text-[11px] sm:text-xs font-bold text-slate-500 hover:text-rose-600 hover:underline">既読を削除</button>
           <button type="button" id="toggle-notif-settings-btn" title="通知設定" class="text-xs px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 font-semibold transition">⚙️ 設定</button>
           <button type="button" id="close-notif-side-btn" title="閉じる" class="w-7 h-7 rounded-lg flex items-center justify-center text-xs text-slate-400 hover:text-slate-800 hover:bg-slate-100 font-bold transition">✕</button>
         </div>
       </div>
-
       <!-- 通知一覧ペイン -->
-      <div id="notif-list-pane" class="p-4 space-y-3 overflow-y-auto flex-1 bg-slate-50/40">
-        <div class="inline-flex gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200/60">
-          <button type="button" data-notif-filter="all" class="notif-filter-tab px-3 py-1 rounded-lg text-xs font-extrabold bg-indigo-600 text-white transition">すべて</button>
-          <button type="button" data-notif-filter="calendar" class="notif-filter-tab px-3 py-1 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition">📅 予定</button>
-          <button type="button" data-notif-filter="study" class="notif-filter-tab px-3 py-1 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition">📚 学習</button>
+      <div id="notif-list-pane" class="p-3.5 sm:p-4 space-y-3 overflow-y-auto flex-1 bg-slate-50/40">
+        <!-- ジャンル分類タブ（スマホでもはみ出さない横スクロール／折り返し対応） -->
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+          <button type="button" data-notif-filter="all" class="notif-filter-tab shrink-0 px-3 py-1.5 rounded-xl text-xs font-extrabold bg-indigo-600 text-white transition">すべて</button>
+          <button type="button" data-notif-filter="announcement" class="notif-filter-tab shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:text-slate-900 transition">📢 お知らせ</button>
+          <button type="button" data-notif-filter="maintenance" class="notif-filter-tab shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:text-slate-900 transition">🛠️ メンテ</button>
+          <button type="button" data-notif-filter="calendar" class="notif-filter-tab shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:text-slate-900 transition">📅 予定</button>
+          <button type="button" data-notif-filter="study" class="notif-filter-tab shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:text-slate-900 transition">📚 学習</button>
+          <button type="button" data-notif-filter="support" class="notif-filter-tab shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-600 hover:text-slate-900 transition">💬 サポート</button>
         </div>
-        <div id="notif-list-container" class="max-h-[62vh] overflow-y-auto space-y-2 pr-1"></div>
+        <div id="notif-list-container" class="max-h-[60vh] overflow-y-auto space-y-2 pr-0.5"></div>
       </div>
-
       <!-- 通知設定ペイン -->
       <div id="notif-settings-pane" class="hidden p-4 space-y-2.5 text-xs bg-white overflow-y-auto flex-1">
         <p class="font-extrabold text-slate-900 text-sm pb-1">⚙️ 通知・リマインド設定</p>
