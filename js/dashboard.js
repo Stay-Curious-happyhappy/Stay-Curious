@@ -1013,9 +1013,12 @@ export async function loadLearningStats() {
     const circumference = 201.06;
     const svgEl = homeGoalRing.closest('svg');
     const ringContainer = svgEl?.parentElement;
+    // リングが配置されているカード要素を取得
+    const goalCardEl = ringContainer?.closest('.bg-white') || ringContainer?.parentElement;
 
     // Tailwindの transition-all duration-700 を外してJSフレームアニメーションを効かせる
     homeGoalRing.classList.remove('transition-all', 'duration-700', 'ease-out');
+    homeGoalRing.setAttribute('stroke-dasharray', String(circumference));
 
     // 2周目以降の弧（lapArc）と先端の影（tipShadow）・先端キャップ（tipCap）を準備
     let lapArc = svgEl?.querySelector('#home-daily-goal-lap-arc');
@@ -1040,7 +1043,6 @@ export async function loadLearningStats() {
       }
 
       if (!tipShadow) {
-        // 先端の進行方向側に少しズラして配置する黒い影用の円
         tipShadow = document.createElementNS(ns, 'circle');
         tipShadow.id = 'home-daily-goal-tip-shadow';
         tipShadow.setAttribute('r', '3.9');
@@ -1049,7 +1051,6 @@ export async function loadLearningStats() {
       }
 
       if (!tipCap) {
-        // 影の手前に重なる同色の先端丸キャップ
         tipCap = document.createElementNS(ns, 'circle');
         tipCap.id = 'home-daily-goal-tip-cap';
         tipCap.setAttribute('r', '3.5');
@@ -1058,7 +1059,7 @@ export async function loadLearningStats() {
       }
     }
 
-    // 100%超えのときにリング下に小さく「🔥 ◯周達成」バッジを表示する
+    // 200%以上（2周以上完了）のときにリング下に小さく「🔥 ◯周達成」バッジを表示
     if (ringContainer) {
       let lapPill = ringContainer.querySelector('#home-daily-goal-lap-pill');
       if (rawGoalPct >= 200) {
@@ -1076,6 +1077,69 @@ export async function loadLearningStats() {
       }
     }
 
+    // カード内に紙吹雪を舞わせるヘルパー関数
+    const launchCardConfetti = (targetCard) => {
+      if (!targetCard) return;
+      if (getComputedStyle(targetCard).position === 'static') {
+        targetCard.style.position = 'relative';
+      }
+      targetCard.style.overflow = 'hidden';
+
+      if (!document.getElementById('sc-goal-confetti-style')) {
+        const style = document.createElement('style');
+        style.id = 'sc-goal-confetti-style';
+        style.textContent = `
+          @keyframes sc-card-confetti-fall {
+            0% {
+              transform: translate3d(0, -10px, 0) rotate(0deg) scale(0.7);
+              opacity: 0;
+            }
+            15% {
+              opacity: 1;
+            }
+            100% {
+              transform: translate3d(var(--dx, 0px), 135px, 0) rotate(var(--rot, 360deg)) scale(1);
+              opacity: 0;
+            }
+          }
+        `;
+        document.head.appendChild(style);
+      }
+
+      const layer = document.createElement('div');
+      layer.className = 'pointer-events-none absolute inset-0 overflow-hidden z-10';
+      const colors = ['#10b981', '#6366f1', '#f59e0b', '#ec4899', '#38bdf8', '#a855f7'];
+      const pieceCount = 26;
+
+      for (let i = 0; i < pieceCount; i++) {
+        const piece = document.createElement('span');
+        const leftPct = 6 + Math.random() * 88;
+        const dx = Math.round((Math.random() - 0.5) * 70);
+        const rot = Math.round((Math.random() > 0.5 ? 1 : -1) * (240 + Math.random() * 360));
+        const delay = (Math.random() * 0.25).toFixed(2);
+        const dur = (1.1 + Math.random() * 0.55).toFixed(2);
+        const color = colors[i % colors.length];
+        const isCircle = i % 3 === 0;
+
+        piece.style.cssText = `
+          position: absolute;
+          top: 4px;
+          left: ${leftPct}%;
+          width: ${isCircle ? '6px' : '7px'};
+          height: ${isCircle ? '6px' : '4px'};
+          border-radius: ${isCircle ? '9999px' : '1.5px'};
+          background-color: ${color};
+          --dx: ${dx}px;
+          --rot: ${rot}deg;
+          animation: sc-card-confetti-fall ${dur}s cubic-bezier(0.22, 1, 0.36, 1) ${delay}s forwards;
+        `;
+        layer.appendChild(piece);
+      }
+
+      targetCard.appendChild(layer);
+      setTimeout(() => layer.remove(), 2000);
+    };
+
     // 任意の進捗率(pct)での描画関数
     const drawAtPct = (pct) => {
       const isOver100 = pct >= 100;
@@ -1086,15 +1150,17 @@ export async function loadLearningStats() {
 
       if (pct <= 100) {
         const offset = circumference - (Math.max(0, pct) / 100) * circumference;
-        homeGoalRing.style.strokeDashoffset = String(offset);
+        homeGoalRing.setAttribute('stroke-dashoffset', offset.toFixed(2));
+        homeGoalRing.style.strokeDashoffset = offset.toFixed(2);
         lapArc?.classList.add('hidden');
         tipShadow?.classList.add('hidden');
         tipCap?.classList.add('hidden');
       } else {
         // 1周目は満タン
+        homeGoalRing.setAttribute('stroke-dashoffset', '0');
         homeGoalRing.style.strokeDashoffset = '0';
 
-        // 2周目以降の現在位置（例: 960% → 60%、200% → 100%）
+        // 2周目以降の現在位置（例: 132% → 32%、200% → 100%）
         const rem = pct % 100;
         const lapPct = rem === 0 ? 100 : rem;
         const lapOffset = circumference - (lapPct / 100) * circumference;
@@ -1102,10 +1168,11 @@ export async function loadLearningStats() {
         if (lapArc) {
           lapArc.classList.remove('text-indigo-600', 'text-emerald-500', 'hidden');
           lapArc.classList.add(colorCls);
-          lapArc.style.strokeDashoffset = String(lapOffset);
+          lapArc.setAttribute('stroke-dashoffset', lapOffset.toFixed(2));
+          lapArc.style.strokeDashoffset = lapOffset.toFixed(2);
         }
 
-        // 先端の角度（-rotate-90 のため 0% は右端 (72, 40) から時計回り）
+        // 先端の角度（-rotate-90 のため 0% は 12時位置 (72, 40) から時計回り）
         const rad = (lapPct / 100) * 2 * Math.PI;
         const cx = 40 + 32 * Math.cos(rad);
         const cy = 40 + 32 * Math.sin(rad);
@@ -1139,35 +1206,29 @@ export async function loadLearningStats() {
       window._homeGoalRingAnimId = null;
     }
 
-    // 最初は必ず 0% で待機させておく（画面描画が落ち着く前に走り出すのを防ぐ）
+    // 最初は必ず 0% で待機
     drawAtPct(0);
     if (homeGoalPct) homeGoalPct.textContent = '0%';
 
     if (rawGoalPct > 0) {
-      // 画面表示から 450ms 待ってから 0% → rawGoalPct まで気持ちよく周回開始
+      // 画面表示から 450ms 待ってから 0% → rawGoalPct まで周回開始
       window._homeGoalRingDelayTimer = setTimeout(() => {
         const startTime = performance.now();
         const laps = rawGoalPct / 100;
-        // 周回数に応じて 1.3秒〜2.4秒 でじっくり回す
         const durationMs = Math.min(2400, Math.max(1300, 1100 + laps * 130));
-        let hasPulsed100 = false;
+        let hasCelebrated100 = false;
 
         const animate = (now) => {
           const t = Math.min(1, (now - startTime) / durationMs);
-          // easeInOutCubic：最初は0%からゆっくり立ち上がり、中盤で勢いよく何周も回り、最後は滑らかに減速してピタッと止まる
           const eased = t < 0.5
             ? 4 * t * t * t
             : 1 - Math.pow(-2 * t + 2, 3) / 2;
           const currentPct = rawGoalPct * eased;
 
-          // 100%を突破した瞬間にリングがポンッと弾む達成パルス演出
-          if (!hasPulsed100 && currentPct >= 100 && svgEl) {
-            hasPulsed100 = true;
-            svgEl.style.transition = 'transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1)';
-            svgEl.style.transform = 'scale(1.08)';
-            setTimeout(() => {
-              if (svgEl) svgEl.style.transform = 'scale(1)';
-            }, 220);
+          // 100%に到達（突破）した瞬間にカード内へ紙吹雪を舞わせる
+          if (!hasCelebrated100 && currentPct >= 100) {
+            hasCelebrated100 = true;
+            launchCardConfetti(goalCardEl);
           }
 
           drawAtPct(currentPct);
