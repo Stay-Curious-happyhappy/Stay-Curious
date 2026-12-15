@@ -1008,12 +1008,22 @@ export async function loadLearningStats() {
       homeGoalSub.textContent = `あと ${Math.abs(overCount)}問 で目標達成`;
     }
   }
+  
   if (homeGoalRing) {
     const circumference = 201.06;
-    const offset = circumference - (clampedBarPct / 100) * circumference;
+    // 100%を超えてもそのまま2周目・3周目と回るように rawGoalPct を使用
+    const offset = circumference - (rawGoalPct / 100) * circumference;
     homeGoalRing.style.strokeDashoffset = String(offset);
-    homeGoalRing.classList.toggle('text-emerald-500', rawGoalPct >= 100);
-    homeGoalRing.classList.toggle('text-indigo-600', rawGoalPct < 100);
+
+    // 達成度に応じたリング色の切り替え（100%未満: インディゴ / 100〜199%: エメラルド / 200%以上: ゴールド）
+    homeGoalRing.classList.remove('text-indigo-600', 'text-emerald-500', 'text-amber-500');
+    if (rawGoalPct >= 200) {
+      homeGoalRing.classList.add('text-amber-500');
+    } else if (rawGoalPct >= 100) {
+      homeGoalRing.classList.add('text-emerald-500');
+    } else {
+      homeGoalRing.classList.add('text-indigo-600');
+    }
   }
 
   const weekDotsEl = document.getElementById('home-week-dots');
