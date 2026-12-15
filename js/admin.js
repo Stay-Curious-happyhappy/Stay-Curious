@@ -1,7 +1,7 @@
 /**
  * js/admin.js
  * Stay Curious! 開発者専用管理コンソール ロジック
- * （フィードバック管理 ＋ フルスクリーンお知らせ配信 ＋ 運営ピックアップ ＋ ユーザー管理 ＋ サービス全体統計）
+ * （フィードバック管理 ＋ アプリ内通知個別/一斉送信 ＋ フルスクリーンお知らせ配信 ＋ 運営ピックアップ ＋ ユーザー管理 ＋ サービス全体統計）
  */
 const CANDIDATE_FILES = ['./auth.js', './supabaseClient.js', './config.js', './state.js', './utils.js'];
 
@@ -149,21 +149,17 @@ async function initAdminConsole() {
       setTimeout(() => { window.location.href = './index.html'; }, 1200);
       return;
     }
-
     currentAdminUserId = user.id;
-
     const { data: profile, error } = await supabase
       .from('profiles')
       .select('is_admin')
       .eq('id', user.id)
       .single();
-
     if (error || !profile?.is_admin) {
       guardMsg.textContent = 'アクセス権限がありません。トップページへ戻ります...';
       setTimeout(() => { window.location.href = './index.html'; }, 1200);
       return;
     }
-
     document.getElementById('admin-guard-screen').classList.add('hidden');
     document.getElementById('admin-app').classList.remove('hidden');
     bindEvents();
@@ -229,7 +225,7 @@ function bindEvents() {
     renderList();
   });
 
-  // お知らせスタジオ
+  // お知らせスタジオ（フルスクリーン）
   document.querySelectorAll('.ann-tpl-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const tpl = ANNOUNCEMENT_TEMPLATES[btn.dataset.annTpl];
@@ -266,6 +262,38 @@ function bindEvents() {
   document.getElementById('close-admin-user-modal-btn')?.addEventListener('click', () => {
     document.getElementById('admin-user-detail-modal')?.classList.add('hidden');
   });
+
+  // 個別・一斉アプリ内通知送信イベント
+  document.getElementById('admin-notif-target-mode')?.addEventListener('change', (e) => {
+    const isSingle = e.target.value === 'single';
+    document.getElementById('admin-notif-user-select-wrap')?.classList.toggle('hidden', !isSingle);
+  });
+
+  document.querySelectorAll('.push-notif-tpl-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const t = btn.dataset.pushTpl;
+      if (t === 'maintenance') {
+        document.getElementById('admin-notif-category').value = 'maintenance';
+        document.getElementById('admin-notif-title').value = '【メンテナンスのお知らせ】システム更新の実施について';
+        document.getElementById('admin-notif-body').value = 'いつも Stay Curious! をご利用いただきありがとうございます。\n下記の日時でサーバーメンテナンスを実施いたします。\n\n【日時】2026年12月◯日 2:00〜4:00\nご不便をおかけいたしますが、よろしくお願いいたします。';
+        document.getElementById('admin-notif-important').checked = true;
+      } else if (t === 'announcement') {
+        document.getElementById('admin-notif-category').value = 'announcement';
+        document.getElementById('admin-notif-title').value = '【運営からのお知らせ】新機能を追加しました！';
+        document.getElementById('admin-notif-body').value = 'いつもご利用ありがとうございます。学習をより快適にする新機能をリリースしました！ぜひお試しください。';
+        document.getElementById('admin-notif-important').checked = false;
+      } else if (t === 'warning') {
+        document.getElementById('admin-notif-target-mode').value = 'single';
+        document.getElementById('admin-notif-user-select-wrap')?.classList.remove('hidden');
+        document.getElementById('admin-notif-category').value = 'support';
+        document.getElementById('admin-notif-title').value = '【運営より個別のご連絡】公開コンテンツのご確認';
+        document.getElementById('admin-notif-body').value = '平素より Stay Curious! をご利用いただきありがとうございます。\nあなたが公開しているコンテンツについて、利用規約に基づき確認事項がございます。';
+        document.getElementById('admin-notif-important').checked = true;
+      }
+    });
+  });
+
+  document.getElementById('admin-notif-send-btn')?.addEventListener('click', sendAdminInAppNotification);
 }
 
 // ==========================================================================
@@ -303,6 +331,15 @@ function renderUsersManager() {
   setText('usr-kpi-admins', adminCount);
   setText('usr-kpi-recent', recentCount);
   setText('usr-kpi-suspended', suspendedCount);
+
+  // 個別通知送信先のユーザーセレクトボックスを同期
+  const targetUserSel = document.getElementById('admin-notif-target-user');
+  if (targetUserSel) {
+    const prevVal = targetUserSel.value;
+    targetUserSel.innerHTML = `<option value="">ユーザーを選択...</option>` +
+      allProfilesList.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.display_name || 'ユーザー')} (${escapeHtml(p.id.slice(0, 8))}...)</option>`).join('');
+    if (prevVal) targetUserSel.value = prevVal;
+  }
 
   const kw = (document.getElementById('admin-users-search-input')?.value || '').trim().toLowerCase();
   const filterMode = document.getElementById('admin-users-filter-select')?.value || 'all';
@@ -384,8 +421,11 @@ function renderUsersManager() {
             ` : ''}
           </div>
         </div>
-
         <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          <button type="button" data-usr-notify-id="${escapeHtml(u.id)}"
+            class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition">
+            ✉️ 個別通知
+          </button>
           <button type="button" data-usr-detail-id="${escapeHtml(u.id)}"
             class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">
             🔍 詳細・作成セット
@@ -413,6 +453,10 @@ function renderUsersManager() {
     `;
   }).join('');
 
+  listEl.querySelectorAll('[data-usr-notify-id]').forEach((btn) => {
+    btn.addEventListener('click', () => openDirectNotifyForUser(btn.dataset.usrNotifyId));
+  });
+
   listEl.querySelectorAll('[data-usr-detail-id]').forEach((btn) => {
     btn.addEventListener('click', () => openUserDetailModal(btn.dataset.usrDetailId));
   });
@@ -427,7 +471,6 @@ function renderUsersManager() {
         ? `「${name}」に開発者・管理者権限（is_admin）を付与しますか？\n管理コンソールへのアクセスが可能になります。`
         : `「${name}」の管理者権限を解除しますか？`;
       if (!confirm(msg)) return;
-
       await updateUserFlags(targetId, { p_is_admin: nextAdmin });
     });
   });
@@ -438,7 +481,6 @@ function renderUsersManager() {
       const nextSuspend = btn.dataset.nextSuspend === 'true';
       const targetUser = allProfilesList.find((x) => x.id === targetId);
       const name = targetUser?.display_name || targetId;
-
       if (nextSuspend) {
         const reason = prompt(`「${name}」を利用停止にします。\n停止理由を入力してください（任意）:`, '利用規約違反のため');
         if (reason === null) return;
@@ -501,24 +543,28 @@ async function openUserDetailModal(userId) {
   bodyEl.innerHTML = `
     <!-- 1. アカウント・プロフィール全情報 -->
     <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
-      <div class="flex items-center gap-3">
-        ${user.avatar_url
-          ? `<a href="${escapeHtml(user.avatar_url)}" target="_blank" rel="noopener"><img src="${escapeHtml(user.avatar_url)}" class="w-14 h-14 rounded-2xl object-cover border border-slate-300"></a>`
-          : `<div class="w-14 h-14 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center text-2xl">${escapeHtml(user.avatar_emoji || '🦉')}</div>`
-        }
-        <div class="min-w-0 flex-1">
-          <p class="text-sm font-extrabold text-slate-900">${escapeHtml(user.display_name || 'ユーザー')} ${user.status_tag ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600">${escapeHtml(user.status_tag)}</span>` : ''}</p>
-          <p class="text-[11px] font-mono text-slate-500 break-all">ID: ${escapeHtml(user.id)}</p>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          ${user.avatar_url
+            ? `<a href="${escapeHtml(user.avatar_url)}" target="_blank" rel="noopener"><img src="${escapeHtml(user.avatar_url)}" class="w-14 h-14 rounded-2xl object-cover border border-slate-300"></a>`
+            : `<div class="w-14 h-14 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center text-2xl">${escapeHtml(user.avatar_emoji || '🦉')}</div>`
+          }
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-extrabold text-slate-900">${escapeHtml(user.display_name || 'ユーザー')} ${user.status_tag ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600">${escapeHtml(user.status_tag)}</span>` : ''}</p>
+            <p class="text-[11px] font-mono text-slate-500 break-all">ID: ${escapeHtml(user.id)}</p>
+          </div>
         </div>
+        <button type="button" id="modal-direct-notify-btn"
+          class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-2xs shrink-0 transition">
+          ✉️ このユーザーに個別通知を送る
+        </button>
       </div>
-
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
         <p><span class="text-slate-400 font-bold">1日の目標:</span> <strong>${user.daily_goal || 20}問</strong></p>
         <p><span class="text-slate-400 font-bold">規約同意日時:</span> ${user.terms_agreed_at ? new Date(user.terms_agreed_at).toLocaleString('ja-JP') : '未同意/未記録'}</p>
         <p><span class="text-slate-400 font-bold">最終認証日時:</span> ${user.last_verified_login_at ? new Date(user.last_verified_login_at).toLocaleString('ja-JP') : '未記録'}</p>
         <p><span class="text-slate-400 font-bold">学習目標:</span> ${escapeHtml(user.goal_title || '未設定')} ${user.goal_date ? `(${escapeHtml(user.goal_date)})` : ''}</p>
       </div>
-
       ${user.bio ? `<div class="bg-white p-2.5 rounded-xl border border-slate-200 text-slate-700 whitespace-pre-wrap">${escapeHtml(user.bio)}</div>` : ''}
       ${user.external_url ? `<p><span class="text-slate-400 font-bold">外部URL:</span> <a href="${escapeHtml(user.external_url)}" target="_blank" rel="noopener" class="text-indigo-600 underline break-all">${escapeHtml(user.external_url)}</a></p>` : ''}
       ${Array.isArray(user.study_tags) && user.study_tags.length > 0 ? `<p><span class="text-slate-400 font-bold">学習タグ:</span> ${user.study_tags.map(t => `<span class="inline-block bg-white border border-slate-200 px-2 py-0.5 rounded mr-1">${escapeHtml(t)}</span>`).join('')}</p>` : ''}
@@ -606,6 +652,11 @@ async function openUserDetailModal(userId) {
     </div>
   `;
 
+  document.getElementById('modal-direct-notify-btn')?.addEventListener('click', () => {
+    modal.classList.add('hidden');
+    openDirectNotifyForUser(userId);
+  });
+
   // カード中身プレビュー（カラム名自動判定＋全フィールド表示）
   bodyEl.querySelectorAll('[data-modal-inspect-deck]').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -677,7 +728,6 @@ async function openUserDetailModal(userId) {
                   ${tagsStr ? `[${escapeHtml(tagsStr)}]` : ''}
                 </span>
               </div>
-
               ${hasKnownContent ? `
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div class="bg-slate-50 p-2 rounded">
@@ -737,7 +787,6 @@ async function loadPublicDecksForFeatured() {
     .eq('visibility', 'public')
     .order('created_at', { ascending: false })
     .limit(200);
-
   if (error) {
     console.warn('ピックアップ単語帳の取得エラー:', error.message);
     return;
@@ -885,6 +934,7 @@ async function loadServiceAnalytics() {
 
     const logsArr = recentLogs || [];
     allDecksCache = allDecksMeta || [];
+
     const decksMap = {};
     let publicCount = 0;
     allDecksCache.forEach((d) => {
@@ -915,7 +965,6 @@ async function loadServiceAnalytics() {
         dailyUsers[dStr].add(l.user_id);
         user14dLogsCountMap[l.user_id] = (user14dLogsCountMap[l.user_id] || 0) + 1;
       }
-
       if (dStr === todayStr && l.user_id) dauUsers.add(l.user_id);
       if (dt >= weekAgo && l.user_id) wauUsers.add(l.user_id);
 
@@ -942,6 +991,7 @@ async function loadServiceAnalytics() {
       sum14 += cnt;
       days14.push({ date: d, dStr, cnt, uCnt, isToday: offset === 0 });
     }
+
     document.getElementById('stat-svc-14d-summary').textContent = `14日間合計: ${sum14.toLocaleString()}問`;
 
     const max14 = Math.max(1, ...days14.map((x) => x.cnt));
@@ -1039,12 +1089,10 @@ function resetAnnouncementForm() {
 async function loadAnnouncements() {
   const listEl = document.getElementById('admin-announcements-list');
   if (!listEl) return;
-
   const { data, error } = await supabase
     .from('system_announcements')
     .select('*')
     .order('created_at', { ascending: false });
-
   if (error) {
     listEl.innerHTML = `<p class="text-xs text-rose-600">取得エラー: ${escapeHtml(error.message)}</p>`;
     return;
@@ -1059,7 +1107,6 @@ function renderAnnouncementsList() {
     listEl.innerHTML = `<div class="p-8 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-slate-200">まだ登録されたお知らせはありません</div>`;
     return;
   }
-
   const now = Date.now();
   listEl.innerHTML = allAnnouncements.map((item) => {
     const startMs = new Date(item.starts_at).getTime();
@@ -1072,7 +1119,6 @@ function renderAnnouncementsList() {
     } else if (endMs && endMs < now) {
       statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-100 text-slate-500">🏁 公開期間終了</span>`;
     }
-
     const periodText = `${new Date(item.starts_at).toLocaleString('ja-JP')} 〜 ${item.ends_at ? new Date(item.ends_at).toLocaleString('ja-JP') : '無期限'}`;
 
     return `
@@ -1085,7 +1131,6 @@ function renderAnnouncementsList() {
           </div>
           <p class="text-xs text-slate-500">期間: ${periodText}</p>
         </div>
-
         <div class="flex flex-wrap items-center gap-1.5 shrink-0">
           <button type="button" data-ann-preview="${item.id}" class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700">
             👁️ 表示確認
@@ -1225,7 +1270,6 @@ async function saveAnnouncement() {
 async function loadAllData() {
   const listEl = document.getElementById('admin-feedback-list');
   listEl.innerHTML = `<div class="py-12 text-center text-sm text-slate-400">データを読み込み中...</div>`;
-
   try {
     const [{ data: fbs, error: fbErr }, { data: votes }, { data: profs }] = await Promise.all([
       supabase.from('feedbacks').select('*').order('created_at', { ascending: false }),
@@ -1301,7 +1345,6 @@ function renderList() {
             <span class="text-xs font-bold text-slate-500">送信者: ${escapeHtml(senderName)}</span>
             <span class="text-xs text-slate-400">${dateStr}</span>
           </div>
-
           <select data-status-id="${item.id}" class="admin-status-select rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-extrabold bg-slate-50">
             <option value="open" ${item.status === 'open' ? 'selected' : ''}>⏳ 未対応 (open)</option>
             <option value="in_progress" ${item.status === 'in_progress' ? 'selected' : ''}>🔥 対応中 (in_progress)</option>
@@ -1398,6 +1441,78 @@ async function updateFeedback(id, patch) {
     await loadAllData();
   } catch (err) {
     alert('更新エラー: ' + err.message);
+  }
+}
+
+// ==========================================================================
+// 7. 🔔 個別・一斉アプリ内通知送信ロジック
+// ==========================================================================
+function openDirectNotifyForUser(userId) {
+  document.querySelector('[data-admin-section="announcements"]')?.click();
+  const modeSel = document.getElementById('admin-notif-target-mode');
+  const userSel = document.getElementById('admin-notif-target-user');
+  const catSel = document.getElementById('admin-notif-category');
+
+  if (modeSel) {
+    modeSel.value = 'single';
+    document.getElementById('admin-notif-user-select-wrap')?.classList.remove('hidden');
+  }
+  if (userSel) userSel.value = userId;
+  if (catSel) catSel.value = 'support';
+
+  document.getElementById('admin-notif-title')?.focus();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function sendAdminInAppNotification() {
+  const mode = document.getElementById('admin-notif-target-mode')?.value || 'single';
+  const targetUserId = mode === 'single' ? (document.getElementById('admin-notif-target-user')?.value || '') : null;
+  const category = document.getElementById('admin-notif-category')?.value || 'announcement';
+  const title = (document.getElementById('admin-notif-title')?.value || '').trim();
+  const body = (document.getElementById('admin-notif-body')?.value || '').trim();
+  const linkType = document.getElementById('admin-notif-link-type')?.value || '';
+  const isImportant = Boolean(document.getElementById('admin-notif-important')?.checked);
+
+  if (mode === 'single' && !targetUserId) {
+    return alert('送信先のユーザーを選択してください。');
+  }
+  if (!title) {
+    return alert('通知タイトルを入力してください。');
+  }
+
+  const targetLabel = mode === 'single'
+    ? (profilesMap[targetUserId] || targetUserId) + ' さん（個別送信）'
+    : '全ユーザー（一斉送信）';
+
+  if (!confirm(`以下の内容でアプリ内通知を送信しますか？\n\n送信先: ${targetLabel}\nジャンル: ${category}\nタイトル: ${title}`)) {
+    return;
+  }
+
+  const btn = document.getElementById('admin-notif-send-btn');
+  btn.disabled = true;
+  btn.textContent = '送信中...';
+
+  try {
+    const { data: sentCount, error } = await supabase.rpc('admin_send_notification', {
+      p_target_user_id: targetUserId,
+      p_category: category,
+      p_title: title,
+      p_body: body,
+      p_link_type: linkType,
+      p_link_id: '',
+      p_is_important: isImportant
+    });
+    if (error) throw error;
+
+    alert(`送信完了しました！（配信件数: ${sentCount ?? 1}件）`);
+    document.getElementById('admin-notif-title').value = '';
+    document.getElementById('admin-notif-body').value = '';
+    document.getElementById('admin-notif-important').checked = false;
+  } catch (err) {
+    alert('送信エラー: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🔔 通知を送信する';
   }
 }
 
