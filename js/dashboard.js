@@ -1011,49 +1011,76 @@ export async function loadLearningStats() {
   
   if (homeGoalRing) {
     const circumference = 201.06;
-    const basePct = Math.min(100, rawGoalPct);
-    const baseOffset = circumference - (basePct / 100) * circumference;
-    homeGoalRing.style.strokeDashoffset = String(baseOffset);
-
-    // 100%未満はインディゴ、100%以上はエメラルド（リング本体は常に同色で統一）
     const activeColorCls = rawGoalPct >= 100 ? 'text-emerald-500' : 'text-indigo-600';
+
     homeGoalRing.classList.remove('text-indigo-600', 'text-emerald-500', 'text-amber-500');
     homeGoalRing.classList.add(activeColorCls);
 
-    // Apple Watch風の「同色＋先端ドロップシャドウ」オーバーレイリング（100%超え時に表示）
     const svgEl = homeGoalRing.closest('svg');
-    if (svgEl) {
-      let tipRing = svgEl.querySelector('#home-daily-goal-tip-ring');
-      if (rawGoalPct > 100) {
-        if (!tipRing) {
-          tipRing = homeGoalRing.cloneNode(true);
-          tipRing.id = 'home-daily-goal-tip-ring';
-          tipRing.setAttribute('stroke-linecap', 'round');
-          tipRing.classList.add('transition-all', 'duration-500');
-          svgEl.appendChild(tipRing);
+    let tipGroup = svgEl ? svgEl.querySelector('#home-daily-goal-tip-group') : null;
+
+    if (rawGoalPct <= 100) {
+      // 100%以下：通常の1周目リングのみ
+      const offset = circumference - (rawGoalPct / 100) * circumference;
+      homeGoalRing.style.strokeDashoffset = String(offset);
+      if (tipGroup) tipGroup.classList.add('hidden');
+    } else {
+      // 100%超え：下地を100%満タンにし、その上で先端が何周でも回り続ける
+      homeGoalRing.style.strokeDashoffset = '0';
+
+      if (svgEl) {
+        const cx = Number(homeGoalRing.getAttribute('cx') || 40);
+        const cy = Number(homeGoalRing.getAttribute('cy') || 40);
+        const r = Number(homeGoalRing.getAttribute('r') || 32);
+        const sw = Number(homeGoalRing.getAttribute('stroke-width') || 8);
+
+        if (!tipGroup) {
+          const ns = 'http://www.w3.org/2000/svg';
+          tipGroup = document.createElementNS(ns, 'g');
+          tipGroup.id = 'home-daily-goal-tip-group';
+          tipGroup.style.transition = 'transform 0.5s ease-out';
+
+          // 進行方向側にだけ影を落とすSVGフィルター
+          const defs = document.createElementNS(ns, 'defs');
+          const filter = document.createElementNS(ns, 'filter');
+          filter.id = 'sc-ring-tip-shadow';
+          filter.setAttribute('x', '-50%');
+          filter.setAttribute('y', '-50%');
+          filter.setAttribute('width', '200%');
+          filter.setAttribute('height', '200%');
+
+          // 元のsvgが -rotate-90 のため、ローカル座標の +Y 方向が時計回り（進行方向）
+          const dropShadow = document.createElementNS(ns, 'feDropShadow');
+          dropShadow.setAttribute('dx', '0');
+          dropShadow.setAttribute('dy', '3');
+          dropShadow.setAttribute('stdDeviation', '2.2');
+          dropShadow.setAttribute('flood-color', '#0f172a');
+          dropShadow.setAttribute('flood-opacity', '0.55');
+
+          filter.appendChild(dropShadow);
+          defs.appendChild(filter);
+          tipGroup.appendChild(defs);
+
+          // 12時位置（ローカル座標では右端: cx + r, cy）にある先端キャップ
+          const tipDot = document.createElementNS(ns, 'circle');
+          tipDot.setAttribute('cx', String(cx + r));
+          tipDot.setAttribute('cy', String(cy));
+          tipDot.setAttribute('r', String(sw / 2));
+          tipDot.setAttribute('fill', 'currentColor');
+          tipDot.setAttribute('filter', 'url(#sc-ring-tip-shadow)');
+
+          tipGroup.appendChild(tipDot);
+          svgEl.appendChild(tipGroup);
         }
 
-        // 色をベースリングと完全に一致させる
-        tipRing.classList.remove('text-indigo-600', 'text-emerald-500', 'text-amber-400');
-        tipRing.classList.add(activeColorCls);
+        tipGroup.classList.remove('text-indigo-600', 'text-emerald-500');
+        tipGroup.classList.add(activeColorCls);
+        tipGroup.classList.remove('hidden');
 
-        // 100%を超えた端数分（例: 125% → 25%、200% → 100%）の弧を描画
-        const remainder = rawGoalPct % 100;
-        const tipPct = remainder === 0 ? 100 : remainder;
-        const tipOffset = circumference - (tipPct / 100) * circumference;
-        tipRing.style.strokeDashoffset = String(tipOffset);
-
-        // 先端の進行方向（時計回り接線方向）に黒いドロップシャドウを落とす
-        // 元のsvgが -rotate-90 のため、ローカル座標では12時方向が右(+X)
-        const angleRad = (tipPct / 100) * 2 * Math.PI;
-        const shadowDist = 3.2;
-        const dx = (-Math.sin(angleRad) * shadowDist).toFixed(2);
-        const dy = (Math.cos(angleRad) * shadowDist).toFixed(2);
-        tipRing.style.filter = `drop-shadow(${dx}px ${dy}px 2.5px rgba(15, 23, 42, 0.55))`;
-
-        tipRing.classList.remove('hidden');
-      } else if (tipRing) {
-        tipRing.classList.add('hidden');
+        // 累積角度（例: 125% → 450deg、250% → 900deg）で何周でも連続回転
+        const totalDeg = (rawGoalPct / 100) * 360;
+        tipGroup.style.transformOrigin = `${cx}px ${cy}px`;
+        tipGroup.style.transform = `rotate(${totalDeg}deg)`;
       }
     }
   }
