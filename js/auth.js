@@ -14,6 +14,7 @@ const INACTIVE_DAYS_LIMIT = 45;
 const PENDING_ROUTE_KEY = 'stay_curious_pending_route';
 const PENDING_SIGNUP_NAME_KEY = 'stay_curious_pending_signup_name';
 const PENDING_TERMS_AGREED_KEY = 'stay_curious_pending_terms_agreed';
+const PROFILE_CACHE_STORAGE_KEY = 'sc_user_profile_cache_v1';
 
 const BANNER_GRADIENTS = {
   indigo: 'from-indigo-500 via-purple-500 to-pink-500',
@@ -52,6 +53,23 @@ let currentUserProfileData = {
 
 export function getCurrentUserProfileData() {
   return currentUserProfileData;
+}
+
+function readCachedProfile(userId) {
+  try {
+    const raw = localStorage.getItem(PROFILE_CACHE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.id === userId ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedProfile(userId, prof) {
+  try {
+    localStorage.setItem(PROFILE_CACHE_STORAGE_KEY, JSON.stringify({ id: userId, ...prof }));
+  } catch {}
 }
 
 function getLocalDateStr(dateObj) {
@@ -186,8 +204,22 @@ function applyHeaderProfileUI(prof) {
   }
 }
 
-export async function loadCurrentUserProfile() {
+export async function loadCurrentUserProfile(useCacheFirst = false) {
   if (!state.currentUser) return null;
+
+  // キャッシュがあれば即座にUIへ反映して通信待ちをスキップ
+  if (useCacheFirst) {
+    const cached = readCachedProfile(state.currentUser.id);
+    if (cached && cached.terms_agreed_at) {
+      currentUserProfileData = { ...currentUserProfileData, ...cached };
+      state.profileCache[state.currentUser.id] = currentUserProfileData.display_name;
+      applyHeaderProfileUI(currentUserProfileData);
+      // 裏側で最新プロフィールを静かに同期
+      loadCurrentUserProfile(false).catch(() => {});
+      return currentUserProfileData;
+    }
+  }
+
   let pendingSignupName = '';
   let pendingTermsAgreed = '';
   try {
@@ -198,13 +230,11 @@ export async function loadCurrentUserProfile() {
   } catch {}
   const metaName = state.currentUser.user_metadata?.full_name || state.currentUser.user_metadata?.display_name || '';
   const fallbackName = pendingSignupName || metaName || (state.currentUser.email ? state.currentUser.email.split('@')[0] : 'ユーザー');
-
   const { data } = await supabaseClient
     .from('profiles')
     .select('display_name, avatar_emoji, avatar_color, avatar_url, banner_color, status_tag, bio, goal_title, goal_date, study_tags, external_url, pinned_badges, daily_goal, last_verified_login_at, terms_agreed_at')
     .eq('id', state.currentUser.id)
     .maybeSingle();
-
   if (data && data.display_name) {
     const resolvedAgreedAt = pendingTermsAgreed || data.terms_agreed_at || null;
     currentUserProfileData = {
@@ -228,7 +258,7 @@ export async function loadCurrentUserProfile() {
     if (pendingSignupName) updates.display_name = pendingSignupName;
     if (pendingTermsAgreed && !data.terms_agreed_at) updates.terms_agreed_at = pendingTermsAgreed;
     if (Object.keys(updates).length > 0) {
-      await supabaseClient.from('profiles').update(updates).eq('id', state.currentUser.id);
+      supabaseClient.from('profiles').update(updates).eq('id', state.currentUser.id).then(() => {});
     }
   } else {
     const nowIso = new Date().toISOString();
@@ -255,18 +285,21 @@ export async function loadCurrentUserProfile() {
     }]);
   }
   state.profileCache[state.currentUser.id] = currentUserProfileData.display_name;
+  writeCachedProfile(state.currentUser.id, currentUserProfileData);
   applyHeaderProfileUI(currentUserProfileData);
   return currentUserProfileData;
 }
 
-async function touchVerifiedLoginTimestamp() {
+function touchVerifiedLoginTimestamp() {
   if (!state.currentUser) return;
   const nowIso = new Date().toISOString();
   currentUserProfileData.last_verified_login_at = nowIso;
-  await supabaseClient
+  // 画面描画をブロックしないようバックグラウンドで更新
+  supabaseClient
     .from('profiles')
     .update({ last_verified_login_at: nowIso })
-    .eq('id', state.currentUser.id);
+    .eq('id', state.currentUser.id)
+    .then(() => {});
 }
 
 export async function handleInitialRouting() {
@@ -289,8 +322,9 @@ export async function handleInitialRouting() {
     if (window.refreshDashboard) {
       await window.refreshDashboard();
     } else {
-      const safeLogs = await loadLearningStats();
-      await Promise.all([
+      // 全データを直列ではなく完全並列で取得
+      const [safeLogs] = await Promise.all([
+        loadLearningStats(),
         loadDecks(),
         loadMyFolders(),
         loadMyClasses(),
@@ -300,7 +334,8 @@ export async function handleInitialRouting() {
       await renderHomeCompactSummaries(safeLogs);
     }
   }
-  await checkAndShowSystemAnnouncement();
+  // お知らせチェックは画面描画を待たせず裏で実行
+  checkAndShowSystemAnnouncement().catch(() => {});
 }
 
 async function refreshAccountSecurityUI() {
@@ -314,15 +349,12 @@ async function refreshAccountSecurityUI() {
   document.getElementById('account-new-pw2').value = '';
   document.getElementById('delete-account-confirm-input').value = '';
   pendingNewEmailForChange = '';
-
   const statusText = document.getElementById('google-link-status-text');
   const toggleBtn = document.getElementById('toggle-google-link-btn');
   if (!statusText || !toggleBtn) return;
-
   const { data } = await supabaseClient.auth.getUserIdentities();
   const identities = data?.identities || state.currentUser.identities || [];
   const googleIdentity = identities.find(id => id.provider === 'google');
-
   if (googleIdentity) {
     const gEmail = googleIdentity.identity_data?.email || '';
     statusText.textContent = `✓ 連携済み${gEmail ? `（${gEmail}）` : ''}`;
@@ -506,8 +538,8 @@ export function initAuthEvents() {
     }
     otpFlowState.mode = null;
     if (state.currentUser) {
-      await loadCurrentUserProfile();
-      await touchVerifiedLoginTimestamp();
+      await loadCurrentUserProfile(false);
+      touchVerifiedLoginTimestamp();
       document.getElementById('user-status')?.classList.remove('hidden');
       await handleInitialRouting();
     }
@@ -553,8 +585,8 @@ export function initAuthEvents() {
       return;
     }
     otpFlowState = { mode: null, email: '', pendingUsername: '' };
-    await loadCurrentUserProfile();
-    await touchVerifiedLoginTimestamp();
+    await loadCurrentUserProfile(false);
+    touchVerifiedLoginTimestamp();
     document.getElementById('user-status')?.classList.remove('hidden');
     await handleInitialRouting();
   });
@@ -562,6 +594,7 @@ export function initAuthEvents() {
   // ログアウト
   document.getElementById('logout-btn')?.addEventListener('click', async () => {
     otpFlowState = { mode: null, email: '', pendingUsername: '' };
+    try { localStorage.removeItem(PROFILE_CACHE_STORAGE_KEY); } catch {}
     await supabaseClient.auth.signOut();
     updateUrlParams({}, true);
   });
@@ -579,14 +612,16 @@ export function initAuthEvents() {
     const nowIso = new Date().toISOString();
     await supabaseClient.from('profiles').update({ terms_agreed_at: nowIso }).eq('id', state.currentUser.id);
     currentUserProfileData.terms_agreed_at = nowIso;
+    writeCachedProfile(state.currentUser.id, currentUserProfileData);
     document.getElementById('terms-consent-modal')?.classList.add('hidden');
     acceptTermsBtn.textContent = '同意してはじめる';
-    await touchVerifiedLoginTimestamp();
+    touchVerifiedLoginTimestamp();
     document.getElementById('user-status')?.classList.remove('hidden');
     await handleInitialRouting();
   });
   document.getElementById('decline-terms-btn')?.addEventListener('click', async () => {
     document.getElementById('terms-consent-modal')?.classList.add('hidden');
+    try { localStorage.removeItem(PROFILE_CACHE_STORAGE_KEY); } catch {}
     await supabaseClient.auth.signOut();
   });
 
@@ -636,13 +671,11 @@ export function initAuthEvents() {
     const tagVal = document.getElementById('prof-input-tag')?.value.trim() || '';
     const bioVal = document.getElementById('prof-input-bio')?.value.trim() || '';
     const st = getAvatarStyle(draftColor);
-
     const bannerEl = document.getElementById('prof-preview-banner');
     if (bannerEl) {
       const grad = BANNER_GRADIENTS[draftColor] || BANNER_GRADIENTS.indigo;
       bannerEl.className = `h-14 bg-gradient-to-r ${grad}`;
     }
-
     const avEl = document.getElementById('prof-preview-avatar');
     const removeBtn = document.getElementById('prof-avatar-remove-btn');
     if (avEl) {
@@ -656,10 +689,8 @@ export function initAuthEvents() {
         removeBtn?.classList.add('hidden');
       }
     }
-
     const prevNameEl = document.getElementById('prof-preview-name');
     if (prevNameEl) prevNameEl.textContent = nameVal;
-
     const tagEl = document.getElementById('prof-preview-tag');
     if (tagEl) {
       if (tagVal) {
@@ -669,10 +700,8 @@ export function initAuthEvents() {
         tagEl.classList.add('hidden');
       }
     }
-
     const prevBioEl = document.getElementById('prof-preview-bio');
     if (prevBioEl) prevBioEl.textContent = bioVal || '自己紹介文がここに表示されます';
-
     document.querySelectorAll('.prof-emoji-btn').forEach(btn => {
       const active = btn.dataset.emoji === draftEmoji && !draftAvatarUrl;
       btn.className = `prof-emoji-btn text-xl p-1.5 rounded-xl border transition ${active ? 'bg-indigo-50 border-indigo-500 ring-2 ring-indigo-200' : 'bg-white border-slate-200 hover:bg-slate-50'}`;
@@ -726,13 +755,11 @@ export function initAuthEvents() {
   const renderPinnedBadgePicker = async () => {
     const pickerEl = document.getElementById('prof-pinned-badges-picker');
     if (!pickerEl || !state.currentUser) return;
-
     const [{ data: logs }, { data: decks }, { data: classShared }] = await Promise.all([
       supabaseClient.from('learning_logs').select('reviewed_at').eq('user_id', state.currentUser.id).limit(25000),
       supabaseClient.from('decks').select('id, visibility').eq('user_id', state.currentUser.id),
       supabaseClient.from('class_decks').select('deck_id').eq('added_by', state.currentUser.id)
     ]);
-
     const safeLogs = logs || [];
     const activeDates = new Set(safeLogs.filter(l => l.reviewed_at).map(l => getLocalDateStr(new Date(l.reviewed_at))));
     const today = new Date();
@@ -751,7 +778,6 @@ export function initAuthEvents() {
         cursor.setDate(cursor.getDate() - 1);
       }
     }
-
     const safeDecks = decks || [];
     const deckIds = safeDecks.map(d => d.id);
     let cardsCount = 0;
@@ -759,12 +785,10 @@ export function initAuthEvents() {
       const { count } = await supabaseClient.from('cards').select('*', { count: 'exact', head: true }).in('deck_id', deckIds);
       cardsCount = count || 0;
     }
-
     const sharedSet = new Set([
       ...safeDecks.filter(d => d.visibility === 'public').map(d => d.id),
       ...(classShared || []).map(r => r.deck_id)
     ]);
-
     const evaluated = evaluateAchievements({
       streak,
       solved: safeLogs.length,
@@ -772,12 +796,10 @@ export function initAuthEvents() {
       cards: cardsCount,
       shared: sharedSet.size
     }).filter(b => b.level > 0);
-
     if (evaluated.length === 0) {
       pickerEl.innerHTML = '<span class="text-xs text-slate-400">まだ獲得したバッジがありません（学習を進めると解放されます）</span>';
       return;
     }
-
     const redraw = () => {
       pickerEl.innerHTML = evaluated.map(b => {
         const isSelected = draftPinnedBadges.includes(b.id);
@@ -795,7 +817,6 @@ export function initAuthEvents() {
           </button>
         `;
       }).join('');
-
       pickerEl.querySelectorAll('.prof-pin-badge-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const id = btn.dataset.badgeId;
@@ -859,12 +880,10 @@ export function initAuthEvents() {
     draftColor = currentUserProfileData.avatar_color || 'indigo';
     draftAvatarUrl = currentUserProfileData.avatar_url || '';
     draftPinnedBadges = Array.isArray(currentUserProfileData.pinned_badges) ? [...currentUserProfileData.pinned_badges] : [];
-
     const setVal = (id, val) => {
       const el = document.getElementById(id);
       if (el) el.value = val;
     };
-
     setVal('prof-input-avatar-url', draftAvatarUrl);
     document.getElementById('prof-avatar-upload-status')?.classList.add('hidden');
     setVal('prof-input-name', currentUserProfileData.display_name || '');
@@ -875,7 +894,6 @@ export function initAuthEvents() {
     setVal('prof-input-study-tags', (currentUserProfileData.study_tags || []).join(', '));
     setVal('prof-input-external-url', currentUserProfileData.external_url || '');
     setVal('prof-input-goal', currentUserProfileData.daily_goal || 20);
-
     updateProfilePreview();
     renderPinnedBadgePicker();
     switchProfileModalTab('profile');
@@ -891,7 +909,6 @@ export function initAuthEvents() {
     if (!state.currentUser) return;
     const trimmedName = document.getElementById('prof-input-name')?.value.trim() || '';
     if (!trimmedName) return alert('ユーザー名を入力してください');
-
     const statusTag = document.getElementById('prof-input-tag')?.value.trim() || '';
     const goalTitle = document.getElementById('prof-input-goal-title')?.value.trim() || '';
     const goalDateRaw = document.getElementById('prof-input-goal-date')?.value.trim() || '';
@@ -904,7 +921,6 @@ export function initAuthEvents() {
       .slice(0, 5);
     const externalUrl = document.getElementById('prof-input-external-url')?.value.trim() || '';
     const goalNum = Math.max(1, Math.min(500, parseInt(document.getElementById('prof-input-goal')?.value, 10) || 20));
-
     const payload = {
       id: state.currentUser.id,
       display_name: trimmedName,
@@ -922,15 +938,14 @@ export function initAuthEvents() {
       daily_goal: goalNum,
       updated_at: new Date().toISOString()
     };
-
     const { error } = await supabaseClient.from('profiles').upsert([payload]);
     if (error) {
       alert(`プロフィールの更新に失敗しました: ${error.message}`);
       return;
     }
-
     currentUserProfileData = { ...currentUserProfileData, ...payload };
     state.profileCache[state.currentUser.id] = trimmedName;
+    writeCachedProfile(state.currentUser.id, currentUserProfileData);
     applyHeaderProfileUI(currentUserProfileData);
     profModal?.classList.add('hidden');
     if (window.refreshDashboard) await window.refreshDashboard();
@@ -943,7 +958,6 @@ export function initAuthEvents() {
   // ==========================================================================
   // アカウント・セキュリティタブのイベント
   // ==========================================================================
-  // A. Googleアカウント連携・解除
   document.getElementById('toggle-google-link-btn')?.addEventListener('click', async (e) => {
     const action = e.currentTarget.dataset.action;
     if (action === 'link') {
@@ -967,7 +981,6 @@ export function initAuthEvents() {
     }
   });
 
-  // B. メールアドレス変更（コード送信 → 8桁コード検証）
   document.getElementById('send-email-change-btn')?.addEventListener('click', async () => {
     const newEmail = document.getElementById('account-new-email').value.trim();
     if (!newEmail) return showAccountFeedback('新しいメールアドレスを入力してください。');
@@ -1012,7 +1025,6 @@ export function initAuthEvents() {
     showAccountFeedback('メールアドレスの変更が完了しました！', 'success');
   });
 
-  // C. パスワード変更
   document.getElementById('update-account-pw-btn')?.addEventListener('click', async () => {
     const pw1 = document.getElementById('account-new-pw1').value;
     const pw2 = document.getElementById('account-new-pw2').value;
@@ -1033,7 +1045,6 @@ export function initAuthEvents() {
     showAccountFeedback('パスワードを更新しました！', 'success');
   });
 
-  // D. アカウントの完全削除（退会）
   document.getElementById('delete-account-btn')?.addEventListener('click', async () => {
     const confirmText = document.getElementById('delete-account-confirm-input').value.trim();
     if (confirmText !== '削除する') {
@@ -1050,6 +1061,7 @@ export function initAuthEvents() {
       showAccountFeedback(`削除エラー: ${error.message}`);
       return;
     }
+    try { localStorage.removeItem(PROFILE_CACHE_STORAGE_KEY); } catch {}
     await supabaseClient.auth.signOut();
     profModal?.classList.add('hidden');
     updateUrlParams({}, true);
@@ -1059,93 +1071,107 @@ export function initAuthEvents() {
 
 let initializedUserId = null;
 
-export function initAuthSession() {
-  supabaseClient.auth.onAuthStateChange(async (event, session) => {
-    if (isGateChecking) return;
-    const nextUser = session ? session.user : null;
-    state.currentUser = nextUser;
+async function handleAuthSessionChange(event, session) {
+  if (isGateChecking) return;
+  const nextUser = session ? session.user : null;
+  state.currentUser = nextUser;
+  const userStatusEl = document.getElementById('user-status');
+  const shareNoticeEl = document.getElementById('share-login-notice');
 
-    const userStatusEl = document.getElementById('user-status');
-    const shareNoticeEl = document.getElementById('share-login-notice');
-
-    if (state.currentUser) {
-      if (otpFlowState.mode === 'recovery') {
-        userStatusEl?.classList.add('hidden');
-        showView('auth');
-        switchAuthSubView('reset-pw');
-        return;
-      }
-
-      // すでに同じユーザーで初期描画が完了している場合（別タブ復帰・トークン自動更新など）は再描画しない
-      if (
-        initializedUserId === state.currentUser.id &&
-        otpFlowState.mode !== 'signup' &&
-        otpFlowState.mode !== 'inactive_login'
-      ) {
-        return;
-      }
-
-      isGateChecking = true;
-      try {
-        const prof = await loadCurrentUserProfile();
-        // 利用規約・プライバシーポリシー未同意の場合は同意モーダルを表示
-        if (!prof?.terms_agreed_at) {
-          const cb = document.getElementById('modal-agree-terms-checkbox');
-          const btn = document.getElementById('accept-terms-btn');
-          if (cb) cb.checked = false;
-          if (btn) btn.disabled = true;
-          document.getElementById('terms-consent-modal')?.classList.remove('hidden');
-          return;
-        }
-        // 45日以上ログインがなかった場合は追加で8桁OTP本人確認を要求
-        if (event === 'SIGNED_IN' && prof?.last_verified_login_at && otpFlowState.mode !== 'signup') {
-          const lastMs = new Date(prof.last_verified_login_at).getTime();
-          const diffDays = (Date.now() - lastMs) / (1000 * 60 * 60 * 24);
-          if (!Number.isNaN(diffDays) && diffDays >= INACTIVE_DAYS_LIMIT && state.currentUser.email) {
-            otpFlowState = { mode: 'inactive_login', email: state.currentUser.email, pendingUsername: '' };
-            userStatusEl?.classList.add('hidden');
-            showView('auth');
-            document.getElementById('otp-target-email').textContent = state.currentUser.email;
-            document.getElementById('otp-purpose-text').textContent = `お久しぶりです（${Math.floor(diffDays)}日ぶりのログイン）！セキュリティ保護のため、登録メール宛に8桁の確認コードを送信しました。`;
-            document.getElementById('otp-code-input').value = '';
-            switchAuthSubView('otp');
-            const { error: otpErr } = await supabaseClient.auth.signInWithOtp({
-              email: state.currentUser.email,
-              options: { shouldCreateUser: false }
-            });
-            if (otpErr) {
-              showAuthFeedback(`確認コード送信エラー: ${translateAuthError(otpErr.message)}`);
-            } else {
-              showAuthFeedback('8桁の確認コードを送信しました。メールをご確認ください。', 'success');
-            }
-            return;
-          }
-        }
-        await touchVerifiedLoginTimestamp();
-        userStatusEl?.classList.remove('hidden');
-        initializedUserId = state.currentUser.id;
-        await handleInitialRouting();
-
-        // モバイルブラウザ等でリロード復帰した直後の場合は元のスクロール位置を復元
-        const { restoreExternalReturnScrollIfAny } = await import('./router.js');
-        restoreExternalReturnScrollIfAny();
-      } finally {
-        isGateChecking = false;
-      }
-    } else {
-      initializedUserId = null;
+  if (state.currentUser) {
+    if (otpFlowState.mode === 'recovery') {
       userStatusEl?.classList.add('hidden');
       showView('auth');
-      if (!otpFlowState.mode) {
-        switchAuthSubView('login');
-      }
-      const hasPending = capturePendingDeepLinkIfNeeded();
-      if (hasPending) {
-        shareNoticeEl?.classList.remove('hidden');
-      } else {
-        shareNoticeEl?.classList.add('hidden');
-      }
+      switchAuthSubView('reset-pw');
+      return;
     }
+    // すでに同じユーザーで初期描画が完了している場合（別タブ復帰・トークン自動更新など）は再描画しない
+    if (
+      initializedUserId === state.currentUser.id &&
+      otpFlowState.mode !== 'signup' &&
+      otpFlowState.mode !== 'inactive_login'
+    ) {
+      return;
+    }
+    isGateChecking = true;
+    try {
+      // 初回起動時はローカルキャッシュから即座にプロフィールを復元し、DB通信待ちをゼロにする
+      const useCache = event === 'INITIAL_SESSION' && otpFlowState.mode !== 'signup';
+      const prof = await loadCurrentUserProfile(useCache);
+
+      // 利用規約・プライバシーポリシー未同意の場合は同意モーダルを表示
+      if (!prof?.terms_agreed_at) {
+        const cb = document.getElementById('modal-agree-terms-checkbox');
+        const btn = document.getElementById('accept-terms-btn');
+        if (cb) cb.checked = false;
+        if (btn) btn.disabled = true;
+        document.getElementById('terms-consent-modal')?.classList.remove('hidden');
+        return;
+      }
+
+      // 45日以上ログインがなかった場合は追加で8桁OTP本人確認を要求
+      if (event === 'SIGNED_IN' && prof?.last_verified_login_at && otpFlowState.mode !== 'signup') {
+        const lastMs = new Date(prof.last_verified_login_at).getTime();
+        const diffDays = (Date.now() - lastMs) / (1000 * 60 * 60 * 24);
+        if (!Number.isNaN(diffDays) && diffDays >= INACTIVE_DAYS_LIMIT && state.currentUser.email) {
+          otpFlowState = { mode: 'inactive_login', email: state.currentUser.email, pendingUsername: '' };
+          userStatusEl?.classList.add('hidden');
+          showView('auth');
+          document.getElementById('otp-target-email').textContent = state.currentUser.email;
+          document.getElementById('otp-purpose-text').textContent = `お久しぶりです（${Math.floor(diffDays)}日ぶりのログイン）！セキュリティ保護のため、登録メール宛に8桁の確認コードを送信しました。`;
+          document.getElementById('otp-code-input').value = '';
+          switchAuthSubView('otp');
+          const { error: otpErr } = await supabaseClient.auth.signInWithOtp({
+            email: state.currentUser.email,
+            options: { shouldCreateUser: false }
+          });
+          if (otpErr) {
+            showAuthFeedback(`確認コード送信エラー: ${translateAuthError(otpErr.message)}`);
+          } else {
+            showAuthFeedback('8桁の確認コードを送信しました。メールをご確認ください。', 'success');
+          }
+          return;
+        }
+      }
+
+      touchVerifiedLoginTimestamp();
+      userStatusEl?.classList.remove('hidden');
+      initializedUserId = state.currentUser.id;
+      await handleInitialRouting();
+
+      // モバイルブラウザ等でリロード復帰した直後の場合は元のスクロール位置を復元
+      const { restoreExternalReturnScrollIfAny } = await import('./router.js');
+      restoreExternalReturnScrollIfAny();
+    } finally {
+      isGateChecking = false;
+    }
+  } else {
+    initializedUserId = null;
+    try { localStorage.removeItem(PROFILE_CACHE_STORAGE_KEY); } catch {}
+    userStatusEl?.classList.add('hidden');
+    showView('auth');
+    if (!otpFlowState.mode) {
+      switchAuthSubView('login');
+    }
+    const hasPending = capturePendingDeepLinkIfNeeded();
+    if (hasPending) {
+      shareNoticeEl?.classList.remove('hidden');
+    } else {
+      shareNoticeEl?.classList.add('hidden');
+    }
+  }
+}
+
+export function initAuthSession() {
+  // 1. onAuthStateChange の初回発火を待たずにローカルセッションから即座に起動
+  supabaseClient.auth.getSession().then(({ data }) => {
+    handleAuthSessionChange('INITIAL_SESSION', data?.session || null);
+  });
+
+  // 2. その後のログイン・ログアウト・トークン更新を監視
+  supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (event === 'INITIAL_SESSION') return;
+    handleAuthSessionChange(event, session);
   });
 }
 
