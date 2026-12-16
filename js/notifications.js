@@ -348,21 +348,44 @@ function renderNotificationList() {
   }).join('');
 }
 
+let notifPollTimer = null;
+
 export async function startNotificationService() {
   if (!state.currentUser) return;
 
-  await checkDueReminders();
-  await checkStudyNudge();
+  // 1. 最優先で現在の未読通知を取得して赤い丸＆件数バッジを即点灯させる
   await refreshNotifications();
 
+  // 2. リマインダーと学習リマインドを裏でチェック
+  checkDueReminders().catch(() => {});
+  checkStudyNudge().catch(() => {});
+
+  // 3. 定期チェック（リマインダー＆新着通知のポーリング：20秒ごと）
   if (reminderCheckTimer) clearInterval(reminderCheckTimer);
   reminderCheckTimer = setInterval(checkDueReminders, 60 * 1000);
 
+  if (notifPollTimer) clearInterval(notifPollTimer);
+  notifPollTimer = setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      refreshNotifications();
+    }
+  }, 20 * 1000);
+
+  // 4. タブに戻った瞬間にも即座に未読チェック
+  if (!window._scNotifVisibilityBound) {
+    window._scNotifVisibilityBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && state.currentUser) {
+        refreshNotifications();
+      }
+    });
+  }
+
+  // 5. Supabase Realtime 購読（有効な場合は0秒で即時反映）
   if (realtimeChannel) {
     supabaseClient.removeChannel(realtimeChannel);
     realtimeChannel = null;
   }
-
   realtimeChannel = supabaseClient
     .channel(`notif_${state.currentUser.id}`)
     .on(
@@ -372,7 +395,6 @@ export async function startNotificationService() {
         const n = payload.new;
         if (!n) return;
         if (cachedNotifications.some(existing => existing.id === n.id)) return;
-
         const localReadIds = getLocalReadIds();
         const item = {
           ...n,
