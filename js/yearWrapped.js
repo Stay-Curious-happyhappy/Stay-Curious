@@ -352,13 +352,6 @@ function ensureWrappedAnimationStyles() {
       82% { transform: scale(1.05, 0.96); }
       100% { opacity: 1; transform: scale(1, 1); }
     }
-    @keyframes sc-w-card-shake {
-      0%, 100% { transform: translateX(0); }
-      20% { transform: translateX(-6px) rotate(-0.8deg); }
-      40% { transform: translateX(6px) rotate(0.8deg); }
-      60% { transform: translateX(-4px) rotate(-0.4deg); }
-      80% { transform: translateX(4px) rotate(0.4deg); }
-    }
     @keyframes sc-w-bar-grow {
       0% { transform: scaleY(0.02); opacity: 0.2; }
       75% { transform: scaleY(1.08); opacity: 1; }
@@ -415,9 +408,6 @@ function ensureWrappedAnimationStyles() {
     .w-anim-rubber {
       opacity: 0;
       animation: sc-w-rubber-in 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-    }
-    .w-card-shake {
-      animation: sc-w-card-shake 0.42s ease-in-out;
     }
     .w-anim-bar {
       transform-origin: bottom;
@@ -531,7 +521,7 @@ export function openYearWrappedModal(statsData) {
         </div>
       `
     },
-    // Slide 1: 総学習量
+    // Slide 1: 総学習量（Web Animations APIで揺れ＆バウンドを制御し、絶対に消えない設計）
     {
       bg: 'from-indigo-950 via-blue-900 to-cyan-950',
       duration: 8500,
@@ -1041,7 +1031,7 @@ export function openYearWrappedModal(statsData) {
     activeCountTimers = [];
   };
 
-  // Web Animations API (el.animate) を使い、完了時に確定させて文字を絶対に消さないカウントアップ
+  // Web Animations API (el.animate / heroBox.animate) を使い、class上書きによるopacity消失を完全に防止
   const animateCountUps = (slideConfig, gen) => {
     clearCountTimers();
     bodyEl.querySelectorAll('[data-count-to]').forEach((el) => {
@@ -1091,10 +1081,18 @@ export function openYearWrappedModal(statsData) {
 
               if (el.id === 'sc-w-hero-num') {
                 const heroBox = bodyEl.querySelector('#sc-w-hero-box');
-                if (heroBox) {
-                  heroBox.classList.remove('w-card-shake');
-                  void heroBox.offsetWidth;
-                  heroBox.classList.add('w-card-shake');
+                if (heroBox && typeof heroBox.animate === 'function') {
+                  heroBox.animate(
+                    [
+                      { transform: 'translateX(0) rotate(0deg)' },
+                      { transform: 'translateX(-6px) rotate(-0.8deg)', offset: 0.2 },
+                      { transform: 'translateX(6px) rotate(0.8deg)', offset: 0.4 },
+                      { transform: 'translateX(-4px) rotate(-0.4deg)', offset: 0.6 },
+                      { transform: 'translateX(4px) rotate(0.4deg)', offset: 0.8 },
+                      { transform: 'translateX(0) rotate(0deg)', offset: 1 }
+                    ],
+                    { duration: 420, easing: 'ease-in-out' }
+                  );
                 }
                 if (slideConfig?.confettiOnClimax) {
                   fireWrappedStageConfetti(stageEl, 48);
