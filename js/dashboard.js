@@ -1784,17 +1784,31 @@ export function initDashboardEvents() {
 
   window.refreshDashboard = async function() {
     invalidateGlobalSearchCache();
-    // すべてのデータ取得を直列ではなく完全並列で開始
-    const [safeLogs] = await Promise.all([
-      loadLearningStats(),
+    if (!state.currentUser) return;
+    const uid = state.currentUser.id;
+
+    // 1. 重い全件ログ(25,000行)を待たず、Home画面に必要な軽量データだけを最速並列取得
+    const [recentLogsRes] = await Promise.all([
+      supabaseClient
+        .from('learning_logs')
+        .select('reviewed_at, cards(deck_id)')
+        .eq('user_id', uid)
+        .order('reviewed_at', { ascending: false })
+        .limit(120),
       loadDecks(),
       loadMyFolders(),
       loadMyClasses(),
       loadSavedDecks(),
       loadPublicDecks()
     ]);
-    await renderHomeCompactSummaries(safeLogs);
+
+    // 2. 取得できた瞬間にHome画面のリスト・カウントダウン・ライブラリを即座に完成表示
+    await renderHomeCompactSummaries(recentLogsRes?.data || []);
     renderLibrarySetsGrid();
     saveHomeDashboardSnapshot();
+
+    // 3. 重い全期間統計・累計正答率・バッジ評価は画面を止めずにバックグラウンドで完了させる
+    loadLearningStats()
+      .then(() => saveHomeDashboardSnapshot())
+      .catch(() => {});
   };
-}
