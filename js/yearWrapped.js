@@ -352,10 +352,6 @@ function ensureWrappedAnimationStyles() {
       82% { transform: scale(1.05, 0.96); }
       100% { opacity: 1; transform: scale(1, 1); }
     }
-    @keyframes sc-w-shockwave {
-      0% { transform: scale(0.8); opacity: 0.9; border-width: 3px; }
-      100% { transform: scale(1.28); opacity: 0; border-width: 1px; }
-    }
     @keyframes sc-w-card-shake {
       0%, 100% { transform: translateX(0); }
       20% { transform: translateX(-6px) rotate(-0.8deg); }
@@ -450,12 +446,12 @@ function ensureWrappedAnimationStyles() {
 }
 
 /**
- * ステージ内に派手な紙吹雪を発射するヘルパー
+ * ステージ内に紙吹雪を発射するヘルパー（z-[5]でテキストの背後に配置）
  */
 function fireWrappedStageConfetti(stageEl, count = 42) {
   if (!stageEl) return;
   const layer = document.createElement('div');
-  layer.className = 'pointer-events-none absolute inset-0 overflow-hidden z-20';
+  layer.className = 'pointer-events-none absolute inset-0 overflow-hidden z-[5]';
   const colors = ['#fde047', '#f472b6', '#38bdf8', '#34d399', '#a855f7', '#fb923c', '#ffffff'];
 
   for (let i = 0; i < count; i++) {
@@ -505,7 +501,7 @@ export function openYearWrappedModal(statsData) {
   const runnerUpBadges = statsData.unlockedAllBadges.slice(1, 4);
 
   const slides = [
-    // Slide 0: オープニング（登場と浮遊を親子div分離で確実に表示）
+    // Slide 0: オープニング
     {
       bg: 'from-slate-950 via-indigo-950 to-purple-950',
       duration: 6500,
@@ -535,7 +531,7 @@ export function openYearWrappedModal(statsData) {
         </div>
       `
     },
-    // Slide 1: 総学習量（Web Animations APIで数値が100%消えない安全設計）
+    // Slide 1: 総学習量
     {
       bg: 'from-indigo-950 via-blue-900 to-cyan-950',
       duration: 8500,
@@ -549,11 +545,10 @@ export function openYearWrappedModal(statsData) {
 
           <div id="sc-w-hero-box" class="w-anim-flip relative overflow-hidden bg-white/15 border-2 border-cyan-300/45 rounded-3xl p-6 text-center space-y-2 shadow-2xl" style="animation-delay: 0.2s">
             <div class="w-shimmer-bar"></div>
-            <div id="sc-w-shockwave-ring" class="hidden pointer-events-none absolute inset-2 rounded-3xl border-amber-300"></div>
-            <p class="relative z-10 text-5xl sm:text-6xl font-black text-white tabular-nums tracking-tight leading-none py-1">
+            <p class="relative z-30 text-5xl sm:text-6xl font-black text-white tabular-nums tracking-tight leading-none py-1">
               <span id="sc-w-hero-num" class="inline-block" data-count-to="${statsData.totalAnswers}" data-count-dur="2000" data-count-delay="420" data-climax="1">0</span><span class="text-xl font-extrabold text-cyan-300 ml-1">問</span>
             </p>
-            <p class="relative z-10 text-xs font-bold text-cyan-100">
+            <p class="relative z-30 text-xs font-bold text-cyan-100">
               正答数 <span data-count-to="${statsData.totalCorrect}" data-count-dur="1800" data-count-delay="420">0</span>問 ・ 正答率 <span data-count-to="${statsData.accuracy}" data-count-dur="1800" data-count-delay="420">0</span>%
             </p>
           </div>
@@ -755,7 +750,7 @@ export function openYearWrappedModal(statsData) {
         </div>
       `
     },
-    // Slide 6: 学習スタイル診断（絵文字の登場と浮遊を親子div分離で確実に表示！）
+    // Slide 6: 学習スタイル診断
     {
       bg: 'from-purple-950 via-fuchsia-900 to-rose-900',
       duration: 7500,
@@ -792,7 +787,7 @@ export function openYearWrappedModal(statsData) {
         </div>
       `
     },
-    // Slide 7: 獲得した実績メダル（w-24 h-24 + 親子div分離で特大メダルを確実に描画！）
+    // Slide 7: 獲得した実績メダル（レア度順特大表示 ＋ 全獲得メダル一覧ボタン）
     {
       bg: 'from-amber-950 via-orange-950 to-slate-950',
       duration: 8500,
@@ -983,7 +978,7 @@ export function openYearWrappedModal(statsData) {
         </button>
       </div>
 
-      <div id="sc-wrapped-slide-body" class="relative z-10 flex-1 flex flex-col overflow-y-auto"></div>
+      <div id="sc-wrapped-slide-body" class="relative z-20 flex-1 flex flex-col overflow-y-auto"></div>
 
       <div id="sc-wrapped-footer-nav" class="relative z-30 px-5 pb-4 pt-2 flex items-center justify-between text-[11px] font-bold text-white/65">
         <button type="button" id="sc-wrapped-prev-btn" class="px-3 py-1.5 rounded-lg hover:bg-white/10 transition invisible cursor-pointer">
@@ -1046,7 +1041,7 @@ export function openYearWrappedModal(statsData) {
     activeCountTimers = [];
   };
 
-  // Web Animations API (el.animate) を使い、文字やopacityを絶対に壊さずにバウンドさせるカウントアップ
+  // Web Animations API (el.animate) を使い、完了時に確定させて文字を絶対に消さないカウントアップ
   const animateCountUps = (slideConfig, gen) => {
     clearCountTimers();
     bodyEl.querySelectorAll('[data-count-to]').forEach((el) => {
@@ -1073,29 +1068,33 @@ export function openYearWrappedModal(statsData) {
             el.textContent = target.toLocaleString();
             if (hasClimax) {
               el.style.color = '#fde047';
+              el.style.opacity = '1';
+              el.style.visibility = 'visible';
+
               if (typeof el.animate === 'function') {
-                el.animate(
+                const anim = el.animate(
                   [
-                    { transform: 'scale(1) rotate(0deg)' },
-                    { transform: 'scale(1.3) rotate(-2deg)', offset: 0.35 },
-                    { transform: 'scale(0.95) rotate(1deg)', offset: 0.65 },
-                    { transform: 'scale(1.08) rotate(0deg)', offset: 1 }
+                    { transform: 'scale(1)' },
+                    { transform: 'scale(1.28)', offset: 0.35 },
+                    { transform: 'scale(0.96)', offset: 0.65 },
+                    { transform: 'scale(1.06)', offset: 1 }
                   ],
-                  { duration: 720, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)', fill: 'forwards' }
+                  { duration: 680, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
                 );
+                anim.onfinish = () => {
+                  el.style.transform = 'scale(1.06)';
+                  anim.cancel();
+                };
+              } else {
+                el.style.transform = 'scale(1.06)';
               }
 
               if (el.id === 'sc-w-hero-num') {
                 const heroBox = bodyEl.querySelector('#sc-w-hero-box');
-                const shockRing = bodyEl.querySelector('#sc-w-shockwave-ring');
                 if (heroBox) {
                   heroBox.classList.remove('w-card-shake');
                   void heroBox.offsetWidth;
                   heroBox.classList.add('w-card-shake');
-                }
-                if (shockRing) {
-                  shockRing.classList.remove('hidden');
-                  shockRing.style.animation = 'sc-w-shockwave 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards';
                 }
                 if (slideConfig?.confettiOnClimax) {
                   fireWrappedStageConfetti(stageEl, 48);
