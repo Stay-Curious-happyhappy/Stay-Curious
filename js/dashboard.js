@@ -1812,3 +1812,4 @@ export function initDashboardEvents() {
       .then(() => saveHomeDashboardSnapshot())
       .catch(() => {});
   };
+}
