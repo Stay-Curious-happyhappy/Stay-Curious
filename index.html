@@ -1862,7 +1862,6 @@
     </div>
   </div>
   <script>
-    // 0ms起動判定：localStorageのSupabaseセッション有無を同期チェックしてチラつきと待ち時間をゼロにする
     (() => {
       const loader = document.getElementById('app-boot-loader');
       const hideLoader = () => {
@@ -1887,22 +1886,61 @@
       } catch {}
 
       if (hasSessionToken) {
-        // ログイン済みならログイン画面を絶対に出さず、即座にダッシュボード枠を表示
         document.getElementById('user-status')?.classList.remove('hidden');
         document.getElementById('open-nav-drawer-btn')?.classList.remove('hidden');
         const params = new URLSearchParams(window.location.search);
         const isDeepLink = params.has('deck') || params.has('share') || params.has('class') || params.has('folder') || params.has('creator') || params.has('join');
+
         if (!isDeepLink) {
           document.getElementById('dashboard-section')?.classList.remove('hidden');
           hideLoader();
+
+          // 前回のダッシュボード表示内容を0msで即座に復元（キャッシュがない初回はスケルトン表示）
+          let restored = false;
+          try {
+            const rawSnap = localStorage.getItem('sc_home_snapshot_v1');
+            if (rawSnap) {
+              const snap = JSON.parse(rawSnap);
+              const setHtml = (id, html) => { const el = document.getElementById(id); if (el && html != null) el.innerHTML = html; };
+              const setText = (id, txt) => { const el = document.getElementById(id); if (el && txt != null) el.textContent = txt; };
+              setText('home-countdown-badge', snap.countdownBadge);
+              setText('home-countdown-date', snap.countdownDate);
+              setText('home-countdown-title', snap.countdownTitle);
+              setText('home-countdown-prefix', snap.countdownPrefix);
+              setText('home-countdown-days', snap.countdownDays);
+              setText('home-countdown-unit', snap.countdownUnit);
+              setText('home-streak-days', snap.streakDays);
+              setText('home-streak-badge', snap.streakBadge);
+              setHtml('home-week-dots', snap.weekDotsHtml);
+              setText('home-daily-goal-text', snap.dailyGoalText);
+              setText('home-daily-goal-sub', snap.dailyGoalSub);
+              setText('home-daily-goal-pct', snap.dailyGoalPct);
+              const bar = document.getElementById('home-daily-goal-bar');
+              if (bar && snap.dailyGoalBarWidth) bar.style.width = snap.dailyGoalBarWidth;
+              setText('home-total-logs', snap.totalLogs);
+              setText('home-accuracy', snap.accuracy);
+              setHtml('home-recent-contents-list', snap.recentContentsHtml);
+              setHtml('home-classes-list', snap.classesHtml);
+              restored = true;
+            }
+          } catch {}
+
+          if (!restored) {
+            const recentEl = document.getElementById('home-recent-contents-list');
+            if (recentEl) {
+              recentEl.innerHTML = Array(4).fill('<div class="sc-skeleton h-28 w-full"></div>').join('');
+            }
+            const classesEl = document.getElementById('home-classes-list');
+            if (classesEl) {
+              classesEl.innerHTML = Array(2).fill('<div class="sc-skeleton h-20 w-full"></div>').join('');
+            }
+          }
         }
       } else {
-        // 未ログインならローダーを待たず0msでログイン画面を表示
         document.getElementById('auth-section')?.classList.remove('hidden');
         hideLoader();
       }
 
-      // 画面切り替え監視（ディープリンク完了時にも確実にローダーを消す）
       const targets = ['auth-section', 'dashboard-section', 'deck-detail-section', 'study-section', 'creator-section', 'class-detail-section', 'folder-detail-section'];
       const checkVisible = () => {
         const anyShown = targets.some(id => {
