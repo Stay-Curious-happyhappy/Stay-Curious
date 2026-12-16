@@ -1454,8 +1454,9 @@ export async function loadLearningStats() {
     }).join('');
   }
 
-  return safeLogs;
-}
+  renderYearWrappedBanner(safeLogs, cachedEvaluatedBadges);
+
+  return safeLogs;}
 
 export function initDashboardEvents() {
   const drawerPanel = document.getElementById('nav-drawer-panel');
