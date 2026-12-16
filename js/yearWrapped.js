@@ -305,7 +305,7 @@ function buildYearWrappedStats(targetYear, allLogs = [], evaluatedBadges = []) {
 }
 
 /**
- * 多彩なモーションバリエーション用CSS（常に最新のスタイルに更新）
+ * 多彩なモーションバリエーション用CSS（常に最新版へ更新）
  */
 function ensureWrappedAnimationStyles() {
   const existing = document.getElementById('sc-wrapped-anim-styles');
@@ -321,16 +321,16 @@ function ensureWrappedAnimationStyles() {
     }
     /* 2. 手前からドンッと叩きつけズーム */
     @keyframes sc-w-slam-in {
-      0% { opacity: 0; transform: scale(1.42) translateY(-14px); }
-      65% { opacity: 1; transform: scale(0.95) translateY(3px); }
-      85% { transform: scale(1.03) translateY(-1px); }
+      0% { opacity: 0; transform: scale(1.36) translateY(-12px); }
+      65% { opacity: 1; transform: scale(0.96) translateY(2px); }
+      85% { transform: scale(1.02) translateY(-1px); }
       100% { opacity: 1; transform: scale(1) translateY(0); }
     }
-    /* 3. 3Dカードフリップ回転登場 */
-    @keyframes sc-w-flip-in {
-      0% { opacity: 0; transform: perspective(700px) rotateY(-72deg) scale(0.85); }
-      65% { opacity: 1; transform: perspective(700px) rotateY(10deg) scale(1.03); }
-      100% { opacity: 1; transform: perspective(700px) rotateY(0deg) scale(1); }
+    /* 3. 縦にパッと開くアコーディオン展開 */
+    @keyframes sc-w-unfold-in {
+      0% { opacity: 0; transform: translateY(18px) scaleY(0.75); }
+      65% { opacity: 1; transform: translateY(-2px) scaleY(1.03); }
+      100% { opacity: 1; transform: translateY(0) scaleY(1); }
     }
     /* 4. 左から勢いよくスライドイン */
     @keyframes sc-w-slide-left {
@@ -352,17 +352,9 @@ function ensureWrappedAnimationStyles() {
       82% { transform: scale(1.05, 0.96); }
       100% { opacity: 1; transform: scale(1, 1); }
     }
-    /* 7. 数値クライマックス着地（GPUクリップ防止のため text-shadow を使わず filter で発光） */
-    @keyframes sc-w-number-climax {
-      0% { transform: scale(1); color: inherit; }
-      35% { transform: scale(1.26) rotate(-1.5deg); color: #fde047; filter: drop-shadow(0 0 14px rgba(253,224,71,0.9)); }
-      65% { transform: scale(0.95) rotate(1deg); color: #fef08a; }
-      85% { transform: scale(1.1); color: #fde047; }
-      100% { transform: scale(1.05); color: #fde047; filter: drop-shadow(0 0 8px rgba(253,224,71,0.55)); }
-    }
     @keyframes sc-w-shockwave {
-      0% { transform: scale(0.6); opacity: 0.95; border-width: 4px; }
-      100% { transform: scale(1.95); opacity: 0; border-width: 1px; }
+      0% { transform: scale(0.8); opacity: 0.9; border-width: 3px; }
+      100% { transform: scale(1.28); opacity: 0; border-width: 1px; }
     }
     @keyframes sc-w-card-shake {
       0%, 100% { transform: translateX(0); }
@@ -387,7 +379,7 @@ function ensureWrappedAnimationStyles() {
     }
     @keyframes sc-w-float {
       0%, 100% { transform: translateY(0px) rotate(0deg); }
-      50% { transform: translateY(-9px) rotate(2deg); }
+      50% { transform: translateY(-8px) rotate(2deg); }
     }
     @keyframes sc-w-particle-rise {
       0% { transform: translateY(100%) scale(0.4); opacity: 0; }
@@ -414,7 +406,7 @@ function ensureWrappedAnimationStyles() {
     }
     .w-anim-flip {
       opacity: 0;
-      animation: sc-w-flip-in 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      animation: sc-w-unfold-in 0.68s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
     .w-anim-slide-l {
       opacity: 0;
@@ -427,11 +419,6 @@ function ensureWrappedAnimationStyles() {
     .w-anim-rubber {
       opacity: 0;
       animation: sc-w-rubber-in 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-    }
-    .w-number-climax {
-      display: inline-block;
-      opacity: 1 !important;
-      animation: sc-w-number-climax 0.75s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
     }
     .w-card-shake {
       animation: sc-w-card-shake 0.42s ease-in-out;
@@ -454,7 +441,7 @@ function ensureWrappedAnimationStyles() {
       top: 0;
       bottom: 0;
       width: 45%;
-      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.32), transparent);
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent);
       animation: sc-w-shimmer-sweep 3.2s ease-in-out infinite;
       pointer-events: none;
     }
@@ -468,7 +455,7 @@ function ensureWrappedAnimationStyles() {
 function fireWrappedStageConfetti(stageEl, count = 42) {
   if (!stageEl) return;
   const layer = document.createElement('div');
-  layer.className = 'pointer-events-none absolute inset-0 overflow-hidden z-25';
+  layer.className = 'pointer-events-none absolute inset-0 overflow-hidden z-20';
   const colors = ['#fde047', '#f472b6', '#38bdf8', '#34d399', '#a855f7', '#fb923c', '#ffffff'];
 
   for (let i = 0; i < count; i++) {
@@ -489,7 +476,6 @@ function fireWrappedStageConfetti(stageEl, count = 42) {
       height: ${shapeType === 0 ? '8px' : '5px'};
       border-radius: ${shapeType === 0 ? '9999px' : '2px'};
       background-color: ${color};
-      box-shadow: 0 0 6px ${color}80;
       --w-dx: ${dx}px;
       --w-rot: ${rot}deg;
       animation: sc-w-confetti-drop ${dur}s cubic-bezier(0.2, 0.8, 0.3, 1) ${delay}s forwards;
@@ -519,7 +505,7 @@ export function openYearWrappedModal(statsData) {
   const runnerUpBadges = statsData.unlockedAllBadges.slice(1, 4);
 
   const slides = [
-    // Slide 0: オープニング（ゴム弾性アイコン ＋ スラムタイトル）
+    // Slide 0: オープニング（登場と浮遊を親子div分離で確実に表示）
     {
       bg: 'from-slate-950 via-indigo-950 to-purple-950',
       duration: 6500,
@@ -529,7 +515,9 @@ export function openYearWrappedModal(statsData) {
           <div class="w-anim-rubber inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/15 border border-white/25 text-amber-300 text-xs font-black tracking-widest uppercase shadow-lg" style="animation-delay: 0.08s">
             ✨ ${y} YEAR IN REVIEW
           </div>
-          <div class="w-anim-rubber text-8xl w-float drop-shadow-2xl" style="animation-delay: 0.25s">🦉🎁</div>
+          <div class="w-anim-rubber" style="animation-delay: 0.25s">
+            <div class="text-8xl w-float select-none">🦉🎁</div>
+          </div>
           <div class="space-y-3">
             <p class="w-anim-slide-l text-xs font-extrabold text-pink-300 tracking-widest uppercase" style="animation-delay: 0.45s">
               ARE YOU READY?
@@ -547,7 +535,7 @@ export function openYearWrappedModal(statsData) {
         </div>
       `
     },
-    // Slide 1: 総学習量（3Dフリップカード ＋ カウントアップ巨大化 ＋ 紙吹雪でも消えない安定描画）
+    // Slide 1: 総学習量（Web Animations APIで数値が100%消えない安全設計）
     {
       bg: 'from-indigo-950 via-blue-900 to-cyan-950',
       duration: 8500,
@@ -559,19 +547,17 @@ export function openYearWrappedModal(statsData) {
             <h3 class="text-2xl font-black text-white">${y}年、あなたが解いた総問題数は…</h3>
           </div>
 
-          <!-- 主役カウントアップカード -->
-          <div id="sc-w-hero-box" class="w-anim-flip relative bg-white/15 border-2 border-cyan-300/45 rounded-3xl p-6 text-center space-y-2 shadow-2xl" style="animation-delay: 0.2s">
+          <div id="sc-w-hero-box" class="w-anim-flip relative overflow-hidden bg-white/15 border-2 border-cyan-300/45 rounded-3xl p-6 text-center space-y-2 shadow-2xl" style="animation-delay: 0.2s">
             <div class="w-shimmer-bar"></div>
             <div id="sc-w-shockwave-ring" class="hidden pointer-events-none absolute inset-2 rounded-3xl border-amber-300"></div>
             <p class="relative z-10 text-5xl sm:text-6xl font-black text-white tabular-nums tracking-tight leading-none py-1">
-              <span id="sc-w-hero-num" data-count-to="${statsData.totalAnswers}" data-count-dur="2000" data-count-delay="420" data-climax="1">0</span><span class="text-xl font-extrabold text-cyan-300 ml-1">問</span>
+              <span id="sc-w-hero-num" class="inline-block" data-count-to="${statsData.totalAnswers}" data-count-dur="2000" data-count-delay="420" data-climax="1">0</span><span class="text-xl font-extrabold text-cyan-300 ml-1">問</span>
             </p>
             <p class="relative z-10 text-xs font-bold text-cyan-100">
               正答数 <span data-count-to="${statsData.totalCorrect}" data-count-dur="1800" data-count-delay="420">0</span>問 ・ 正答率 <span data-count-to="${statsData.accuracy}" data-count-dur="1800" data-count-delay="420">0</span>%
             </p>
           </div>
 
-          <!-- 左右交互スライドインの4枚パネル -->
           <div class="grid grid-cols-2 gap-2.5">
             <div class="w-anim-slide-l bg-white/10 border border-white/15 rounded-2xl p-3.5" style="animation-delay: 0.55s">
               <p class="text-[11px] font-bold text-indigo-200">⏱ 累計学習時間</p>
@@ -617,7 +603,7 @@ export function openYearWrappedModal(statsData) {
             </div>
             <div class="text-right">
               <p class="text-2xl font-black text-amber-300 tabular-nums">
-                <span data-count-to="${statsData.bestMonthCount}" data-count-dur="1700" data-count-delay="350" data-climax="1">0</span><span class="text-xs ml-0.5">問</span>
+                <span class="inline-block" data-count-to="${statsData.bestMonthCount}" data-count-dur="1700" data-count-delay="350" data-climax="1">0</span><span class="text-xs ml-0.5">問</span>
               </p>
               <p class="text-[10px] text-white/75">月間ベスト記録</p>
             </div>
@@ -709,14 +695,14 @@ export function openYearWrappedModal(statsData) {
             <div class="w-anim-rubber bg-white/10 border border-white/15 rounded-2xl p-4" style="animation-delay: 0.45s">
               <p class="text-[11px] font-bold text-rose-200">🔥 苦手リベンジ克服</p>
               <p class="text-3xl font-black text-amber-300 mt-1 tabular-nums">
-                <span data-count-to="${statsData.revengedCount}" data-count-dur="1700" data-count-delay="500" data-climax="1">0</span><span class="text-xs ml-0.5">問</span>
+                <span class="inline-block" data-count-to="${statsData.revengedCount}" data-count-dur="1700" data-count-delay="500" data-climax="1">0</span><span class="text-xs ml-0.5">問</span>
               </p>
               <p class="text-[10px] text-white/65 mt-0.5">間違えた問題を解き直して正解</p>
             </div>
             <div class="w-anim-rubber bg-white/10 border border-white/15 rounded-2xl p-4" style="animation-delay: 0.58s">
               <p class="text-[11px] font-bold text-rose-200">🃏 触れたカード種類</p>
               <p class="text-3xl font-black text-white mt-1 tabular-nums">
-                <span data-count-to="${statsData.uniqueCardsCount}" data-count-dur="1700" data-count-delay="500" data-climax="1">0</span><span class="text-xs ml-0.5">枚</span>
+                <span class="inline-block" data-count-to="${statsData.uniqueCardsCount}" data-count-dur="1700" data-count-delay="500" data-climax="1">0</span><span class="text-xs ml-0.5">枚</span>
               </p>
               <p class="text-[10px] text-white/65 mt-0.5">幅広い知識を吸収</p>
             </div>
@@ -724,7 +710,7 @@ export function openYearWrappedModal(statsData) {
         </div>
       `
     },
-    // Slide 5: やり込んだ単語帳 TOP3（3位右から → 2位左から → 1位スラム登場）
+    // Slide 5: やり込んだ単語帳 TOP3
     {
       bg: 'from-emerald-950 via-teal-900 to-slate-900',
       duration: 7500,
@@ -759,7 +745,7 @@ export function openYearWrappedModal(statsData) {
                         </div>
                       </div>
                       <span class="text-lg font-black text-white tabular-nums shrink-0">
-                        <span data-count-to="${d.count}" data-count-dur="1500" data-count-delay="${Math.round(delay * 1000)}" ${idx === 0 ? 'data-climax="1"' : ''}>0</span>問
+                        <span class="inline-block" data-count-to="${d.count}" data-count-dur="1500" data-count-delay="${Math.round(delay * 1000)}" ${idx === 0 ? 'data-climax="1"' : ''}>0</span>問
                       </span>
                     </div>
                   `;
@@ -769,7 +755,7 @@ export function openYearWrappedModal(statsData) {
         </div>
       `
     },
-    // Slide 6: 学習スタイル診断（3Dフリップ ＋ ゴムバネ称号アイコン）
+    // Slide 6: 学習スタイル診断（絵文字の登場と浮遊を親子div分離で確実に表示！）
     {
       bg: 'from-purple-950 via-fuchsia-900 to-rose-900',
       duration: 7500,
@@ -780,9 +766,11 @@ export function openYearWrappedModal(statsData) {
             <p class="text-xs font-extrabold text-pink-300 tracking-wider uppercase">YOUR STUDY STYLE</p>
             <h3 class="text-xl font-black text-white">あなたの${y}年 学習タイプは…</h3>
           </div>
-          <div class="w-anim-flip relative overflow-hidden bg-white/12 backdrop-blur-md border-2 border-amber-300/45 rounded-3xl p-6 space-y-3 shadow-2xl" style="animation-delay: 0.35s">
+          <div class="w-anim-flip relative overflow-hidden bg-white/12 border-2 border-amber-300/45 rounded-3xl p-6 space-y-3 shadow-2xl" style="animation-delay: 0.32s">
             <div class="w-shimmer-bar"></div>
-            <div class="w-anim-rubber text-7xl w-float drop-shadow-xl" style="animation-delay: 0.6s">${statsData.persona.icon}</div>
+            <div class="w-anim-rubber" style="animation-delay: 0.52s">
+              <div class="text-7xl w-float select-none">${statsData.persona.icon}</div>
+            </div>
             <h4 class="text-2xl sm:text-3xl font-black text-amber-300 tracking-tight">${escapeHtml(statsData.persona.title)}</h4>
             <p class="text-xs sm:text-sm text-pink-100 leading-relaxed">${escapeHtml(statsData.persona.desc)}</p>
           </div>
@@ -790,21 +778,21 @@ export function openYearWrappedModal(statsData) {
             <div>
               <p class="text-[11px] font-bold text-pink-200">年間最長連続記録</p>
               <p class="text-2xl font-black text-white tabular-nums mt-0.5">
-                <span data-count-to="${statsData.longestStreak}" data-count-dur="1600" data-count-delay="750" data-climax="1">0</span><span class="text-xs ml-0.5">日連続</span>
+                <span class="inline-block" data-count-to="${statsData.longestStreak}" data-count-dur="1600" data-count-delay="750" data-climax="1">0</span><span class="text-xs ml-0.5">日連続</span>
               </p>
             </div>
             <div class="w-px h-10 bg-white/20"></div>
             <div>
               <p class="text-[11px] font-bold text-pink-200">学習した日数</p>
               <p class="text-2xl font-black text-white tabular-nums mt-0.5">
-                <span data-count-to="${statsData.activeDays}" data-count-dur="1600" data-count-delay="750">0</span><span class="text-xs ml-0.5">日</span>
+                <span class="inline-block" data-count-to="${statsData.activeDays}" data-count-dur="1600" data-count-delay="750">0</span><span class="text-xs ml-0.5">日</span>
               </p>
             </div>
           </div>
         </div>
       `
     },
-    // Slide 7: 獲得した実績メダル（レア度順特大表示 ＋ 全獲得メダル一覧ボタン）
+    // Slide 7: 獲得した実績メダル（w-24 h-24 + 親子div分離で特大メダルを確実に描画！）
     {
       bg: 'from-amber-950 via-orange-950 to-slate-950',
       duration: 8500,
@@ -827,17 +815,19 @@ export function openYearWrappedModal(statsData) {
                 <div class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[9px] font-black tracking-wider ${topRarityBadge.rarityMeta.cls}">
                   👑 MOST RARE • ${topRarityBadge.rarityMeta.label}
                 </div>
-                <div class="w-anim-rubber relative w-24 h-24 mx-auto flex items-center justify-center my-1" style="animation-delay: 0.48s">
-                  <div class="absolute inset-0 rounded-full bg-gradient-to-tr from-amber-400/50 via-yellow-200/30 to-pink-400/50 blur-md w-spin-aura"></div>
-                  <div class="relative z-10 w-float">
-                    ${scopeSvgIds(renderBadgeMedalSvg({
-                      id: topRarityBadge.id,
-                      symbolKey: topRarityBadge.symbolKey,
-                      rank: topRarityBadge.rank,
-                      numberText: topRarityBadge.numberText,
-                      isUnlocked: true,
-                      sizeClass: 'w-22 h-22'
-                    }))}
+                <div class="w-anim-rubber my-1" style="animation-delay: 0.45s">
+                  <div class="relative w-28 h-28 mx-auto flex items-center justify-center">
+                    <div class="absolute inset-0 rounded-full bg-gradient-to-tr from-amber-400/50 via-yellow-200/30 to-pink-400/50 blur-md w-spin-aura"></div>
+                    <div class="relative z-10 w-float">
+                      ${scopeSvgIds(renderBadgeMedalSvg({
+                        id: topRarityBadge.id,
+                        symbolKey: topRarityBadge.symbolKey,
+                        rank: topRarityBadge.rank,
+                        numberText: topRarityBadge.numberText,
+                        isUnlocked: true,
+                        sizeClass: 'w-24 h-24'
+                      }))}
+                    </div>
                   </div>
                 </div>
                 <h4 class="text-base font-black text-white">${escapeHtml(topRarityBadge.title)}</h4>
@@ -875,7 +865,7 @@ export function openYearWrappedModal(statsData) {
         </div>
       `
     },
-    // Slide 8: シェア用サマリーカード（3Dフリップ登場）
+    // Slide 8: シェア用サマリーカード
     {
       bg: 'from-slate-950 via-indigo-950 to-slate-900',
       duration: 0,
@@ -893,7 +883,7 @@ export function openYearWrappedModal(statsData) {
             <div>
               <p class="text-xs text-white/80 font-bold">${userName} の${y}年学習記録</p>
               <p class="text-4xl font-black tracking-tight tabular-nums mt-0.5">
-                <span data-count-to="${statsData.totalAnswers}" data-count-dur="1500" data-count-delay="250" data-climax="1">0</span><span class="text-base font-extrabold ml-1">問解答</span>
+                <span class="inline-block" data-count-to="${statsData.totalAnswers}" data-count-dur="1500" data-count-delay="250" data-climax="1">0</span><span class="text-base font-extrabold ml-1">問解答</span>
               </p>
             </div>
             <div class="grid grid-cols-3 gap-2 bg-black/20 rounded-2xl p-2.5 text-center">
@@ -1056,7 +1046,7 @@ export function openYearWrappedModal(statsData) {
     activeCountTimers = [];
   };
 
-  // 焦らし＆目標到達時にドカンと巨大化・衝撃波を起こすカウントアップ演出（generation管理付き）
+  // Web Animations API (el.animate) を使い、文字やopacityを絶対に壊さずにバウンドさせるカウントアップ
   const animateCountUps = (slideConfig, gen) => {
     clearCountTimers();
     bodyEl.querySelectorAll('[data-count-to]').forEach((el) => {
@@ -1082,9 +1072,18 @@ export function openYearWrappedModal(statsData) {
           } else {
             el.textContent = target.toLocaleString();
             if (hasClimax) {
-              el.classList.remove('w-number-climax');
-              void el.offsetWidth;
-              el.classList.add('w-number-climax');
+              el.style.color = '#fde047';
+              if (typeof el.animate === 'function') {
+                el.animate(
+                  [
+                    { transform: 'scale(1) rotate(0deg)' },
+                    { transform: 'scale(1.3) rotate(-2deg)', offset: 0.35 },
+                    { transform: 'scale(0.95) rotate(1deg)', offset: 0.65 },
+                    { transform: 'scale(1.08) rotate(0deg)', offset: 1 }
+                  ],
+                  { duration: 720, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)', fill: 'forwards' }
+                );
+              }
 
               if (el.id === 'sc-w-hero-num') {
                 const heroBox = bodyEl.querySelector('#sc-w-hero-box');
