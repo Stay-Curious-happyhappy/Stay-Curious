@@ -1757,10 +1757,36 @@ export function initDashboardEvents() {
   const initialRoute = getInitialRouteFromUrl();
   switchDashboardSubView(initialRoute.tab || 'home', false, false, { libTab: initialRoute.libTab || 'sets' });
 
+  function saveHomeDashboardSnapshot() {
+    try {
+      const snap = {
+        countdownBadge: document.getElementById('home-countdown-badge')?.textContent || '',
+        countdownDate: document.getElementById('home-countdown-date')?.textContent || '',
+        countdownTitle: document.getElementById('home-countdown-title')?.textContent || '',
+        countdownPrefix: document.getElementById('home-countdown-prefix')?.textContent || '',
+        countdownDays: document.getElementById('home-countdown-days')?.textContent || '--',
+        countdownUnit: document.getElementById('home-countdown-unit')?.textContent || '',
+        streakDays: document.getElementById('home-streak-days')?.textContent || '0',
+        streakBadge: document.getElementById('home-streak-badge')?.textContent || '',
+        weekDotsHtml: document.getElementById('home-week-dots')?.innerHTML || '',
+        dailyGoalText: document.getElementById('home-daily-goal-text')?.textContent || '',
+        dailyGoalSub: document.getElementById('home-daily-goal-sub')?.textContent || '',
+        dailyGoalPct: document.getElementById('home-daily-goal-pct')?.textContent || '0%',
+        dailyGoalBarWidth: document.getElementById('home-daily-goal-bar')?.style.width || '0%',
+        totalLogs: document.getElementById('home-total-logs')?.textContent || '0',
+        accuracy: document.getElementById('home-accuracy')?.textContent || '--%',
+        recentContentsHtml: document.getElementById('home-recent-contents-list')?.innerHTML || '',
+        classesHtml: document.getElementById('home-classes-list')?.innerHTML || ''
+      };
+      localStorage.setItem('sc_home_snapshot_v1', JSON.stringify(snap));
+    } catch {}
+  }
+
   window.refreshDashboard = async function() {
     invalidateGlobalSearchCache();
-    const safeLogs = await loadLearningStats();
-    await Promise.all([
+    // すべてのデータ取得を直列ではなく完全並列で開始
+    const [safeLogs] = await Promise.all([
+      loadLearningStats(),
       loadDecks(),
       loadMyFolders(),
       loadMyClasses(),
@@ -1769,5 +1795,6 @@ export function initDashboardEvents() {
     ]);
     await renderHomeCompactSummaries(safeLogs);
     renderLibrarySetsGrid();
+    saveHomeDashboardSnapshot();
   };
 }
