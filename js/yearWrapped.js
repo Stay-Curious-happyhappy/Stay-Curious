@@ -594,22 +594,23 @@ export function openYearWrappedModal(statsData) {
             </div>
           </div>
 
-          <div class="w-anim-item bg-white/10 border border-white/15 rounded-3xl p-4 pt-6" style="animation-delay: 0.4s">
-            <div class="h-36 flex items-end justify-between gap-1.5">
+          <div class="w-anim-item bg-white/10 border border-white/15 rounded-3xl p-3.5 pt-6" style="animation-delay: 0.4s">
+            <div class="h-36 flex items-end justify-between gap-1">
               ${statsData.monthlyCounts.map((cnt, idx) => {
                 const hPct = cnt > 0 ? Math.max(10, Math.round((cnt / maxMonthVal) * 100)) : 4;
                 const isBest = idx === statsData.bestMonthIdx && cnt > 0;
                 const delay = (0.45 + idx * 0.06).toFixed(2);
                 return `
-                  <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
-                    <span class="text-[9px] font-bold ${isBest ? 'text-amber-300 scale-110' : 'text-white/60'} tabular-nums">${cnt > 0 ? cnt : ''}</span>
+                  <div class="flex-1 min-w-0 flex flex-col items-center gap-1.5 h-full justify-end">
+                    <span class="text-[9px] font-bold whitespace-nowrap tracking-tighter ${isBest ? 'text-amber-300 scale-110' : 'text-white/60'} tabular-nums">${cnt > 0 ? cnt : ''}</span>
                     <div class="w-full rounded-t-md w-anim-bar ${isBest ? 'bg-gradient-to-t from-amber-500 to-yellow-300 shadow-md shadow-amber-400/40' : cnt > 0 ? 'bg-sky-400/80' : 'bg-white/10'}"
                       style="height: ${hPct}%; animation-delay: ${delay}s"></div>
-                    <span class="text-[10px] font-extrabold ${isBest ? 'text-amber-300' : 'text-white/75'}">${idx + 1}月</span>
+                    <span class="text-[10px] font-extrabold whitespace-nowrap tabular-nums ${isBest ? 'text-amber-300' : 'text-white/75'}">${idx + 1}</span>
                   </div>
                 `;
               }).join('')}
             </div>
+            <p class="text-[10px] text-right text-white/45 font-bold mt-2">（月）</p>
           </div>
         </div>
       `
