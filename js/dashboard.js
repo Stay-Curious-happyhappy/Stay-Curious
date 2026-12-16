@@ -13,6 +13,7 @@ import { loadMyFolders, openFolderPage, renderLibraryFoldersList } from './folde
 import { initDeckMergeEvents } from './deckMerge.js';
 import { getPinnedHomeEventId } from './calendar.js';
 import { renderUniversalDeckCard } from './universalCards.js';
+import { renderYearWrappedBanner } from './yearWrapped.js';
 
 let cachedMyDecks = [];
 let cachedSavedDecks = [];
