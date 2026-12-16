@@ -33,7 +33,89 @@ export function isYearWrappedSeason(now = new Date()) {
 }
 
 /**
- * 対象年（今年）の学習ログ・バッジからまとめ用データを集計
+ * 実績バッジのカスタムSVGを生成・取得する（アプリ本体のSVG仕様に対応）
+ */
+function renderWrappedBadgeSvg(badge, idx = 0) {
+  // 1. バッジオブジェクト自体に生SVG文字列が含まれている場合はそれを優先使用
+  const rawSvg = badge?.svg || badge?.iconSvg || badge?.badgeSvg || badge?.svgHtml;
+  if (typeof rawSvg === 'string' && rawSvg.includes('<svg')) {
+    return `<div class="w-12 h-12 mx-auto flex items-center justify-center [&>svg]:w-12 [&>svg]:h-12 drop-shadow-md">${rawSvg}</div>`;
+  }
+
+  // 2. 既存SVG要素がDOM内（実績一覧など）に存在すればクローンして再利用
+  if (badge?.id) {
+    const existingSvg = document.querySelector(`[data-badge-id="${badge.id}"] svg, #badge-icon-${badge.id} svg`);
+    if (existingSvg) {
+      const cloned = existingSvg.cloneNode(true);
+      cloned.classList.remove('w-6', 'h-6', 'w-8', 'h-8', 'w-10', 'h-10');
+      cloned.classList.add('w-12', 'h-12', 'mx-auto', 'drop-shadow-md');
+      return cloned.outerHTML;
+    }
+  }
+
+  // 3. フォールバック：アプリデザイン準拠の六角形/ロゼット型カスタムSVGバッジ
+  const palettes = [
+    { grad1: '#fde047', grad2: '#f59e0b', ring: '#fef08a', core: '#78350f' }, // ゴールド
+    { grad1: '#38bdf8', grad2: '#6366f1', ring: '#bae6fd', core: '#1e1b4b' }, // サファイア
+    { grad1: '#34d399', grad2: '#059669', ring: '#a7f3d0', core: '#064e3b' }, // エメラルド
+    { grad1: '#f472b6', grad2: '#db2777', ring: '#fbcfe8', core: '#831843' }  // ルビー
+  ];
+  const tier = String(badge?.tier || badge?.rank || '').toLowerCase();
+  const p = tier.includes('gold') || tier.includes('legend')
+    ? palettes[0]
+    : tier.includes('diamond') || tier.includes('platinum')
+      ? palettes[1]
+      : palettes[idx % palettes.length];
+
+  const uid = `sc-wbadge-${idx}-${Math.floor(Math.random() * 10000)}`;
+  const category = String(badge?.category || badge?.type || badge?.id || '').toLowerCase();
+
+  // カテゴリ別の内部シンボルパス
+  let symbolPath = `
+    <path d="M24 14.5l2.7 5.5 6.1.9-4.4 4.3 1 6.1L24 28.4l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L24 14.5z"
+      fill="#ffffff" stroke="${p.core}" stroke-width="1.2" stroke-linejoin="round"/>
+  `;
+  if (category.includes('streak') || category.includes('day')) {
+    // 炎アイコンSVG
+    symbolPath = `
+      <path d="M24.8 13.5c.4 3.4-1.6 5.4-3.3 7.1-1.4 1.4-2.5 2.7-2.5 4.7 0 2.9 2.3 5.2 5.2 5.2s5.3-2.3 5.3-5.4c0-2.6-1.4-4.7-2.8-6.4-.3 1.4-1.1 2.2-2.1 2.4.7-2.4.6-5.2.2-7.6z"
+        fill="#ffffff" stroke="${p.core}" stroke-width="1.2" stroke-linejoin="round"/>
+    `;
+  } else if (category.includes('accuracy') || category.includes('perfect') || category.includes('master')) {
+    // 王冠アイコンSVG
+    symbolPath = `
+      <path d="M15.5 28.5h17l1.3-9.5-5.1 3.7L24 16.5l-4.7 6.2-5.1-3.7 1.3 9.5zm1.2 2.2h14.6"
+        fill="#ffffff" stroke="${p.core}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    `;
+  } else if (category.includes('speed') || category.includes('fast') || category.includes('time')) {
+    // 稲妻アイコンSVG
+    symbolPath = `
+      <path d="M25.5 13.5L17 24.5h6.2l-1.2 9.5 9-11.2h-6.3l.8-9.3z"
+        fill="#ffffff" stroke="${p.core}" stroke-width="1.2" stroke-linejoin="round"/>
+    `;
+  }
+
+  return `
+    <svg class="w-12 h-12 mx-auto drop-shadow-md" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="${uid}" x1="6" y1="6" x2="42" y2="42" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="${p.grad1}"/>
+          <stop offset="100%" stop-color="${p.grad2}"/>
+        </linearGradient>
+      </defs>
+      <!-- リボン足 -->
+      <path d="M17 34l-3 9 6-2.5L24 43v-8" fill="${p.grad2}" opacity="0.9"/>
+      <path d="M31 34l3 9-6-2.5L24 43v-8" fill="${p.grad1}" opacity="0.9"/>
+      <!-- 外枠シールド/メダル -->
+      <circle cx="24" cy="23" r="16.5" fill="url(#${uid})" stroke="${p.ring}" stroke-width="2.2"/>
+      <circle cx="24" cy="23" r="13" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="2.5 2"/>
+      ${symbolPath}
+    </svg>
+  `;
+}
+
+/**
+ * 対象年（今年）の学習ログ・バッジからまとめ用データを詳細集計
  */
 function buildYearWrappedStats(targetYear, allLogs = [], evaluatedBadges = []) {
   const yearLogs = (allLogs || []).filter((l) => {
@@ -46,19 +128,31 @@ function buildYearWrappedStats(targetYear, allLogs = [], evaluatedBadges = []) {
   const accuracy = totalAnswers > 0 ? Math.round((totalCorrect / totalAnswers) * 100) : 0;
 
   let totalTimeMs = 0;
+  let timedCount = 0;
   const activeDatesSet = new Set();
   const dailyCountMap = {};
   const deckMap = {};
+  const uniqueCardsSet = new Set();
   const bandCounts = { morning: 0, afternoon: 0, evening: 0, night: 0 };
+  const weekdayCounts = [0, 0, 0, 0, 0, 0, 0];
+  const monthlyCounts = new Array(12).fill(0);
 
   yearLogs.forEach((l) => {
     const rMs = Number(l.response_time_ms || 0);
-    if (rMs > 0) totalTimeMs += rMs;
+    if (rMs > 0 && rMs < 300000) {
+      totalTimeMs += rMs;
+      timedCount++;
+    }
+
+    if (l.card_id) uniqueCardsSet.add(l.card_id);
 
     const dt = new Date(l.reviewed_at);
     const dStr = getLocalDateStr(dt);
     activeDatesSet.add(dStr);
     dailyCountMap[dStr] = (dailyCountMap[dStr] || 0) + 1;
+
+    monthlyCounts[dt.getMonth()]++;
+    weekdayCounts[dt.getDay()]++;
 
     const h = dt.getHours();
     if (h >= 5 && h < 12) bandCounts.morning++;
@@ -74,6 +168,31 @@ function buildYearWrappedStats(targetYear, allLogs = [], evaluatedBadges = []) {
       }
       deckMap[dId].count++;
       if (l.is_correct) deckMap[dId].correct++;
+    }
+  });
+
+  // 平均解答スピード（秒）
+  const avgSec = timedCount > 0 ? (totalTimeMs / timedCount / 1000).toFixed(1) : null;
+
+  // 最も頑張った月（MVP月）
+  let bestMonthIdx = 0;
+  let bestMonthCount = 0;
+  monthlyCounts.forEach((cnt, idx) => {
+    if (cnt > bestMonthCount) {
+      bestMonthCount = cnt;
+      bestMonthIdx = idx;
+    }
+  });
+
+  // 最も集中できた曜日
+  const weekdayLabels = ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'];
+  const weekdayShort = ['日', '月', '火', '水', '木', '金', '土'];
+  let bestWeekdayIdx = 0;
+  let bestWeekdayCount = 0;
+  weekdayCounts.forEach((cnt, idx) => {
+    if (cnt > bestWeekdayCount) {
+      bestWeekdayCount = cnt;
+      bestWeekdayIdx = idx;
     }
   });
 
@@ -116,19 +235,28 @@ function buildYearWrappedStats(targetYear, allLogs = [], evaluatedBadges = []) {
 
   // 学習スタイル称号判定
   const bandsArr = [
-    { key: 'morning', count: bandCounts.morning, icon: '🌅', title: '朝活の開拓者タイプ', desc: '朝の澄んだ頭で知識を吸収する、理想的な朝型学習スタイルです！' },
-    { key: 'afternoon', count: bandCounts.afternoon, icon: '☀️', title: '昼下がりの実践派タイプ', desc: 'スキマ時間や日中の集中力を活かして着実に積み上げるスタイルです！' },
-    { key: 'evening', count: bandCounts.evening, icon: '🌆', title: '夕暮れの努力家タイプ', desc: '1日の終わりにしっかり復習して記憶を定着させる王道スタイルです！' },
-    { key: 'night', count: bandCounts.night, icon: '🦉', title: '真夜中の集中フクロウタイプ', desc: '静かな夜に驚異の集中力を発揮する、まさに Stay Curious! の象徴です！' }
+    { key: 'morning', label: '朝（5時〜11時）', count: bandCounts.morning, icon: '🌅', title: '朝活の開拓者タイプ', desc: '朝の澄んだ頭で知識を吸収する、理想的な朝型学習スタイルです！' },
+    { key: 'afternoon', label: '日中（12時〜16時）', count: bandCounts.afternoon, icon: '☀️', title: '昼下がりの実践派タイプ', desc: 'スキマ時間や日中の集中力を活かして着実に積み上げるスタイルです！' },
+    { key: 'evening', label: '夕方〜夜（17時〜21時）', count: bandCounts.evening, icon: '🌆', title: '夕暮れの努力家タイプ', desc: '1日の終わりにしっかり復習して記憶を定着させる王道スタイルです！' },
+    { key: 'night', label: '深夜（22時〜4時）', count: bandCounts.night, icon: '🦉', title: '真夜中の集中フクロウタイプ', desc: '静かな夜に驚異の集中力を発揮する、まさに Stay Curious! の象徴です！' }
   ];
   bandsArr.sort((a, b) => b.count - a.count);
-  let persona = bandsArr[0];
+  const topBand = bandsArr[0];
+  let persona = topBand;
+
   if (longestStreak >= 14 && totalAnswers >= 300) {
     persona = {
       key: 'streak',
       icon: '🔥',
       title: '鉄壁のストリーク職人タイプ',
       desc: `最長${longestStreak}日連続達成！毎日の習慣化を武器にする最強の学習者です。`
+    };
+  } else if (accuracy >= 92 && totalAnswers >= 200) {
+    persona = {
+      key: 'precision',
+      icon: '🎯',
+      title: '精密スナイパータイプ',
+      desc: `年間正答率 ${accuracy}%！一問一問を確実に仕留める圧倒的な定着力の持ち主です。`
     };
   } else if (totalAnswers === 0) {
     persona = {
@@ -150,7 +278,7 @@ function buildYearWrappedStats(targetYear, allLogs = [], evaluatedBadges = []) {
   // ユニーク換算メッセージ
   const bookCount = Math.max(1, Math.round(totalAnswers / 150));
   const funFact = totalAnswers >= 100
-    ? `単語帳・問題集およそ ${bookCount} 冊分の知識を脳に刻みました！`
+    ? `単語帳・問題集およそ ${bookCount} 冊分（計 ${uniqueCardsSet.size.toLocaleString()} 種類のカード）を学習しました！`
     : '1問1問の積み重ねが、確かな力に変わっています！';
 
   return {
@@ -159,10 +287,20 @@ function buildYearWrappedStats(targetYear, allLogs = [], evaluatedBadges = []) {
     totalCorrect,
     accuracy,
     totalTimeMs,
+    avgSec,
+    uniqueCardsCount: uniqueCardsSet.size,
     activeDays: activeDatesSet.size,
     longestStreak,
     bestDayStr,
     bestDayCount,
+    monthlyCounts,
+    bestMonthIdx,
+    bestMonthCount,
+    weekdayCounts,
+    weekdayShort,
+    bestWeekdayLabel: weekdayLabels[bestWeekdayIdx],
+    bestWeekdayCount,
+    topBandLabel: topBand.label,
     topDecks,
     persona,
     unlockedTotalCount: unlockedBadges.length,
@@ -182,6 +320,8 @@ export function openYearWrappedModal(statsData) {
   const userProf = getCurrentUserProfileData();
   const userName = escapeHtml(userProf.display_name || state.currentUser?.email?.split('@')[0] || '学習者');
   const y = statsData.year;
+  const maxMonthVal = Math.max(1, ...statsData.monthlyCounts);
+  const maxWeekdayVal = Math.max(1, ...statsData.weekdayCounts);
 
   const slides = [
     // Slide 0: オープニング
@@ -198,46 +338,133 @@ export function openYearWrappedModal(statsData) {
               ${userName} さんの<br><span class="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-pink-300 to-indigo-300">${y}年 学習まとめ</span>
             </h2>
             <p class="text-sm text-indigo-200 max-w-xs mx-auto leading-relaxed">
-              1年間で積み重ねた好奇心の軌跡を、一緒に振り返りましょう。
+              1年間で積み重ねた好奇心の軌跡を、8つのデータで振り返りましょう。
             </p>
           </div>
           <p class="text-[11px] font-bold text-white/50 pt-4">画面をタップして次へ →</p>
         </div>
       `
     },
-    // Slide 1: 総学習量
+    // Slide 1: 総学習量＆スピード
     {
       bg: 'from-indigo-900 via-blue-900 to-cyan-900',
       html: `
-        <div class="flex-1 flex flex-col justify-center px-6 space-y-6">
+        <div class="flex-1 flex flex-col justify-center px-6 space-y-5">
           <div class="space-y-1">
             <p class="text-xs font-extrabold text-cyan-300 tracking-wider uppercase">TOTAL EFFORT</p>
             <h3 class="text-2xl font-black text-white">${y}年に解いた問題数</h3>
           </div>
-          <div class="bg-white/10 backdrop-blur-md border border-white/20 rounded-3xl p-6 text-center space-y-2">
+          <div class="bg-white/10 backdrop-blur-md border border-white/20 rounded-3xl p-5 text-center space-y-1.5">
             <p class="text-5xl sm:text-6xl font-black text-white tabular-nums tracking-tight">
               ${statsData.totalAnswers.toLocaleString()}<span class="text-xl font-extrabold text-cyan-300 ml-1">問</span>
             </p>
-            <p class="text-xs font-bold text-cyan-100">正答率 ${statsData.accuracy}% ・ 学習日数 ${statsData.activeDays}日</p>
+            <p class="text-xs font-bold text-cyan-100">正答数 ${statsData.totalCorrect.toLocaleString()}問 ・ 正答率 ${statsData.accuracy}%</p>
           </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div class="bg-white/10 border border-white/15 rounded-2xl p-4">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="bg-white/10 border border-white/15 rounded-2xl p-3.5">
               <p class="text-[11px] font-bold text-indigo-200">⏱ 累計学習時間</p>
-              <p class="text-lg font-black text-white mt-1 tabular-nums">${formatDurationJp(statsData.totalTimeMs)}</p>
+              <p class="text-base font-black text-white mt-1 tabular-nums">${formatDurationJp(statsData.totalTimeMs)}</p>
             </div>
-            <div class="bg-white/10 border border-white/15 rounded-2xl p-4">
+            <div class="bg-white/10 border border-white/15 rounded-2xl p-3.5">
+              <p class="text-[11px] font-bold text-indigo-200">⚡ 平均解答テンポ</p>
+              <p class="text-base font-black text-cyan-300 mt-1 tabular-nums">${statsData.avgSec ? `${statsData.avgSec}秒 / 問` : '計測中'}</p>
+            </div>
+            <div class="bg-white/10 border border-white/15 rounded-2xl p-3.5">
+              <p class="text-[11px] font-bold text-indigo-200">📅 学習した日数</p>
+              <p class="text-base font-black text-white mt-1 tabular-nums">${statsData.activeDays}日</p>
+            </div>
+            <div class="bg-white/10 border border-white/15 rounded-2xl p-3.5">
               <p class="text-[11px] font-bold text-indigo-200">🔥 1日の最高記録</p>
-              <p class="text-lg font-black text-amber-300 mt-1 tabular-nums">${statsData.bestDayCount.toLocaleString()}問</p>
-              ${statsData.bestDayStr ? `<p class="text-[10px] text-white/60 mt-0.5">${statsData.bestDayStr}</p>` : ''}
+              <p class="text-base font-black text-amber-300 mt-1 tabular-nums">${statsData.bestDayCount.toLocaleString()}問</p>
+              ${statsData.bestDayStr ? `<p class="text-[10px] text-white/60">${statsData.bestDayStr}</p>` : ''}
             </div>
           </div>
-          <div class="bg-cyan-500/20 border border-cyan-300/30 rounded-2xl p-3.5 text-center">
+          <div class="bg-cyan-500/20 border border-cyan-300/30 rounded-2xl p-3 text-center">
             <p class="text-xs font-extrabold text-cyan-100">📚 ${escapeHtml(statsData.funFact)}</p>
           </div>
         </div>
       `
     },
-    // Slide 2: やり込んだ単語帳 TOP3
+    // Slide 2: 月別アクティビティグラフ＆MVP月
+    {
+      bg: 'from-sky-950 via-indigo-950 to-slate-900',
+      html: `
+        <div class="flex-1 flex flex-col justify-center px-6 space-y-5">
+          <div class="space-y-1">
+            <p class="text-xs font-extrabold text-sky-300 tracking-wider uppercase">MONTHLY RHYTHM</p>
+            <h3 class="text-2xl font-black text-white">12ヶ月の学習リズム</h3>
+          </div>
+
+          <div class="bg-gradient-to-r from-amber-400/20 to-sky-400/20 border border-amber-300/40 rounded-2xl p-4 flex items-center justify-between">
+            <div>
+              <p class="text-[11px] font-extrabold text-amber-300">🏆 最も頑張った MVP月</p>
+              <p class="text-2xl font-black text-white mt-0.5">${statsData.bestMonthIdx + 1}月</p>
+            </div>
+            <div class="text-right">
+              <p class="text-2xl font-black text-amber-300 tabular-nums">${statsData.bestMonthCount.toLocaleString()}<span class="text-xs ml-0.5">問</span></p>
+              <p class="text-[10px] text-white/70">月間ベスト記録</p>
+            </div>
+          </div>
+
+          <div class="bg-white/10 border border-white/15 rounded-3xl p-4 pt-6">
+            <div class="h-36 flex items-end justify-between gap-1.5">
+              ${statsData.monthlyCounts.map((cnt, idx) => {
+                const hPct = cnt > 0 ? Math.max(10, Math.round((cnt / maxMonthVal) * 100)) : 4;
+                const isBest = idx === statsData.bestMonthIdx && cnt > 0;
+                return `
+                  <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                    <span class="text-[9px] font-bold ${isBest ? 'text-amber-300' : 'text-white/60'} tabular-nums">${cnt > 0 ? cnt : ''}</span>
+                    <div class="w-full rounded-t-md transition-all ${isBest ? 'bg-gradient-to-t from-amber-500 to-yellow-300 shadow-md shadow-amber-400/30' : cnt > 0 ? 'bg-sky-400/80' : 'bg-white/10'}" style="height: ${hPct}%"></div>
+                    <span class="text-[10px] font-extrabold ${isBest ? 'text-amber-300' : 'text-white/75'}">${idx + 1}月</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `
+    },
+    // Slide 3: ゴールデンタイム＆得意な曜日分析
+    {
+      bg: 'from-violet-950 via-purple-900 to-indigo-950',
+      html: `
+        <div class="flex-1 flex flex-col justify-center px-6 space-y-5">
+          <div class="space-y-1">
+            <p class="text-xs font-extrabold text-violet-300 tracking-wider uppercase">GOLDEN SCHEDULE</p>
+            <h3 class="text-2xl font-black text-white">あなたの黄金タイム</h3>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div class="bg-white/10 border border-white/20 rounded-2xl p-4">
+              <p class="text-[11px] font-bold text-violet-200">📆 一番強い曜日</p>
+              <p class="text-xl font-black text-amber-300 mt-1">${statsData.bestWeekdayLabel}</p>
+              <p class="text-[11px] text-white/70 mt-0.5 tabular-nums">計 ${statsData.bestWeekdayCount.toLocaleString()}問</p>
+            </div>
+            <div class="bg-white/10 border border-white/20 rounded-2xl p-4">
+              <p class="text-[11px] font-bold text-violet-200">⏰ 集中時間帯</p>
+              <p class="text-sm font-black text-white mt-1 leading-snug">${statsData.topBandLabel}</p>
+            </div>
+          </div>
+
+          <div class="bg-white/10 border border-white/15 rounded-3xl p-4 space-y-3">
+            <p class="text-xs font-extrabold text-violet-200">曜日別アクティビティバランス</p>
+            <div class="grid grid-cols-7 gap-2 items-end h-28 pt-2">
+              ${statsData.weekdayCounts.map((cnt, idx) => {
+                const hPct = cnt > 0 ? Math.max(12, Math.round((cnt / maxWeekdayVal) * 100)) : 6;
+                const isTop = cnt === statsData.bestWeekdayCount && cnt > 0;
+                return `
+                  <div class="flex flex-col items-center gap-1.5 h-full justify-end">
+                    <div class="w-full rounded-lg ${isTop ? 'bg-gradient-to-t from-pink-500 to-amber-300' : cnt > 0 ? 'bg-violet-400/75' : 'bg-white/10'}" style="height: ${hPct}%"></div>
+                    <span class="text-xs font-black ${isTop ? 'text-amber-300' : 'text-white/80'}">${statsData.weekdayShort[idx]}</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `
+    },
+    // Slide 4: やり込んだ単語帳 TOP3
     {
       bg: 'from-emerald-950 via-teal-900 to-slate-900',
       html: `
@@ -273,7 +500,7 @@ export function openYearWrappedModal(statsData) {
         </div>
       `
     },
-    // Slide 3: 学習スタイル診断
+    // Slide 5: 学習スタイル診断
     {
       bg: 'from-purple-950 via-fuchsia-900 to-rose-900',
       html: `
@@ -294,16 +521,16 @@ export function openYearWrappedModal(statsData) {
             </div>
             <div class="w-px h-10 bg-white/20"></div>
             <div>
-              <p class="text-[11px] font-bold text-pink-200">学習した日数</p>
-              <p class="text-2xl font-black text-white tabular-nums mt-0.5">${statsData.activeDays}<span class="text-xs ml-0.5">日</span></p>
+              <p class="text-[11px] font-bold text-pink-200">学習したカード種</p>
+              <p class="text-2xl font-black text-white tabular-nums mt-0.5">${statsData.uniqueCardsCount.toLocaleString()}<span class="text-xs ml-0.5">枚</span></p>
             </div>
           </div>
         </div>
       `
     },
-    // Slide 4: 実績バッジハイライト
+    // Slide 6: 実績バッジハイライト（本物のカスタムSVG描画）
     {
-      bg: 'from-amber-900 via-orange-900 to-slate-950',
+      bg: 'from-amber-950 via-orange-900 to-slate-950',
       html: `
         <div class="flex-1 flex flex-col justify-center px-6 space-y-5">
           <div class="space-y-1 text-center">
@@ -312,13 +539,13 @@ export function openYearWrappedModal(statsData) {
             <p class="text-xs text-amber-100/80">累計 ${statsData.unlockedTotalCount} 個のバッジを解除中！</p>
           </div>
           ${statsData.highlightBadges.length === 0
-            ? `<div class="bg-white/10 border border-white/15 rounded-2xl p-6 text-center text-sm text-amber-100">学習を続けて最初のバッジを獲得しよう！🏅</div>`
+            ? `<div class="bg-white/10 border border-white/15 rounded-2xl p-6 text-center text-sm text-amber-100">学習を続けて最初のバッジを獲得しよう！</div>`
             : `<div class="grid grid-cols-2 gap-3">
-                ${statsData.highlightBadges.map((b) => `
-                  <div class="bg-white/10 border border-amber-300/30 rounded-2xl p-4 text-center space-y-1.5">
-                    <div class="text-3xl">${escapeHtml(b.icon || '🏅')}</div>
+                ${statsData.highlightBadges.map((b, i) => `
+                  <div class="bg-white/10 backdrop-blur-xs border border-amber-300/35 rounded-2xl p-4 text-center space-y-2 shadow-inner">
+                    ${renderWrappedBadgeSvg(b, i)}
                     <p class="text-xs font-black text-white line-clamp-1">${escapeHtml(b.title || b.name || '実績バッジ')}</p>
-                    <p class="text-[10px] text-amber-200/80 line-clamp-2">${escapeHtml(b.description || '')}</p>
+                    <p class="text-[10px] text-amber-200/80 line-clamp-2 leading-snug">${escapeHtml(b.description || '')}</p>
                   </div>
                 `).join('')}
               </div>`
@@ -326,17 +553,17 @@ export function openYearWrappedModal(statsData) {
         </div>
       `
     },
-    // Slide 5: シェア用サマリーカード
+    // Slide 7: シェア用サマリーカード
     {
       bg: 'from-slate-950 via-indigo-950 to-slate-900',
       html: `
         <div class="flex-1 flex flex-col justify-center px-5 space-y-4">
-          <div id="sc-wrapped-share-card" class="rounded-3xl bg-gradient-to-br from-indigo-600 via-purple-600 to-pink-600 p-5 text-white shadow-2xl border border-white/25 space-y-4">
-            <div class="flex items-center justify-between">
-              <span class="text-[11px] font-black tracking-widest uppercase bg-black/25 px-2.5 py-1 rounded-full">
+          <div id="sc-wrapped-share-card" class="rounded-3xl bg-gradient-to-br from-indigo-600 via-purple-600 to-pink-600 p-5 text-white shadow-2xl border border-white/25 space-y-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-black tracking-widest uppercase bg-black/25 px-2.5 py-1 rounded-full shrink-0">
                 🦉 Stay Curious! ${y}
               </span>
-              <span class="text-xs font-extrabold text-amber-200">${statsData.persona.icon} ${escapeHtml(statsData.persona.title)}</span>
+              <span class="text-xs font-extrabold text-amber-200 truncate">${statsData.persona.icon} ${escapeHtml(statsData.persona.title)}</span>
             </div>
             <div>
               <p class="text-xs text-white/80 font-bold">${userName} の${y}年学習記録</p>
@@ -344,7 +571,7 @@ export function openYearWrappedModal(statsData) {
                 ${statsData.totalAnswers.toLocaleString()}<span class="text-base font-extrabold ml-1">問解答</span>
               </p>
             </div>
-            <div class="grid grid-cols-3 gap-2 bg-black/20 rounded-2xl p-3 text-center">
+            <div class="grid grid-cols-3 gap-2 bg-black/20 rounded-2xl p-2.5 text-center">
               <div>
                 <p class="text-[10px] text-white/75 font-bold">正答率</p>
                 <p class="text-base font-black tabular-nums">${statsData.accuracy}%</p>
@@ -358,6 +585,16 @@ export function openYearWrappedModal(statsData) {
                 <p class="text-base font-black tabular-nums">${statsData.longestStreak}日</p>
               </div>
             </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="bg-white/15 rounded-xl px-3 py-2">
+                <p class="text-[10px] text-amber-200 font-bold">🏆 MVP月</p>
+                <p class="font-black truncate">${statsData.bestMonthIdx + 1}月（${statsData.bestMonthCount.toLocaleString()}問）</p>
+              </div>
+              <div class="bg-white/15 rounded-xl px-3 py-2">
+                <p class="text-[10px] text-amber-200 font-bold">📆 黄金の曜日</p>
+                <p class="font-black truncate">${statsData.bestWeekdayLabel}</p>
+              </div>
+            </div>
             ${statsData.topDecks[0] ? `
               <div class="bg-white/15 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
                 <span class="font-bold text-amber-200 shrink-0">👑 No.1セット</span>
@@ -365,6 +602,7 @@ export function openYearWrappedModal(statsData) {
               </div>
             ` : ''}
           </div>
+
           <div class="flex flex-col gap-2 pt-1 relative z-20">
             <button type="button" id="sc-wrapped-copy-btn"
               class="w-full py-3 rounded-2xl bg-white hover:bg-slate-100 text-slate-900 font-black text-xs sm:text-sm shadow-lg transition active:scale-[0.98]">
@@ -460,11 +698,12 @@ export function openYearWrappedModal(statsData) {
       });
       modal.querySelector('#sc-wrapped-copy-btn')?.addEventListener('click', async (e) => {
         e.stopPropagation();
-        const topDeckLine = statsData.topDecks[0] ? `\n👑 1番やり込んだセット: ${statsData.topDecks[0].title}` : '';
+        const topDeckLine = statsData.topDecks[0] ? `\n👑 No.1セット: ${statsData.topDecks[0].title}` : '';
         const shareText = [
           `🦉 Stay Curious! ${y}年の学習まとめ`,
           `📝 年間解答数: ${statsData.totalAnswers.toLocaleString()}問（正答率 ${statsData.accuracy}%）`,
           `📅 学習日数: ${statsData.activeDays}日 / 最長連続: ${statsData.longestStreak}日`,
+          `🏆 MVP月: ${statsData.bestMonthIdx + 1}月（${statsData.bestMonthCount.toLocaleString()}問）`,
           `${statsData.persona.icon} 診断タイプ: ${statsData.persona.title}${topDeckLine}`,
           `#StayCurious`
         ].join('\n');
@@ -562,7 +801,7 @@ export function renderYearWrappedBanner(allLogs = [], evaluatedBadges = []) {
               ${targetYear}年の学習まとめが届きました！
             </p>
             <p class="text-[11px] text-white/85 truncate">
-              年間 ${statsData.totalAnswers.toLocaleString()}問の軌跡をストーリーでチェック →
+              年間 ${statsData.totalAnswers.toLocaleString()}問・MVP月 ${statsData.bestMonthIdx + 1}月の軌跡をチェック →
             </p>
           </div>
         </div>
