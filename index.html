@@ -11,6 +11,18 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- カスタムデザインシステム (Modern Academic × Minimal Monochrome) -->
   <link rel="stylesheet" href="./css/style.css?v=1">
+  <style>
+    @keyframes scShimmer {
+      0% { background-position: -200% 0; }
+      100% { background-position: 200% 0; }
+    }
+    .sc-skeleton {
+      background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+      background-size: 200% 100%;
+      animation: scShimmer 1.4s infinite linear;
+      border-radius: 0.75rem;
+    }
+  </style>
   <!-- Supabase JS SDK (CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
