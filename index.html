@@ -1850,31 +1850,56 @@
     </div>
   </div>
   <script>
-    // auth-section または dashboard-section などのいずれかが表示されたらローダーを非表示にする
+    <script>
+    // 0ms起動判定：localStorageのSupabaseセッション有無を同期チェックしてチラつきと待ち時間をゼロにする
     (() => {
       const loader = document.getElementById('app-boot-loader');
-      if (!loader) return;
+      let hasSessionToken = false;
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('sb-') && k.endsWith('-auth-token')) {
+            const raw = localStorage.getItem(k);
+            if (raw && raw.includes('access_token')) {
+              hasSessionToken = true;
+              break;
+            }
+          }
+        }
+      } catch {}
+
+      if (hasSessionToken) {
+        // ログイン済みならログイン画面を絶対に出さず、即座にダッシュボード枠を表示
+        loader?.classList.add('hidden');
+        document.getElementById('user-status')?.classList.remove('hidden');
+        document.getElementById('open-nav-drawer-btn')?.classList.remove('hidden');
+        const params = new URLSearchParams(window.location.search);
+        const isDeepLink = params.has('deck') || params.has('share') || params.has('class') || params.has('folder') || params.has('creator') || params.has('join');
+        if (!isDeepLink) {
+          document.getElementById('dashboard-section')?.classList.remove('hidden');
+        } else {
+          loader?.classList.remove('hidden');
+        }
+      } else {
+        // 未ログインならローダーを待たず0msでログイン画面を表示
+        loader?.classList.add('hidden');
+        document.getElementById('auth-section')?.classList.remove('hidden');
+      }
+
+      // 画面切り替え監視（ディープリンク完了時にローダーを消す）
       const targets = ['auth-section', 'dashboard-section', 'deck-detail-section', 'study-section', 'creator-section', 'class-detail-section', 'folder-detail-section'];
       const checkVisible = () => {
         const anyShown = targets.some(id => {
           const el = document.getElementById(id);
           return el && !el.classList.contains('hidden');
         });
-        if (anyShown) loader.classList.add('hidden');
+        if (anyShown) loader?.classList.add('hidden');
       };
       const obs = new MutationObserver(checkVisible);
       targets.forEach(id => {
         const el = document.getElementById(id);
         if (el) obs.observe(el, { attributes: true, attributeFilter: ['class'] });
       });
-      // 万が一のためのフォールバック（3秒後に未ログイン画面を出す）
-      setTimeout(() => {
-        checkVisible();
-        if (!loader.classList.contains('hidden')) {
-          loader.classList.add('hidden');
-          document.getElementById('auth-section')?.classList.remove('hidden');
-        }
-      }, 3000);
     })();
   </script>
   <!-- 📱 QRコード表示モーダル（クラス招待・単語帳共有） -->
