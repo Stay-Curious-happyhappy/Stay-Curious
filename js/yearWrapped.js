@@ -50,7 +50,6 @@ function buildYearWrappedStats(targetYear, allLogs = [], evaluatedBadges = []) {
   const dailyCountMap = {};
   const deckMap = {};
   const bandCounts = { morning: 0, afternoon: 0, evening: 0, night: 0 };
-  const weekdayCounts = [0, 0, 0, 0, 0, 0, 0];
 
   yearLogs.forEach((l) => {
     const rMs = Number(l.response_time_ms || 0);
@@ -61,7 +60,6 @@ function buildYearWrappedStats(targetYear, allLogs = [], evaluatedBadges = []) {
     activeDatesSet.add(dStr);
     dailyCountMap[dStr] = (dailyCountMap[dStr] || 0) + 1;
 
-    weekdayCounts[dt.getDay()]++;
     const h = dt.getHours();
     if (h >= 5 && h < 12) bandCounts.morning++;
     else if (h >= 12 && h < 17) bandCounts.afternoon++;
@@ -367,7 +365,6 @@ export function openYearWrappedModal(statsData) {
               </div>
             ` : ''}
           </div>
-
           <div class="flex flex-col gap-2 pt-1 relative z-20">
             <button type="button" id="sc-wrapped-copy-btn"
               class="w-full py-3 rounded-2xl bg-white hover:bg-slate-100 text-slate-900 font-black text-xs sm:text-sm shadow-lg transition active:scale-[0.98]">
@@ -413,7 +410,7 @@ export function openYearWrappedModal(statsData) {
         ${slides[0].html}
       </div>
 
-      <!-- 下部ナビゲーションガイド（PC・スマホどちらでも分かりやすくタップ可能） -->
+      <!-- 下部ナビゲーションガイド -->
       <div id="sc-wrapped-footer-nav" class="relative z-30 px-5 pb-4 pt-2 flex items-center justify-between text-[11px] font-bold text-white/60">
         <button type="button" id="sc-wrapped-prev-btn" class="px-3 py-1.5 rounded-lg hover:bg-white/10 transition invisible">
           ← 前へ
@@ -453,7 +450,6 @@ export function openYearWrappedModal(statsData) {
       prevBtn.classList.toggle('invisible', currentIdx === 0);
     }
     if (footerNav) {
-      // 最終スライドではカード内の「コピー」「閉じる」ボタンに集中できるよう下部ナビを隠す
       footerNav.classList.toggle('hidden', isLast);
     }
 
@@ -494,7 +490,6 @@ export function openYearWrappedModal(statsData) {
     else if (e.key === 'ArrowLeft') renderSlide(currentIdx - 1);
   };
 
-  // ステージ上のどこをタップしても左右位置で確実に前後移動する（最終スライド・ボタンクリック時は除外）
   stageEl.addEventListener('click', (e) => {
     if (e.target.closest('button')) return;
     if (currentIdx === slides.length - 1) return;
@@ -524,6 +519,7 @@ export function openYearWrappedModal(statsData) {
     if (e.target === modal) closeModal();
   });
   document.addEventListener('keydown', onKeyDown);
+}
 
 /**
  * ホーム画面＆学習レポート画面に期間限定「1年のまとめ」バナーを自動挿入・更新
@@ -536,7 +532,6 @@ export function renderYearWrappedBanner(allLogs = [], evaluatedBadges = []) {
   const homeSubView = document.getElementById('dash-subview-home');
   const statsSubView = document.getElementById('dash-subview-stats');
 
-  // 期間外（1月1日〜12月14日）はバナーを非表示にする
   if (!active) {
     document.getElementById('sc-home-wrapped-banner')?.remove();
     document.getElementById('sc-stats-wrapped-banner')?.remove();
