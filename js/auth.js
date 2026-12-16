@@ -1162,13 +1162,40 @@ async function handleAuthSessionChange(event, session) {
   }
 }
 
+function readFastLocalSession() {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('sb-') && k.endsWith('-auth-token')) {
+        const raw = localStorage.getItem(k);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (parsed?.user?.id && parsed?.access_token) {
+          return parsed;
+        }
+      }
+    }
+  } catch {}
+  return null;
+}
+
 export function initAuthSession() {
-  // 1. onAuthStateChange の初回発火を待たずにローカルセッションから即座に起動
+  // 1. Supabaseの内部ロックや通信を待たず、0msでローカルセッションから起動
+  const fastSession = readFastLocalSession();
+  if (fastSession) {
+    handleAuthSessionChange('INITIAL_SESSION', fastSession);
+  }
+
+  // 2. 裏側でセッション整合性を確認
   supabaseClient.auth.getSession().then(({ data }) => {
-    handleAuthSessionChange('INITIAL_SESSION', data?.session || null);
+    if (!fastSession || !data?.session) {
+      handleAuthSessionChange('INITIAL_SESSION', data?.session || null);
+    } else {
+      state.currentUser = data.session.user;
+    }
   });
 
-  // 2. その後のログイン・ログアウト・トークン更新を監視
+  // 3. ログイン・ログアウト・トークン更新の監視
   supabaseClient.auth.onAuthStateChange((event, session) => {
     if (event === 'INITIAL_SESSION') return;
     handleAuthSessionChange(event, session);
