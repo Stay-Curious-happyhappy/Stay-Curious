@@ -389,9 +389,9 @@ export function openYearWrappedModal(statsData) {
   modal.id = 'sc-year-wrapped-modal';
   modal.className = 'fixed inset-0 z-[90] bg-black/85 backdrop-blur-sm flex items-center justify-center p-0 sm:p-4 select-none';
   modal.innerHTML = `
-    <div id="sc-wrapped-stage" class="relative w-full h-full sm:w-[400px] sm:h-[680px] sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col bg-gradient-to-br ${slides[0].bg} transition-all duration-300">
+    <div id="sc-wrapped-stage" class="relative w-full h-full sm:w-[400px] sm:h-[680px] sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col bg-gradient-to-br ${slides[0].bg} transition-all duration-300 cursor-pointer">
       <!-- 上部プログレスバー -->
-      <div class="relative z-20 pt-3.5 px-3.5 flex items-center gap-1.5">
+      <div class="relative z-30 pt-3.5 px-3.5 flex items-center gap-1.5">
         ${slides.map((_, i) => `
           <div class="flex-1 h-1 rounded-full bg-white/25 overflow-hidden">
             <div data-wrapped-bar="${i}" class="h-full bg-white transition-all duration-300 ${i === 0 ? 'w-full' : 'w-0'}"></div>
@@ -400,10 +400,10 @@ export function openYearWrappedModal(statsData) {
       </div>
 
       <!-- ヘッダー閉じるボタン -->
-      <div class="relative z-20 px-4 pt-2.5 flex items-center justify-between">
+      <div class="relative z-30 px-4 pt-2.5 flex items-center justify-between">
         <span class="text-[11px] font-extrabold text-white/80">🦉 Stay Curious! まとめ</span>
         <button type="button" id="sc-wrapped-close-btn"
-          class="w-8 h-8 rounded-full bg-black/30 hover:bg-black/50 text-white flex items-center justify-center text-sm font-bold">
+          class="w-8 h-8 rounded-full bg-black/30 hover:bg-black/50 text-white flex items-center justify-center text-sm font-bold cursor-pointer">
           ✕
         </button>
       </div>
@@ -413,9 +413,16 @@ export function openYearWrappedModal(statsData) {
         ${slides[0].html}
       </div>
 
-      <!-- 左右タップ判定ゾーン（最終スライドのボタン操作を妨げないよう下部を空ける） -->
-      <div id="sc-wrapped-prev-zone" class="absolute inset-y-16 left-0 w-1/3 z-15 cursor-pointer" title="前へ"></div>
-      <div id="sc-wrapped-next-zone" class="absolute inset-y-16 right-0 w-2/3 z-15 cursor-pointer" title="次へ"></div>
+      <!-- 下部ナビゲーションガイド（PC・スマホどちらでも分かりやすくタップ可能） -->
+      <div id="sc-wrapped-footer-nav" class="relative z-30 px-5 pb-4 pt-2 flex items-center justify-between text-[11px] font-bold text-white/60">
+        <button type="button" id="sc-wrapped-prev-btn" class="px-3 py-1.5 rounded-lg hover:bg-white/10 transition invisible">
+          ← 前へ
+        </button>
+        <span id="sc-wrapped-page-indicator" class="tabular-nums">1 / ${slides.length}</span>
+        <button type="button" id="sc-wrapped-next-btn" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white transition">
+          次へ →
+        </button>
+      </div>
     </div>
   `;
 
@@ -423,26 +430,40 @@ export function openYearWrappedModal(statsData) {
 
   const stageEl = modal.querySelector('#sc-wrapped-stage');
   const bodyEl = modal.querySelector('#sc-wrapped-slide-body');
-  const prevZone = modal.querySelector('#sc-wrapped-prev-zone');
-  const nextZone = modal.querySelector('#sc-wrapped-next-zone');
+  const prevBtn = modal.querySelector('#sc-wrapped-prev-btn');
+  const nextBtn = modal.querySelector('#sc-wrapped-next-btn');
+  const pageIndicator = modal.querySelector('#sc-wrapped-page-indicator');
+  const footerNav = modal.querySelector('#sc-wrapped-footer-nav');
 
   const renderSlide = (idx) => {
     currentIdx = Math.max(0, Math.min(slides.length - 1, idx));
-    stageEl.className = `relative w-full h-full sm:w-[400px] sm:h-[680px] sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col bg-gradient-to-br ${slides[currentIdx].bg} transition-all duration-300`;
+    const isLast = currentIdx === slides.length - 1;
+
+    stageEl.className = `relative w-full h-full sm:w-[400px] sm:h-[680px] sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col bg-gradient-to-br ${slides[currentIdx].bg} transition-all duration-300 ${isLast ? '' : 'cursor-pointer'}`;
     bodyEl.innerHTML = slides[currentIdx].html;
 
     modal.querySelectorAll('[data-wrapped-bar]').forEach((bar, i) => {
       bar.style.width = i <= currentIdx ? '100%' : '0%';
     });
 
-    // 最終スライドではボタンをタップしやすいよう全面タップ判定を解除
-    const isLast = currentIdx === slides.length - 1;
-    prevZone.classList.toggle('hidden', isLast);
-    nextZone.classList.toggle('hidden', isLast);
+    if (pageIndicator) {
+      pageIndicator.textContent = `${currentIdx + 1} / ${slides.length}`;
+    }
+    if (prevBtn) {
+      prevBtn.classList.toggle('invisible', currentIdx === 0);
+    }
+    if (footerNav) {
+      // 最終スライドではカード内の「コピー」「閉じる」ボタンに集中できるよう下部ナビを隠す
+      footerNav.classList.toggle('hidden', isLast);
+    }
 
     if (isLast) {
-      modal.querySelector('#sc-wrapped-done-btn')?.addEventListener('click', closeModal);
-      modal.querySelector('#sc-wrapped-copy-btn')?.addEventListener('click', async () => {
+      modal.querySelector('#sc-wrapped-done-btn')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeModal();
+      });
+      modal.querySelector('#sc-wrapped-copy-btn')?.addEventListener('click', async (e) => {
+        e.stopPropagation();
         const topDeckLine = statsData.topDecks[0] ? `\n👑 1番やり込んだセット: ${statsData.topDecks[0].title}` : '';
         const shareText = [
           `🦉 Stay Curious! ${y}年の学習まとめ`,
@@ -473,14 +494,36 @@ export function openYearWrappedModal(statsData) {
     else if (e.key === 'ArrowLeft') renderSlide(currentIdx - 1);
   };
 
-  prevZone.addEventListener('click', () => renderSlide(currentIdx - 1));
-  nextZone.addEventListener('click', () => renderSlide(currentIdx + 1));
-  modal.querySelector('#sc-wrapped-close-btn')?.addEventListener('click', closeModal);
+  // ステージ上のどこをタップしても左右位置で確実に前後移動する（最終スライド・ボタンクリック時は除外）
+  stageEl.addEventListener('click', (e) => {
+    if (e.target.closest('button')) return;
+    if (currentIdx === slides.length - 1) return;
+
+    const rect = stageEl.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    if (clickX < rect.width * 0.3) {
+      renderSlide(currentIdx - 1);
+    } else {
+      renderSlide(currentIdx + 1);
+    }
+  });
+
+  prevBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    renderSlide(currentIdx - 1);
+  });
+  nextBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    renderSlide(currentIdx + 1);
+  });
+  modal.querySelector('#sc-wrapped-close-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeModal();
+  });
   modal.addEventListener('click', (e) => {
     if (e.target === modal) closeModal();
   });
   document.addEventListener('keydown', onKeyDown);
-}
 
 /**
  * ホーム画面＆学習レポート画面に期間限定「1年のまとめ」バナーを自動挿入・更新
