@@ -9,6 +9,7 @@ import { loadMyClasses, openClassPage, joinClassByCode } from './classes.js';
 import { loadMyFolders, openFolderPage } from './folders.js';
 import { uploadAvatarImage } from './imageUpload.js';
 import { AVATAR_EMOJIS, AVATAR_COLORS, getAvatarStyle, evaluateAchievements } from './achievements.js';
+import { startNotificationService } from './notifications.js';
 
 const INACTIVE_DAYS_LIMIT = 45;
 const PENDING_ROUTE_KEY = 'stay_curious_pending_route';
@@ -1137,6 +1138,7 @@ async function handleAuthSessionChange(event, session) {
       touchVerifiedLoginTimestamp();
       userStatusEl?.classList.remove('hidden');
       initializedUserId = state.currentUser.id;
+      startNotificationService();
       await handleInitialRouting();
 
       // モバイルブラウザ等でリロード復帰した直後の場合は元のスクロール位置を復元
