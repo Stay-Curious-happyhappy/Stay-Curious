@@ -339,29 +339,18 @@ export async function joinClassByCode(rawCode, skipPushState = false) {
   if (!code) return alert('招待コードを入力してください');
   if (!state.currentUser) return;
 
-  const { data: targetClass, error: findErr } = await supabaseClient
-    .from('classes')
-    .select('*')
-    .eq('invite_code', code)
-    .maybeSingle();
+  const { data: res, error } = await supabaseClient.rpc('join_class_by_code', {
+    p_invite_code: code
+  });
 
-  if (findErr || !targetClass) {
-    alert('招待コードが見つかりません。コードが正しいか確認してください。');
+  if (error || res?.error || !res?.id) {
+    alert(res?.error || `クラスへの参加に失敗しました: ${error?.message || ''}`);
     updateUrlParams({}, true);
     showView('dashboard');
     return;
   }
 
-  const { error: joinErr } = await supabaseClient
-    .from('class_members')
-    .insert([{ class_id: targetClass.id, user_id: state.currentUser.id, role: 'member' }]);
-
-  if (joinErr && joinErr.code !== '23505') {
-    alert(`クラスへの参加に失敗しました: ${joinErr.message}`);
-    return;
-  }
-
-  await openClassPage(targetClass.id, skipPushState);
+  await openClassPage(res.id, skipPushState);
 }
 
 export function initClassEvents() {
