@@ -686,8 +686,8 @@ function updateStatsCalendarDayDetail(dStr) {
 function renderStatsMonthlyCalendars() {
   const monthlyCalEl = document.getElementById('monthly-activity-calendars');
   if (!monthlyCalEl || !cachedStatsCalPayload) return;
-
-  const { today, todayStr, logsCountByDate } = cachedStatsCalPayload;
+  const { today, todayStr, logsCountByDate, dailyGoal } = cachedStatsCalPayload;
+  const safeGoal = Math.max(1, Number(dailyGoal) || 20);
   const dayHeaders = ['日', '月', '火', '水', '木', '金', '土'];
   const monthsHtml = [];
 
@@ -715,16 +715,19 @@ function renderStatsMonthlyCalendars() {
 
       const isToday = dStr === todayStr;
       const isSelected = dStr === selectedStatsCalDateStr;
+      const ratio = cnt / safeGoal;
       let cardCls = 'bg-slate-50/80 border-slate-200/70 text-slate-400';
       let countTextCls = 'text-slate-300';
-
-      if (cnt >= 25) {
+      if (ratio >= 1.0) {
+        // 目標達成（100%以上）
         cardCls = 'bg-indigo-600 border-indigo-700 text-white';
         countTextCls = 'text-indigo-100';
-      } else if (cnt >= 10) {
+      } else if (ratio >= 0.5) {
+        // 目標の50%〜99%
         cardCls = 'bg-indigo-200 border-indigo-300 text-indigo-950';
         countTextCls = 'text-indigo-800';
       } else if (cnt >= 1) {
+        // 1問〜目標の49%
         cardCls = 'bg-indigo-50 border-indigo-200 text-indigo-900';
         countTextCls = 'text-indigo-600';
       }
