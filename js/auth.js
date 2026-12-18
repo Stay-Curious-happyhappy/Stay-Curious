@@ -611,7 +611,22 @@ export function initAuthEvents() {
     acceptTermsBtn.disabled = true;
     acceptTermsBtn.textContent = '保存中...';
     const nowIso = new Date().toISOString();
-    await supabaseClient.from('profiles').update({ terms_agreed_at: nowIso }).eq('id', state.currentUser.id);
+
+    const { error } = await supabaseClient
+      .from('profiles')
+      .upsert(
+        [{ id: state.currentUser.id, terms_agreed_at: nowIso }],
+        { onConflict: 'id' }
+      );
+
+    if (error) {
+      console.error('利用規約同意の保存エラー:', error);
+      alert(`同意情報の保存に失敗しました。通信環境をご確認のうえ、もう一度お試しください。\n(${error.message})`);
+      acceptTermsBtn.disabled = false;
+      acceptTermsBtn.textContent = '同意してはじめる';
+      return;
+    }
+
     currentUserProfileData.terms_agreed_at = nowIso;
     writeCachedProfile(state.currentUser.id, currentUserProfileData);
     document.getElementById('terms-consent-modal')?.classList.add('hidden');
