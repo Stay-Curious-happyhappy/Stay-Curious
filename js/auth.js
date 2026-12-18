@@ -612,10 +612,20 @@ export function initAuthEvents() {
     acceptTermsBtn.textContent = '保存中...';
     const nowIso = new Date().toISOString();
 
+    const safeDisplayName =
+      currentUserProfileData.display_name ||
+      state.currentUser.user_metadata?.full_name ||
+      state.currentUser.user_metadata?.display_name ||
+      (state.currentUser.email ? state.currentUser.email.split('@')[0] : 'ユーザー');
+
     const { error } = await supabaseClient
       .from('profiles')
       .upsert(
-        [{ id: state.currentUser.id, terms_agreed_at: nowIso }],
+        [{
+          id: state.currentUser.id,
+          display_name: safeDisplayName,
+          terms_agreed_at: nowIso
+        }],
         { onConflict: 'id' }
       );
 
@@ -627,6 +637,7 @@ export function initAuthEvents() {
       return;
     }
 
+    currentUserProfileData.display_name = safeDisplayName;
     currentUserProfileData.terms_agreed_at = nowIso;
     writeCachedProfile(state.currentUser.id, currentUserProfileData);
     document.getElementById('terms-consent-modal')?.classList.add('hidden');
