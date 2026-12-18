@@ -162,6 +162,18 @@
     background-image: radial-gradient(#e2e8f0 1px, transparent 1px);
     background-size: 18px 18px;
 }
+    /* 消しゴムカーソルの丸いガイド */
+.scratchpad-eraser-cursor {
+    position: fixed;
+    pointer-events: none; /* 描画やクリックを邪魔しない */
+    border-radius: 9999px;
+    border: 1.5px solid #475569;
+    background: rgba(255, 255, 255, 0.45);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.8);
+    transform: translate(-50%, -50%);
+    z-index: 9999;
+    display: none;
+}
   </style>
   <!-- Supabase JS SDK (CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
