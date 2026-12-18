@@ -382,16 +382,24 @@ function renderCalendarGrid() {
       const widthPct = (span / 7) * 100;
       const topPx = 28 + lane * 21;
 
-      const radiusCls = `${continuesLeft ? 'rounded-l-none ml-0' : 'rounded-l-md ml-0.5 sm:ml-1'} ${continuesRight ? 'rounded-r-none mr-0' : 'rounded-r-md mr-0.5 sm:mr-1'}`;
+      // 左右の余白分(3px)を width から引くことで、日付枠を超えないようにする
+      const gapL = continuesLeft ? 0 : 3;
+      const gapR = continuesRight ? 0 : 3;
+      const leftStyle = gapL ? `calc(${leftPct}% + ${gapL}px)` : `${leftPct}%`;
+      const widthStyle = (gapL + gapR) > 0
+        ? `calc(${widthPct}% - ${gapL + gapR}px)`
+        : `${widthPct}%`;
+
+      const radiusCls = `${continuesLeft ? 'rounded-l-none' : 'rounded-l-md'} ${continuesRight ? 'rounded-r-none' : 'rounded-r-md'}`;
       const barStyleCls = isMultiDay
         ? `${meta.bar} shadow-2xs`
         : `${meta.badge} border`;
 
       return `
         <div data-bar-date="${ev.start_date < weekStartStr ? weekStartStr : ev.start_date}"
-          style="left: ${leftPct}%; width: ${widthPct}%; top: ${topPx}px;"
+          style="left: ${leftStyle}; width: ${widthStyle}; top: ${topPx}px;"
           title="${escapeHtml(ev.title)}（${ev.start_date}〜${ev.end_date}）"
-          class="cal-span-bar absolute h-[18px] sm:h-[19px] px-1 sm:px-1.5 text-[9px] sm:text-[10px] font-extrabold leading-[18px] sm:leading-[19px] truncate cursor-pointer pointer-events-auto transition hover:brightness-95 ${radiusCls} ${barStyleCls}">
+          class="cal-span-bar box-border absolute h-[18px] sm:h-[19px] px-1 sm:px-1.5 text-[9px] sm:text-[10px] font-extrabold leading-[18px] sm:leading-[19px] truncate cursor-pointer pointer-events-auto transition hover:brightness-95 ${radiusCls} ${barStyleCls}">
           ${isPinned ? '📌' : ''}${escapeHtml(ev.title)}
         </div>
       `;
