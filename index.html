@@ -1600,8 +1600,25 @@
   <!-- メインカード領域（残り高さをすべて占有・絶対縮まない） -->
   <main id="study-card-container" class="flex-1 min-h-0 w-full max-w-5xl mx-auto px-3 sm:px-6 py-2.5 sm:py-4 flex flex-col justify-between overflow-hidden">
   </main>
-</section>
-    <!-- 5. クリエイターページ兼マイプロフィール -->
+
+  <!-- 👇 ここから追加：手書きメモ（スクラッチパッド） -->
+  <div id="scratchpad-wrapper" class="shrink-0 w-full max-w-5xl mx-auto px-3 sm:px-6 pb-2.5">
+    <div id="scratchpad-panel-study" class="scratchpad-panel">
+      <div class="scratchpad-toolbar">
+        <span>✏️ 手書きメモ</span>
+        <div class="scratchpad-actions">
+          <button type="button" class="scratchpad-action-btn" onclick="window.Scratchpad?.clear('study')">消去</button>
+          <button type="button" class="scratchpad-action-btn" onclick="window.Scratchpad?.toggle('study')">閉じる</button>
+        </div>
+      </div>
+      <canvas id="scratchpad-canvas-study" class="scratchpad-canvas"></canvas>
+    </div>
+    <button type="button" id="scratchpad-toggle-study" class="scratchpad-toggle-btn" onclick="window.Scratchpad?.toggle('study')">
+      ✏️ 手書きメモを開く
+    </button>
+  </div>
+  <!-- 👆 ここまで追加 -->
+</section>    <!-- 5. クリエイターページ兼マイプロフィール -->
     <section id="creator-section" class="hidden space-y-6">
       <!-- プロフィールヘッダーカード -->
 <div class="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden mb-6">
@@ -1846,7 +1863,8 @@
       </div>
     </div>
   </div>
-  <script type="module" src="js/feedback.js?v=20261212"></script>
+  <script src="js/scratchpad.js"></script>
+<script type="module" src="js/feedback.js?v=20261212"></script>
 <script type="module" src="js/main.js?v=20261212"></script>
   <script>
     window.addEventListener('error', (e) => {
