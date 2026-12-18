@@ -1,19 +1,16 @@
-/**
- * js/scratchpad.js
- * 学習モード・テストモード共通の手書きメモ（スクラッチパッド）
- * Apple Pencil / サードパーティ製スタイラス / タッチ / マウス対応
- */
+// js/scratchpad.js
+// 学習モード・テストモード共通の手書きメモ（高精細・曲線スムージング対応）
 (function () {
     const state = {
-        study: { open: false, canvas: null, ctx: null, drawing: false, initialized: false },
-        test:  { open: false, canvas: null, ctx: null, drawing: false, initialized: false },
+        study: { open: false, canvas: null, ctx: null, drawing: false, initialized: false, points: [], pointerId: null },
+        test:  { open: false, canvas: null, ctx: null, drawing: false, initialized: false, points: [], pointerId: null },
     };
 
     const PEN_COLOR = '#1e293b'; // ダークスレート
-    const PEN_WIDTH = 2.5;
+    const PEN_WIDTH = 2.4;
 
     /**
-     * 高解像度（Retina / iPad）対応のキャンバスサイズ調整
+     * 高解像度（最低2倍・最大3倍）のキャンバスサイズ調整（描画内容を保持）
      */
     function resizeCanvas(mode) {
         const s = state[mode];
@@ -21,15 +18,32 @@
         const rect = s.canvas.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) return;
 
-        const dpr = window.devicePixelRatio || 1;
+        // 既存の内容を一時退避
+        let snapshot = null;
+        if (s.canvas.width > 0 && s.canvas.height > 0) {
+            snapshot = document.createElement('canvas');
+            snapshot.width = s.canvas.width;
+            snapshot.height = s.canvas.height;
+            snapshot.getContext('2d').drawImage(s.canvas, 0, 0);
+        }
+
+        const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 2), 3);
         s.canvas.width = Math.round(rect.width * dpr);
         s.canvas.height = Math.round(rect.height * dpr);
-        s.ctx = s.canvas.getContext('2d');
-        s.ctx.scale(dpr, dpr);
-        s.ctx.lineCap = 'round';
-        s.ctx.lineJoin = 'round';
-        s.ctx.strokeStyle = PEN_COLOR;
-        s.ctx.lineWidth = PEN_WIDTH;
+
+        const ctx = s.canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = PEN_COLOR;
+        ctx.fillStyle = PEN_COLOR;
+        ctx.lineWidth = PEN_WIDTH;
+        s.ctx = ctx;
+
+        // 退避した内容を復元
+        if (snapshot) {
+            ctx.drawImage(snapshot, 0, 0, rect.width, rect.height);
+        }
     }
 
     /**
@@ -62,61 +76,124 @@
         s.ctx = canvas.getContext('2d');
         s.initialized = true;
 
-        // 「↑」ボタン：上に開く（開いたらセット終了までそのまま維持）
-        toggleBtn.addEventListener('click', () => {
-            open(mode);
-        });
+        toggleBtn.addEventListener('click', () => open(mode));
+        if (closeBtn) closeBtn.addEventListener('click', () => close(mode));
+        if (clearBtn) clearBtn.addEventListener('click', () => clear(mode));
 
-        // 「↓」ボタン：手動でしまいたい場合
-        if (closeBtn) {
-            closeBtn.addEventListener('click', () => {
-                close(mode);
-            });
-        }
+        // テキスト選択の残骸を解除して描画に集中させる
+        const clearSelection = () => {
+            try {
+                const sel = window.getSelection();
+                if (sel && sel.rangeCount > 0) sel.removeAllRanges();
+            } catch (_) {}
+        };
 
-        // 「消去」ボタン：手動で全消し
-        if (clearBtn) {
-            clearBtn.addEventListener('click', () => {
-                clear(mode);
-            });
-        }
-
-        // Pointer Events（Apple Pencil / 互換ペン / 指 / マウスを統一処理）
+        // 描画開始
         canvas.addEventListener('pointerdown', (e) => {
             if (e.button !== 0 && e.pointerType === 'mouse') return;
+            if (s.drawing) return;
+
             e.preventDefault();
+            clearSelection();
+
+            // キャンバスサイズが未初期化(0x0)のままなら即座に合わせる
+            if (canvas.width === 0 || canvas.height === 0) {
+                resizeCanvas(mode);
+            }
+
             s.drawing = true;
-            canvas.setPointerCapture(e.pointerId);
+            s.pointerId = e.pointerId;
+            s.points = [];
 
-            // 筆圧が取れるペン（Apple Pencil等）は少し太さを変える
+            try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+
+            const pos = getPos(canvas, e);
+            s.points.push(pos);
+
+            // 筆圧に応じた線の太さ
             const pressure = (e.pointerType === 'pen' && e.pressure > 0) ? e.pressure : 0.5;
-            s.ctx.lineWidth = PEN_WIDTH * (0.6 + pressure * 0.9);
+            const width = PEN_WIDTH * (0.65 + pressure * 0.7);
+            s.ctx.lineWidth = width;
+            s.ctx.fillStyle = PEN_COLOR;
+            s.ctx.strokeStyle = PEN_COLOR;
 
-            const pos = getPos(canvas, e);
+            // タップだけでも綺麗な丸点を描画
             s.ctx.beginPath();
-            s.ctx.moveTo(pos.x, pos.y);
-            // 点を打つだけでも描けるようにする
-            s.ctx.lineTo(pos.x + 0.1, pos.y + 0.1);
-            s.ctx.stroke();
+            s.ctx.arc(pos.x, pos.y, width / 2, 0, Math.PI * 2);
+            s.ctx.fill();
         });
 
+        // 描画中（二次ベジェ曲線で滑らかにつなぐ）
         canvas.addEventListener('pointermove', (e) => {
-            if (!s.drawing) return;
+            if (!s.drawing || (s.pointerId !== null && e.pointerId !== s.pointerId)) return;
             e.preventDefault();
-            const pos = getPos(canvas, e);
-            s.ctx.lineTo(pos.x, pos.y);
-            s.ctx.stroke();
+
+            const events = (typeof e.getCoalescedEvents === 'function')
+                ? e.getCoalescedEvents()
+                : [e];
+
+            for (const ev of events) {
+                const pos = getPos(canvas, ev);
+                const last = s.points[s.points.length - 1];
+                if (last && Math.hypot(pos.x - last.x, pos.y - last.y) < 0.8) continue;
+
+                s.points.push(pos);
+
+                const pressure = (ev.pointerType === 'pen' && ev.pressure > 0) ? ev.pressure : 0.5;
+                s.ctx.lineWidth = PEN_WIDTH * (0.65 + pressure * 0.7);
+
+                if (s.points.length >= 3) {
+                    const p0 = s.points[s.points.length - 3];
+                    const p1 = s.points[s.points.length - 2];
+                    const p2 = s.points[s.points.length - 1];
+
+                    const mid1X = (p0.x + p1.x) / 2;
+                    const mid1Y = (p0.y + p1.y) / 2;
+                    const mid2X = (p1.x + p2.x) / 2;
+                    const mid2Y = (p1.y + p2.y) / 2;
+
+                    s.ctx.beginPath();
+                    s.ctx.moveTo(mid1X, mid1Y);
+                    s.ctx.quadraticCurveTo(p1.x, p1.y, mid2X, mid2Y);
+                    s.ctx.stroke();
+                } else if (s.points.length === 2) {
+                    const p0 = s.points[0];
+                    const p1 = s.points[1];
+                    const midX = (p0.x + p1.x) / 2;
+                    const midY = (p0.y + p1.y) / 2;
+
+                    s.ctx.beginPath();
+                    s.ctx.moveTo(p0.x, p0.y);
+                    s.ctx.lineTo(midX, midY);
+                    s.ctx.stroke();
+                }
+            }
         });
 
+        // 描画終了
         const stopDrawing = (e) => {
             if (!s.drawing) return;
+            if (s.pointerId !== null && e.pointerId !== undefined && e.pointerId !== s.pointerId) return;
+
+            if (s.points.length >= 2) {
+                const pLast = s.points[s.points.length - 1];
+                const pPrev = s.points[s.points.length - 2];
+                const midX = (pPrev.x + pLast.x) / 2;
+                const midY = (pPrev.y + pLast.y) / 2;
+                s.ctx.beginPath();
+                s.ctx.moveTo(midX, midY);
+                s.ctx.lineTo(pLast.x, pLast.y);
+                s.ctx.stroke();
+            }
+
             s.drawing = false;
+            s.pointerId = null;
+            s.points = [];
             try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
         };
 
         canvas.addEventListener('pointerup', stopDrawing);
         canvas.addEventListener('pointercancel', stopDrawing);
-        canvas.addEventListener('pointerleave', stopDrawing);
     }
 
     function open(mode) {
@@ -130,7 +207,6 @@
         container.classList.add('is-open');
         if (toggleBtn) toggleBtn.classList.add('hidden');
 
-        // 開いた直後にサイズを再計算（非表示状態だと幅0になるため）
         requestAnimationFrame(() => resizeCanvas(mode));
     }
 
@@ -149,25 +225,23 @@
     function clear(mode) {
         const s = state[mode];
         if (!s || !s.canvas || !s.ctx) return;
+        s.ctx.save();
+        s.ctx.setTransform(1, 0, 0, 1, 0, 0);
         s.ctx.clearRect(0, 0, s.canvas.width, s.canvas.height);
+        s.ctx.restore();
     }
 
-    /**
-     * セット終了・リセット時：中身を消して下にしまう
-     */
     function reset(mode) {
         clear(mode);
         close(mode);
     }
 
-    // ウィンドウリサイズ時は、開いているパッドのみ再調整
     window.addEventListener('resize', () => {
         ['study', 'test'].forEach((mode) => {
             if (state[mode].open) resizeCanvas(mode);
         });
     });
 
-    // DOM準備完了時に自動初期化
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => {
             initPad('study');
@@ -178,7 +252,6 @@
         initPad('test');
     }
 
-    // 外部（study.js / testMode.js）から呼べるAPIを公開
     window.Scratchpad = {
         open,
         close,
