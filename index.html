@@ -108,6 +108,23 @@
     background-image: radial-gradient(#e2e8f0 1px, transparent 1px);
     background-size: 18px 18px;
 }
+    /* 手書きメモ使用中は学習画面全体のテキスト選択・長押しメニューを完全に禁止 */
+#study-section {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+/* 念のため、canvas の背後に透明なレイヤーが干渉しないように固定 */
+#study-scratchpad,
+#study-scratchpad-canvas {
+    position: relative;
+    z-index: 10;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
+}
   </style>
   <!-- Supabase JS SDK (CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
