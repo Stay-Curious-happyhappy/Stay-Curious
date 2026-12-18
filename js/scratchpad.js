@@ -1,6 +1,6 @@
 // js/scratchpad.js
 // 学習モード・テストモード共通の手書きメモ
-// 高精細・ベジェ曲線スムージング・色(黒/赤/青)・消しゴム・1つ戻る(Undo)対応
+// 高精細・ベジェ曲線スムージング・色(黒/赤/青)・消しゴム(カーソルサイズ表示)・1つ戻る(Undo)対応
 (function () {
     const MAX_HISTORY = 30;
     const PEN_WIDTH = 2.4;
@@ -9,11 +9,13 @@
     const state = {
         study: {
             open: false, canvas: null, ctx: null, drawing: false, initialized: false,
-            points: [], pointerId: null, color: '#1e293b', isEraser: false, history: []
+            points: [], pointerId: null, color: '#1e293b', isEraser: false, history: [],
+            eraserCursor: null
         },
         test: {
             open: false, canvas: null, ctx: null, drawing: false, initialized: false,
-            points: [], pointerId: null, color: '#1e293b', isEraser: false, history: []
+            points: [], pointerId: null, color: '#1e293b', isEraser: false, history: [],
+            eraserCursor: null
         },
     };
 
@@ -110,10 +112,32 @@
         s.ctx = canvas.getContext('2d');
         s.initialized = true;
 
+        // 消しゴムカーソル用の丸いガイド要素を作成
+        const eraserCursor = document.createElement('div');
+        eraserCursor.className = 'scratchpad-eraser-cursor';
+        eraserCursor.style.width = `${ERASER_WIDTH}px`;
+        eraserCursor.style.height = `${ERASER_WIDTH}px`;
+        document.body.appendChild(eraserCursor);
+        s.eraserCursor = eraserCursor;
+
+        const moveEraserCursor = (e) => {
+            if (!s.isEraser || !s.open) {
+                eraserCursor.style.display = 'none';
+                return;
+            }
+            eraserCursor.style.display = 'block';
+            eraserCursor.style.left = `${e.clientX}px`;
+            eraserCursor.style.top = `${e.clientY}px`;
+        };
+        const hideEraserCursor = () => {
+            eraserCursor.style.display = 'none';
+        };
+
         const colorBtns = container.querySelectorAll('.scratchpad-color-btn');
         colorBtns.forEach((btn) => {
             btn.addEventListener('click', () => {
                 s.isEraser = false;
+                hideEraserCursor();
                 s.color = btn.getAttribute('data-color') || '#1e293b';
                 colorBtns.forEach((b) => b.classList.remove('is-active'));
                 btn.classList.add('is-active');
@@ -128,6 +152,7 @@
                 if (s.isEraser) {
                     colorBtns.forEach((b) => b.classList.remove('is-active'));
                 } else {
+                    hideEraserCursor();
                     colorBtns.forEach((b) => {
                         if (b.getAttribute('data-color') === s.color) {
                             b.classList.add('is-active');
@@ -157,12 +182,17 @@
         canvas.addEventListener('selectstart', blockDefault);
         canvas.addEventListener('contextmenu', blockDefault);
 
+        // 消しゴムガイドの追従・非表示イベント
+        canvas.addEventListener('pointerenter', moveEraserCursor);
+        canvas.addEventListener('pointerleave', hideEraserCursor);
+
         canvas.addEventListener('pointerdown', (e) => {
             if (e.button !== 0 && e.pointerType === 'mouse') return;
             if (s.drawing) return;
 
             e.preventDefault();
             clearSelection();
+            moveEraserCursor(e);
 
             if (canvas.width === 0 || canvas.height === 0) {
                 resizeCanvas(mode);
@@ -189,6 +219,7 @@
         });
 
         canvas.addEventListener('pointermove', (e) => {
+            moveEraserCursor(e);
             if (!s.drawing || (s.pointerId !== null && e.pointerId !== s.pointerId)) return;
             e.preventDefault();
 
@@ -235,6 +266,9 @@
         });
 
         const stopDrawing = (e) => {
+            if (e.pointerType === 'touch' || e.type === 'pointercancel') {
+                hideEraserCursor();
+            }
             if (!s.drawing) return;
             if (s.pointerId !== null && e.pointerId !== undefined && e.pointerId !== s.pointerId) return;
 
@@ -282,6 +316,7 @@
         if (!container) return;
 
         s.open = false;
+        if (s.eraserCursor) s.eraserCursor.style.display = 'none';
         container.classList.remove('is-open');
         if (toggleBtn) toggleBtn.classList.remove('hidden');
     }
