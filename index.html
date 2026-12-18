@@ -22,21 +22,34 @@
       animation: scShimmer 1.4s infinite linear;
       border-radius: 0.75rem;
     }
-    /* 手書きメモ（スクラッチパッド） */
+    /* カード領域の余白をギリギリまで削減して最大化 */
+#study-card-container {
+    padding-top: 6px !important;
+    padding-bottom: 6px !important;
+}
+
+/* 手書きメモ（スクラッチパッド） */
+#scratchpad-wrapper {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
+}
 .scratchpad-toggle-btn {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
     width: 100%;
-    padding: 8px 12px;
-    margin-top: 12px;
-    border-radius: 12px;
-    border: 1.5px dashed #cbd5e1;
+    padding: 4px 10px;
+    margin-top: 2px;
+    border-radius: 10px;
+    border: 1px dashed #cbd5e1;
     background: #f8fafc;
     color: #475569;
-    font-size: 0.85rem;
+    font-size: 0.78rem;
     font-weight: 700;
+    line-height: 1.2;
     cursor: pointer;
     transition: all 0.2s;
     user-select: none;
@@ -48,14 +61,21 @@
     background: #f1f5f9;
     border-color: #94a3b8;
 }
+.scratchpad-toggle-btn.hidden {
+    display: none;
+}
 .scratchpad-panel {
     display: none;
-    margin-top: 12px;
+    margin-top: 4px;
     border: 1.5px solid #cbd5e1;
-    border-radius: 14px;
+    border-radius: 12px;
     background: #ffffff;
     overflow: hidden;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
 }
 .scratchpad-panel.is-open {
     display: block;
@@ -64,10 +84,11 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 6px 12px;
+    gap: 6px;
+    padding: 5px 8px;
     background: #f8fafc;
     border-bottom: 1px solid #e2e8f0;
-    font-size: 0.78rem;
+    font-size: 0.75rem;
     font-weight: 700;
     color: #64748b;
     user-select: none;
@@ -75,17 +96,43 @@
     -webkit-touch-callout: none;
     touch-action: manipulation;
 }
+.scratchpad-tools-left,
 .scratchpad-actions {
     display: flex;
-    gap: 8px;
+    align-items: center;
+    gap: 6px;
+}
+.scratchpad-divider {
+    width: 1px;
+    height: 16px;
+    background: #cbd5e1;
+    margin: 0 2px;
+}
+.scratchpad-color-btn {
+    width: 22px;
+    height: 22px;
+    border-radius: 9999px;
+    background: var(--dot-color, #1e293b);
+    border: 2px solid #ffffff;
+    box-shadow: 0 0 0 1px #cbd5e1;
+    cursor: pointer;
+    padding: 0;
+    transition: transform 0.15s, box-shadow 0.15s;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+}
+.scratchpad-color-btn.is-active {
+    transform: scale(1.12);
+    box-shadow: 0 0 0 2px #4f46e5;
 }
 .scratchpad-action-btn {
-    padding: 4px 10px;
-    border-radius: 8px;
+    padding: 3px 8px;
+    border-radius: 7px;
     border: 1px solid #cbd5e1;
     background: #ffffff;
     color: #334155;
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     font-weight: 700;
     cursor: pointer;
     user-select: none;
@@ -96,34 +143,24 @@
 .scratchpad-action-btn:hover {
     background: #f1f5f9;
 }
+.scratchpad-action-btn.is-active {
+    background: #e0e7ff;
+    border-color: #6366f1;
+    color: #3730a3;
+}
 .scratchpad-canvas {
     display: block;
     width: 100%;
-    height: 190px;
+    height: 180px;
     cursor: crosshair;
-    touch-action: none; /* iPad等で描くときの画面スクロール防止 */
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-touch-callout: none;
-    background-image: radial-gradient(#e2e8f0 1px, transparent 1px);
-    background-size: 18px 18px;
-}
-    /* 手書きメモ使用中は学習画面全体のテキスト選択・長押しメニューを完全に禁止 */
-#study-section {
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-touch-callout: none;
-}
-
-/* 念のため、canvas の背後に透明なレイヤーが干渉しないように固定 */
-#study-scratchpad,
-#study-scratchpad-canvas {
-    position: relative;
-    z-index: 10;
+    touch-action: none;
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     -webkit-user-drag: none;
+    -webkit-tap-highlight-color: transparent;
+    background-image: radial-gradient(#e2e8f0 1px, transparent 1px);
+    background-size: 18px 18px;
 }
   </style>
   <!-- Supabase JS SDK (CDN) -->
@@ -1632,10 +1669,17 @@
   </main>
 
   <!-- 👇 手書きメモ（スクラッチパッド） -->
-  <div id="scratchpad-wrapper" class="shrink-0 w-full max-w-5xl mx-auto px-3 sm:px-6 pb-2.5">
+  <div id="scratchpad-wrapper" class="shrink-0 w-full max-w-5xl mx-auto px-2 sm:px-4 pb-1">
     <div id="study-scratchpad" class="scratchpad-panel">
       <div class="scratchpad-toolbar">
-        <span>✏️ 手書きメモ</span>
+        <div class="scratchpad-tools-left">
+          <button type="button" class="scratchpad-color-btn is-active" data-color="#1e293b" title="黒" style="--dot-color:#1e293b;"></button>
+          <button type="button" class="scratchpad-color-btn" data-color="#dc2626" title="赤" style="--dot-color:#dc2626;"></button>
+          <button type="button" class="scratchpad-color-btn" data-color="#2563eb" title="青" style="--dot-color:#2563eb;"></button>
+          <span class="scratchpad-divider"></span>
+          <button type="button" id="study-scratchpad-eraser" class="scratchpad-action-btn" title="消しゴム">消しゴム</button>
+          <button type="button" id="study-scratchpad-undo" class="scratchpad-action-btn" title="1つ戻る">↩ 戻る</button>
+        </div>
         <div class="scratchpad-actions">
           <button type="button" id="study-scratchpad-clear" class="scratchpad-action-btn">消去</button>
           <button type="button" id="study-scratchpad-close" class="scratchpad-action-btn">閉じる</button>
@@ -1644,11 +1688,12 @@
       <canvas id="study-scratchpad-canvas" class="scratchpad-canvas"></canvas>
     </div>
     <button type="button" id="study-scratchpad-toggle" class="scratchpad-toggle-btn">
-      ✏️ 手書きメモを開く
+      ✏️ 手書きメモ
     </button>
   </div>
   <!-- 👆 ここまで -->
-</section>    <!-- 5. クリエイターページ兼マイプロフィール -->
+</section>    
+    <!-- 5. クリエイターページ兼マイプロフィール -->
     <section id="creator-section" class="hidden space-y-6">
       <!-- プロフィールヘッダーカード -->
 <div class="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden mb-6">
