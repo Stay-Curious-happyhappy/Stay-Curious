@@ -85,7 +85,6 @@ function updateTestStopwatchUI() {
   if (!el) return;
   const currentMs = getCurrentStopwatchMs();
   el.textContent = formatStopwatchDisplay(currentMs);
-
   // 自己ベストがある場合はペースに応じて文字色を変更（ベスト以内=エメラルド / 超過=アンバー）
   if (testState.personalBestMs && testState.personalBestMs > 0) {
     if (currentMs <= testState.personalBestMs) {
@@ -173,7 +172,6 @@ async function fetchPersonalBestForCurrentTest(targetType, targetId, format, que
       .eq('question_count', questionCount)
       .eq('is_reverse', Boolean(isReverse))
       .limit(1);
-
     if (data && data[0]?.best_time_ms) {
       testState.personalBestMs = data[0].best_time_ms;
       const bestEl = document.getElementById('test-stopwatch-best');
@@ -225,7 +223,9 @@ function finishTestEarlyByWholeTimeout() {
   stopAllStudyTimers();
   stopTestStopwatch();
   cleanupTestKeyHandler();
+  if (window.Scratchpad) window.Scratchpad.reset('test');
   playWrongSound();
+
   const container = document.getElementById('study-card-container');
   const total = testState.questions.length;
   updateTestProgressUI(testState.currentIndex, total, 'bg-amber-500');
@@ -276,13 +276,11 @@ function finishTestEarlyByWholeTimeout() {
 function handleTestAnswerOutcome(card, isCorrect, container, elapsedMs = null) {
   const safeMs = typeof elapsedMs === 'number' && elapsedMs > 0 ? elapsedMs : 0;
   const penaltyMs = isCorrect ? 0 : WRONG_PENALTY_MS;
-
   testState.totalTimeMs = (testState.totalTimeMs || 0) + safeMs + penaltyMs;
   testState.penaltyTimeMs = (testState.penaltyTimeMs || 0) + penaltyMs;
   testState.answeredCount = (testState.answeredCount || 0) + 1;
   testState.timings.push({ card, isCorrect, timeMs: safeMs });
   pauseTestStopwatch();
-
   if (isCorrect) {
     testState.correctCount++;
     testState.streakCount = (testState.streakCount || 0) + 1;
@@ -317,10 +315,8 @@ function generateChoices(targetCard, allCards) {
   const threeWayPair = state.studyOptions.threeWayPair || 'ab';
   const correct = getAnswerPayload(targetCard);
   const poolMap = new Map();
-
   allCards.forEach(rawCard => {
     if (rawCard.id === targetCard.id) return;
-
     let resolved = rawCard;
     if (rawCard.card_type === 'three_way') {
       resolved = resolveThreeWayCard(rawCard, { reverse: isReversed, threeWayPair });
@@ -336,7 +332,6 @@ function generateChoices(targetCard, allCards) {
     } else if (rawCard.card_type !== 'basic') {
       return;
     }
-
     const text = stripHtmlToText(resolved.content?.back).trim();
     const image = resolved.content?.backImage || null;
     if (!text && !image) return;
@@ -346,10 +341,8 @@ function generateChoices(targetCard, allCards) {
       poolMap.set(key, { text, image, key, isCorrect: false });
     }
   });
-
   const uniqueDistractors = shuffleArray([...poolMap.values()]).slice(0, 3);
   const correctChoice = { ...correct, isCorrect: true };
-
   return {
     correct,
     choices: shuffleArray([correctChoice, ...uniqueDistractors])
@@ -360,11 +353,9 @@ export function openTestSetupModal(context = 'deck') {
   const isFolder = context === 'folder';
   const allCards = isFolder ? (state.folderAllCards || []) : (state.currentCards || []);
   const weakCards = isFolder ? (state.folderWeakCards || []) : (state.weakCards || []);
-
   if (!allCards || allCards.length === 0) {
     return alert('テストするカードがまだありません。');
   }
-
   let modal = document.getElementById('test-setup-modal');
   if (!modal) {
     modal = document.createElement('div');
@@ -372,24 +363,20 @@ export function openTestSetupModal(context = 'deck') {
     modal.className = 'fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto';
     document.body.appendChild(modal);
   }
-
   const weakIdSet = new Set(weakCards.map(c => c.id));
   const availableTags = collectUniqueTags(allCards);
   const hasAnyPage = allCards.some(c => c.page_number !== null && c.page_number !== undefined && c.page_number !== '');
   const hasAnyQNum = allCards.some(c => Boolean(c.question_number));
   const hasAnyRangeMeta = hasAnyPage || hasAnyQNum || availableTags.length > 0;
-
   const pageNums = allCards
     .map(c => c.page_number)
     .filter(p => p !== null && p !== undefined && p !== '' && !Number.isNaN(Number(p)))
     .map(Number);
   const minPagePlaceholder = pageNums.length > 0 ? `例: ${Math.min(...pageNums)}` : '開始P';
   const maxPagePlaceholder = pageNums.length > 0 ? `例: ${Math.max(...pageNums)}` : '終了P';
-
   const hasThreeWay = allCards.some(c => c.card_type === 'three_way');
   const labels = getThreeWayLabels(allCards);
   const currentPair = state.studyOptions.threeWayPair || 'ab';
-
   const timerPrefs = getTimerPrefs();
   let draftQSec = timerPrefs.perQuestionSec;
   let draftWMin = timerPrefs.wholeSessionMin;
@@ -473,10 +460,8 @@ export function openTestSetupModal(context = 'deck') {
         </h3>
         <button type="button" id="close-test-modal-btn" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">✕</button>
       </div>
-
       <div class="space-y-4 text-sm">
         ${rangeSectionHtml}
-
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1.5">1. 出題対象を選択</label>
           <div class="space-y-1.5">
@@ -503,9 +488,7 @@ export function openTestSetupModal(context = 'deck') {
             </label>
           </div>
         </div>
-
         ${threeWayHtml}
-
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1.5">2. 出題形式</label>
           <div class="grid grid-cols-3 gap-2">
@@ -529,7 +512,6 @@ export function openTestSetupModal(context = 'deck') {
             </label>
           </div>
         </div>
-
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1.5">3. 出題数</label>
           <div class="grid grid-cols-4 gap-2">
@@ -548,7 +530,6 @@ export function openTestSetupModal(context = 'deck') {
             `).join('')}
           </div>
         </div>
-
         <div class="grid grid-cols-2 gap-2 pt-1">
           <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer select-none">
             <input type="checkbox" id="test-shuffle-chk" checked class="rounded text-violet-600 focus:ring-violet-500">
@@ -559,18 +540,15 @@ export function openTestSetupModal(context = 'deck') {
             <span class="text-xs font-bold text-slate-700">⇄ 表裏反転</span>
           </label>
         </div>
-
         <div class="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-[11px] text-amber-900 flex items-center justify-between gap-2">
           <span>🏆 タイムアタック公式ルール</span>
           <span class="font-bold">正答率80%以上で登録 / 不正解は <strong>+5.0秒</strong> 加算</span>
         </div>
-
         <div class="pt-2 border-t border-slate-100 space-y-2.5">
           <div class="flex items-center justify-between">
             <span class="text-xs font-extrabold text-slate-700">⏱ 制限時間タイマー（任意・併用可）</span>
             <span class="text-[10px] text-slate-400">0または空欄でOFF</span>
           </div>
-
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
             <span class="block text-[11px] font-extrabold text-amber-800">1問ごとの制限時間（秒）</span>
             <div class="flex flex-wrap items-center gap-1.5">
@@ -588,7 +566,6 @@ export function openTestSetupModal(context = 'deck') {
               </div>
             </div>
           </div>
-
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
             <span class="block text-[11px] font-extrabold text-violet-800">全問（全体）の制限時間（分）</span>
             <div class="flex flex-wrap items-center gap-1.5">
@@ -608,7 +585,6 @@ export function openTestSetupModal(context = 'deck') {
           </div>
         </div>
       </div>
-
       <div class="flex gap-2 pt-2">
         <button type="button" id="cancel-test-modal-btn" class="w-1/3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">キャンセル</button>
         <button type="button" id="confirm-start-test-btn" class="w-2/3 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:bg-slate-300 text-white text-xs font-bold shadow transition">
@@ -639,6 +615,7 @@ export function openTestSetupModal(context = 'deck') {
         : 'test-w-preset px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 transition';
     });
   }
+
   syncTestModalTimerButtons();
 
   modal.querySelectorAll('.test-q-preset').forEach(btn => {
@@ -652,7 +629,6 @@ export function openTestSetupModal(context = 'deck') {
     draftQSec = Math.max(0, Math.min(600, Math.floor(Number(qInputEl.value) || 0)));
     syncTestModalTimerButtons();
   });
-
   modal.querySelectorAll('.test-w-preset').forEach(btn => {
     btn.addEventListener('click', () => {
       draftWMin = Number(btn.dataset.testWPreset || 0);
@@ -691,11 +667,9 @@ export function openTestSetupModal(context = 'deck') {
     if (countAllEl) countAllEl.textContent = `${baseCards.length}枚`;
     if (countStarredEl) countStarredEl.textContent = `${starred.length}枚`;
     if (countWeakEl) countWeakEl.textContent = `${weak.length}枚`;
-
     const allRadio = modal.querySelector('input[name="test-scope"][value="all"]');
     const starredRadio = modal.querySelector('input[name="test-scope"][value="starred"]');
     const weakRadio = modal.querySelector('input[name="test-scope"][value="weak"]');
-
     const toggleRowState = (radio, labelId, count) => {
       const label = document.getElementById(labelId);
       if (!radio || !label) return;
@@ -707,11 +681,9 @@ export function openTestSetupModal(context = 'deck') {
         allRadio.checked = true;
       }
     };
-
     toggleRowState(allRadio, 'test-scope-label-all', baseCards.length);
     toggleRowState(starredRadio, 'test-scope-label-starred', starred.length);
     toggleRowState(weakRadio, 'test-scope-label-weak', weak.length);
-
     const confirmBtn = document.getElementById('confirm-start-test-btn');
     if (confirmBtn) confirmBtn.disabled = baseCards.length === 0;
   }
@@ -734,7 +706,6 @@ export function openTestSetupModal(context = 'deck') {
   document.getElementById('test-page-from')?.addEventListener('input', refreshTestModalCounts);
   document.getElementById('test-page-to')?.addEventListener('input', refreshTestModalCounts);
   document.getElementById('test-qnum-input')?.addEventListener('input', refreshTestModalCounts);
-
   document.getElementById('test-reset-range-btn')?.addEventListener('click', () => {
     const pf = document.getElementById('test-page-from');
     const pt = document.getElementById('test-page-to');
@@ -776,7 +747,6 @@ export function openTestSetupModal(context = 'deck') {
     let targetPool = baseCards;
     if (scope === 'weak') targetPool = weak;
     else if (scope === 'starred') targetPool = starred;
-
     if (targetPool.length === 0) return alert('指定した条件に該当するカードがありません。');
 
     const pf = filterParams.pageFrom.trim();
@@ -809,20 +779,16 @@ export function applyLiveTestSettings(newScope = state.studyScope) {
   const allCards = isFolder ? (state.folderAllCards || []) : (state.currentCards || []);
   const weakCards = isFolder ? (state.folderWeakCards || []) : (state.weakCards || []);
   const weakIdSet = new Set(weakCards.map(c => c.id));
-
   const baseCards = hasActiveRangeFilter(testState.rangeFilter)
     ? filterCardsByRangeAndTags(allCards, testState.rangeFilter)
     : [...allCards];
-
   let targetPool = baseCards;
   if (newScope === 'weak') targetPool = baseCards.filter(c => weakIdSet.has(c.id));
   else if (newScope === 'starred') targetPool = baseCards.filter(c => state.starredCardIds.has(c.id));
-
   if (targetPool.length === 0) {
     alert('選択した条件に該当するカードがありません。');
     return;
   }
-
   state.studyScope = newScope;
   const prepared = prepareCardsForStudy(targetPool, {
     shuffle: state.studyOptions.shuffle,
@@ -830,7 +796,6 @@ export function applyLiveTestSettings(newScope = state.studyScope) {
     threeWayPair: state.studyOptions.threeWayPair || 'ab'
   });
   const limit = testState.limitVal === 'all' ? prepared.length : Math.min(parseInt(testState.limitVal, 10), prepared.length);
-
   startTestSession(prepared.slice(0, limit), testState.format, {
     context: testState.context,
     allPoolCards: allCards,
@@ -846,16 +811,15 @@ function startTestSession(cards, format, meta = {}) {
   cleanupTestKeyHandler();
   stopAllStudyTimers();
   stopTestStopwatch();
+  if (window.Scratchpad) window.Scratchpad.reset('test');
 
   const context = meta.context || state.studyContext || 'deck';
   const allPoolCards = meta.allPoolCards || (context === 'folder' ? state.folderAllCards : state.currentCards) || [];
-
   state.studyContext = context;
   state.studyActivityType = 'test';
   if (meta.scope) state.studyScope = meta.scope;
 
   const basicLikeCards = allPoolCards.filter(c => c.card_type === 'basic' || c.card_type === 'three_way');
-
   const questions = cards.map(card => {
     let qMode = 'written';
     if (card.card_type === 'basic') {
@@ -878,7 +842,6 @@ function startTestSession(cards, format, meta = {}) {
   });
 
   const modeLabel = meta.rangeSummary ? `📝 テスト (${meta.rangeSummary})` : '📝 テスト';
-
   testState = {
     questions,
     currentIndex: 0,
@@ -906,7 +869,6 @@ function startTestSession(cards, format, meta = {}) {
     !testState.isRetryWrong &&
     !hasActiveRangeFilter(testState.rangeFilter) &&
     state.studyScope === 'all';
-
   if (isStandardCategory && questions.length > 0) {
     fetchPersonalBestForCurrentTest(
       context,
@@ -920,7 +882,6 @@ function startTestSession(cards, format, meta = {}) {
   const modeBadge = document.getElementById('study-mode-badge');
   modeBadge.textContent = testState.modeLabel;
   modeBadge.className = 'hidden sm:inline-block text-xs font-bold px-2.5 py-0.5 rounded-full bg-violet-100 text-violet-700 truncate';
-
   document.body.classList.add('is-studying-mode');
   syncLiveStudySettingsUI();
   showView('study');
@@ -959,20 +920,19 @@ function renderTestQuestion() {
   if (testState.currentIndex >= total) {
     stopAllStudyTimers();
     stopTestStopwatch();
+    if (window.Scratchpad) window.Scratchpad.reset('test');
+
     updateTestProgressUI(total, total, 'bg-emerald-500');
     container.classList.remove('overflow-hidden');
     container.classList.add('overflow-y-auto');
-
     const targetId = testState.context === 'folder'
       ? state.currentFolder?.id
       : state.currentDeck?.id;
-
     const isStandardCategory =
       Boolean(targetId) &&
       !testState.isRetryWrong &&
       !hasActiveRangeFilter(testState.rangeFilter) &&
       state.studyScope === 'all';
-
     renderStudyResultScreen(
       container,
       {
@@ -1024,6 +984,9 @@ function renderTestQuestion() {
     });
     return;
   }
+
+  // 次の問題に切り替わったタイミングで手書きメモを自動消去（開きっぱなしの状態は維持）
+  if (window.Scratchpad) window.Scratchpad.clear('test');
 
   container.classList.remove('overflow-y-auto');
   container.classList.add('overflow-hidden');
@@ -1118,10 +1081,8 @@ function renderTestQuestion() {
 
     bindSoundToggleButton();
     startTestStopwatch();
-
     let answered = false;
     const buttons = [...container.querySelectorAll('.test-choice-btn')];
-
     const submitChoice = (selectedIdx, isTimeout = false) => {
       if (answered) return;
       answered = true;
@@ -1129,10 +1090,8 @@ function renderTestQuestion() {
       const elapsedMs = consumeQuestionResponseTimeMs();
       const picked = selectedIdx >= 0 ? choices[selectedIdx] : null;
       const isCorrect = !isTimeout && Boolean(picked && picked.isCorrect);
-
       handleTestAnswerOutcome(card, isCorrect, container, elapsedMs);
       recordLearningLog(card.id, isCorrect, elapsedMs).catch(err => console.error(err));
-
       buttons.forEach((btn, idx) => {
         btn.disabled = true;
         if (choices[idx].isCorrect) {
@@ -1143,7 +1102,6 @@ function renderTestQuestion() {
           btn.className = 'w-full text-left p-3.5 rounded-2xl border-2 border-slate-100 bg-slate-50 text-slate-400 flex items-center gap-3 text-base transition';
         }
       });
-
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
       fb.className = `mt-4 p-3.5 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
@@ -1157,13 +1115,11 @@ function renderTestQuestion() {
       `;
       document.getElementById('test-next-btn').classList.remove('hidden');
     };
-
     buttons.forEach((btn, idx) => btn.addEventListener('click', () => submitChoice(idx, false)));
     document.getElementById('test-next-btn').addEventListener('click', () => {
       testState.currentIndex++;
       renderTestQuestion();
     });
-
     activeTestKeyHandler = (e) => {
       if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
       if (!answered) {
@@ -1208,19 +1164,15 @@ function renderTestQuestion() {
         </div>
       </div>
     `;
-
     bindSoundToggleButton();
     startTestStopwatch();
-
     const revealAnswer = () => {
       stopQuestionTimerOnly();
       document.getElementById('image-self-answer-area').classList.remove('hidden');
       document.getElementById('reveal-image-answer-btn').classList.add('hidden');
       document.getElementById('image-self-judge-btns').classList.remove('hidden');
     };
-
     document.getElementById('reveal-image-answer-btn').addEventListener('click', revealAnswer);
-
     const finishSelfJudge = (isCorrect) => {
       stopQuestionTimerOnly();
       const elapsedMs = consumeQuestionResponseTimeMs();
@@ -1229,7 +1181,6 @@ function renderTestQuestion() {
       testState.currentIndex++;
       renderTestQuestion();
     };
-
     document.getElementById('image-self-wrong-btn').addEventListener('click', () => finishSelfJudge(false));
     document.getElementById('image-self-correct-btn').addEventListener('click', () => finishSelfJudge(true));
     startPerQuestionTimer({ onQuestionTimeout: revealAnswer });
@@ -1254,25 +1205,20 @@ function renderTestQuestion() {
         <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
-
     bindSoundToggleButton();
     startTestStopwatch();
-
     const inputEl = document.getElementById('test-written-input');
     inputEl.focus();
-
     const submitWritten = (isTimeout = false) => {
       if (inputEl.disabled) return;
       const userVal = inputEl.value.trim();
       if (!isTimeout && !userVal) return alert('答えを入力してください');
       stopQuestionTimerOnly();
       const elapsedMs = consumeQuestionResponseTimeMs();
-
       const normalize = s => s.toLowerCase().replace(/\s+/g, '');
       const isCorrect = !isTimeout && normalize(userVal) === normalize(plainAnswer);
       handleTestAnswerOutcome(card, isCorrect, container, elapsedMs);
       recordLearningLog(card.id, isCorrect, elapsedMs).catch(err => console.error(err));
-
       inputEl.disabled = true;
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
@@ -1289,7 +1235,6 @@ function renderTestQuestion() {
       document.getElementById('test-written-submit-btn').classList.add('hidden');
       document.getElementById('test-next-btn').classList.remove('hidden');
     };
-
     document.getElementById('test-written-submit-btn').addEventListener('click', () => submitWritten(false));
     inputEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !inputEl.disabled) {
@@ -1301,7 +1246,6 @@ function renderTestQuestion() {
       testState.currentIndex++;
       renderTestQuestion();
     });
-
     activeTestKeyHandler = (e) => {
       if (inputEl.disabled && e.key === 'Enter') {
         e.preventDefault();
@@ -1333,13 +1277,10 @@ function renderTestQuestion() {
         <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
-
     bindSoundToggleButton();
     startTestStopwatch();
-
     const selectedBox = document.getElementById('order-selected-box');
     const poolBox = document.getElementById('order-pool-box');
-
     const renderOrder = () => {
       selectedBox.innerHTML = selectedOrder.length === 0
         ? '<span class="text-xs text-slate-400">下の選択肢をタップしてください</span>'
@@ -1356,7 +1297,6 @@ function renderTestQuestion() {
       });
     };
     renderOrder();
-
     const finishOrderTest = (forceFail = false) => {
       stopQuestionTimerOnly();
       const elapsedMs = consumeQuestionResponseTimeMs();
@@ -1377,7 +1317,6 @@ function renderTestQuestion() {
       document.getElementById('order-submit-btn').classList.add('hidden');
       document.getElementById('test-next-btn').classList.remove('hidden');
     };
-
     document.getElementById('order-reset-btn').addEventListener('click', () => { selectedOrder = []; renderOrder(); });
     document.getElementById('order-submit-btn').addEventListener('click', () => {
       if (selectedOrder.length !== shuffled.length) return alert('すべての選択肢を並べ替えてください');
@@ -1411,10 +1350,8 @@ function renderTestQuestion() {
         <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
-
     bindSoundToggleButton();
     startTestStopwatch();
-
     const finishMultiTest = (forceFail = false) => {
       stopQuestionTimerOnly();
       const elapsedMs = consumeQuestionResponseTimeMs();
@@ -1446,7 +1383,6 @@ function renderTestQuestion() {
       document.getElementById('multi-submit-btn').classList.add('hidden');
       document.getElementById('test-next-btn').classList.remove('hidden');
     };
-
     document.getElementById('multi-submit-btn').addEventListener('click', () => {
       const userInputs = [...document.querySelectorAll('.multi-answer-input')].map(el => el.value.trim());
       if (userInputs.some(v => v === '')) return alert(`${count}個すべての欄を入力してください`);
@@ -1465,7 +1401,6 @@ function renderTestQuestion() {
       blankIndex++;
       return `<input type="text" class="cloze-blank-input inline-block w-32 md:w-44 mx-1 px-2 py-0.5 border-b-2 border-violet-600 bg-violet-50/50 text-center font-bold text-violet-900 rounded-t" placeholder="(${blankIndex})">`;
     });
-
     container.innerHTML = `
       <div class="max-w-4xl w-full mx-auto flex-1 min-h-0 overflow-y-auto flex flex-col justify-center">
         ${headerBar}
@@ -1479,10 +1414,8 @@ function renderTestQuestion() {
         <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
-
     bindSoundToggleButton();
     startTestStopwatch();
-
     const finishClozeTest = (forceFail = false) => {
       stopQuestionTimerOnly();
       const elapsedMs = consumeQuestionResponseTimeMs();
@@ -1508,7 +1441,6 @@ function renderTestQuestion() {
       document.getElementById('cloze-submit-btn').classList.add('hidden');
       document.getElementById('test-next-btn').classList.remove('hidden');
     };
-
     document.getElementById('cloze-submit-btn').addEventListener('click', () => {
       const inputs = [...document.querySelectorAll('.cloze-blank-input')];
       if (inputs.some(el => el.value.trim() === '')) return alert('すべての空欄を入力してください');
