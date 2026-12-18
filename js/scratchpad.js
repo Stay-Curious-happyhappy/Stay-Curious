@@ -88,6 +88,14 @@
             } catch (_) {}
         };
 
+        const blockDefault = (e) => e.preventDefault();
+        container.addEventListener('selectstart', blockDefault);
+        container.addEventListener('contextmenu', blockDefault);
+        canvas.addEventListener('touchstart', blockDefault, { passive: false });
+        canvas.addEventListener('touchmove', blockDefault, { passive: false });
+        canvas.addEventListener('selectstart', blockDefault);
+        canvas.addEventListener('contextmenu', blockDefault);
+
         // 描画開始
         canvas.addEventListener('pointerdown', (e) => {
             if (e.button !== 0 && e.pointerType === 'mouse') return;
