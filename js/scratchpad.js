@@ -1,24 +1,28 @@
 // js/scratchpad.js
-// 学習モード・テストモード共通の手書きメモ（高精細・曲線スムージング対応）
+// 学習モード・テストモード共通の手書きメモ
+// 高精細・ベジェ曲線スムージング・色(黒/赤/青)・消しゴム・1つ戻る(Undo)対応
 (function () {
+    const MAX_HISTORY = 30;
+    const PEN_WIDTH = 2.4;
+    const ERASER_WIDTH = 18;
+
     const state = {
-        study: { open: false, canvas: null, ctx: null, drawing: false, initialized: false, points: [], pointerId: null },
-        test:  { open: false, canvas: null, ctx: null, drawing: false, initialized: false, points: [], pointerId: null },
+        study: {
+            open: false, canvas: null, ctx: null, drawing: false, initialized: false,
+            points: [], pointerId: null, color: '#1e293b', isEraser: false, history: []
+        },
+        test: {
+            open: false, canvas: null, ctx: null, drawing: false, initialized: false,
+            points: [], pointerId: null, color: '#1e293b', isEraser: false, history: []
+        },
     };
 
-    const PEN_COLOR = '#1e293b'; // ダークスレート
-    const PEN_WIDTH = 2.4;
-
-    /**
-     * 高解像度（最低2倍・最大3倍）のキャンバスサイズ調整（描画内容を保持）
-     */
     function resizeCanvas(mode) {
         const s = state[mode];
         if (!s || !s.canvas) return;
         const rect = s.canvas.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) return;
 
-        // 既存の内容を一時退避
         let snapshot = null;
         if (s.canvas.width > 0 && s.canvas.height > 0) {
             snapshot = document.createElement('canvas');
@@ -35,20 +39,39 @@
         ctx.scale(dpr, dpr);
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        ctx.strokeStyle = PEN_COLOR;
-        ctx.fillStyle = PEN_COLOR;
+        ctx.strokeStyle = s.color;
+        ctx.fillStyle = s.color;
         ctx.lineWidth = PEN_WIDTH;
         s.ctx = ctx;
 
-        // 退避した内容を復元
         if (snapshot) {
             ctx.drawImage(snapshot, 0, 0, rect.width, rect.height);
         }
     }
 
-    /**
-     * ポインター座標をキャンバス内座標に変換
-     */
+    function saveHistory(mode) {
+        const s = state[mode];
+        if (!s || !s.canvas || s.canvas.width === 0 || s.canvas.height === 0) return;
+        try {
+            const snap = s.ctx.getImageData(0, 0, s.canvas.width, s.canvas.height);
+            s.history.push(snap);
+            if (s.history.length > MAX_HISTORY) {
+                s.history.shift();
+            }
+        } catch (_) {}
+    }
+
+    function undo(mode) {
+        const s = state[mode];
+        if (!s || !s.canvas || !s.ctx) return;
+        if (s.history.length === 0) return;
+        const prev = s.history.pop();
+        s.ctx.save();
+        s.ctx.setTransform(1, 0, 0, 1, 0, 0);
+        s.ctx.putImageData(prev, 0, 0);
+        s.ctx.restore();
+    }
+
     function getPos(canvas, e) {
         const rect = canvas.getBoundingClientRect();
         return {
@@ -57,9 +80,18 @@
         };
     }
 
-    /**
-     * 1つのモード（'study' or 'test'）のイベントを初期化
-     */
+    function applyToolStyle(s, pressure = 0.5) {
+        if (s.isEraser) {
+            s.ctx.globalCompositeOperation = 'destination-out';
+            s.ctx.lineWidth = ERASER_WIDTH;
+        } else {
+            s.ctx.globalCompositeOperation = 'source-over';
+            s.ctx.strokeStyle = s.color;
+            s.ctx.fillStyle = s.color;
+            s.ctx.lineWidth = PEN_WIDTH * (0.65 + pressure * 0.7);
+        }
+    }
+
     function initPad(mode) {
         const s = state[mode];
         if (!s || s.initialized) return;
@@ -68,6 +100,8 @@
         const toggleBtn = document.getElementById(`${mode}-scratchpad-toggle`);
         const closeBtn  = document.getElementById(`${mode}-scratchpad-close`);
         const clearBtn  = document.getElementById(`${mode}-scratchpad-clear`);
+        const eraserBtn = document.getElementById(`${mode}-scratchpad-eraser`);
+        const undoBtn   = document.getElementById(`${mode}-scratchpad-undo`);
         const canvas    = document.getElementById(`${mode}-scratchpad-canvas`);
 
         if (!container || !toggleBtn || !canvas) return;
@@ -76,11 +110,38 @@
         s.ctx = canvas.getContext('2d');
         s.initialized = true;
 
+        const colorBtns = container.querySelectorAll('.scratchpad-color-btn');
+        colorBtns.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                s.isEraser = false;
+                s.color = btn.getAttribute('data-color') || '#1e293b';
+                colorBtns.forEach((b) => b.classList.remove('is-active'));
+                btn.classList.add('is-active');
+                if (eraserBtn) eraserBtn.classList.remove('is-active');
+            });
+        });
+
+        if (eraserBtn) {
+            eraserBtn.addEventListener('click', () => {
+                s.isEraser = !s.isEraser;
+                eraserBtn.classList.toggle('is-active', s.isEraser);
+                if (s.isEraser) {
+                    colorBtns.forEach((b) => b.classList.remove('is-active'));
+                } else {
+                    colorBtns.forEach((b) => {
+                        if (b.getAttribute('data-color') === s.color) {
+                            b.classList.add('is-active');
+                        }
+                    });
+                }
+            });
+        }
+
+        if (undoBtn) undoBtn.addEventListener('click', () => undo(mode));
         toggleBtn.addEventListener('click', () => open(mode));
         if (closeBtn) closeBtn.addEventListener('click', () => close(mode));
         if (clearBtn) clearBtn.addEventListener('click', () => clear(mode));
 
-        // テキスト選択の残骸を解除して描画に集中させる
         const clearSelection = () => {
             try {
                 const sel = window.getSelection();
@@ -96,7 +157,6 @@
         canvas.addEventListener('selectstart', blockDefault);
         canvas.addEventListener('contextmenu', blockDefault);
 
-        // 描画開始
         canvas.addEventListener('pointerdown', (e) => {
             if (e.button !== 0 && e.pointerType === 'mouse') return;
             if (s.drawing) return;
@@ -104,10 +164,12 @@
             e.preventDefault();
             clearSelection();
 
-            // キャンバスサイズが未初期化(0x0)のままなら即座に合わせる
             if (canvas.width === 0 || canvas.height === 0) {
                 resizeCanvas(mode);
             }
+
+            // 描画開始前の状態を履歴に保存（Undo用）
+            saveHistory(mode);
 
             s.drawing = true;
             s.pointerId = e.pointerId;
@@ -118,20 +180,14 @@
             const pos = getPos(canvas, e);
             s.points.push(pos);
 
-            // 筆圧に応じた線の太さ
             const pressure = (e.pointerType === 'pen' && e.pressure > 0) ? e.pressure : 0.5;
-            const width = PEN_WIDTH * (0.65 + pressure * 0.7);
-            s.ctx.lineWidth = width;
-            s.ctx.fillStyle = PEN_COLOR;
-            s.ctx.strokeStyle = PEN_COLOR;
+            applyToolStyle(s, pressure);
 
-            // タップだけでも綺麗な丸点を描画
             s.ctx.beginPath();
-            s.ctx.arc(pos.x, pos.y, width / 2, 0, Math.PI * 2);
+            s.ctx.arc(pos.x, pos.y, s.ctx.lineWidth / 2, 0, Math.PI * 2);
             s.ctx.fill();
         });
 
-        // 描画中（二次ベジェ曲線で滑らかにつなぐ）
         canvas.addEventListener('pointermove', (e) => {
             if (!s.drawing || (s.pointerId !== null && e.pointerId !== s.pointerId)) return;
             e.preventDefault();
@@ -148,7 +204,7 @@
                 s.points.push(pos);
 
                 const pressure = (ev.pointerType === 'pen' && ev.pressure > 0) ? ev.pressure : 0.5;
-                s.ctx.lineWidth = PEN_WIDTH * (0.65 + pressure * 0.7);
+                applyToolStyle(s, pressure);
 
                 if (s.points.length >= 3) {
                     const p0 = s.points[s.points.length - 3];
@@ -178,7 +234,6 @@
             }
         });
 
-        // 描画終了
         const stopDrawing = (e) => {
             if (!s.drawing) return;
             if (s.pointerId !== null && e.pointerId !== undefined && e.pointerId !== s.pointerId) return;
@@ -194,6 +249,7 @@
                 s.ctx.stroke();
             }
 
+            s.ctx.globalCompositeOperation = 'source-over';
             s.drawing = false;
             s.pointerId = null;
             s.points = [];
@@ -233,6 +289,7 @@
     function clear(mode) {
         const s = state[mode];
         if (!s || !s.canvas || !s.ctx) return;
+        saveHistory(mode);
         s.ctx.save();
         s.ctx.setTransform(1, 0, 0, 1, 0, 0);
         s.ctx.clearRect(0, 0, s.canvas.width, s.canvas.height);
@@ -240,6 +297,8 @@
     }
 
     function reset(mode) {
+        const s = state[mode];
+        if (s) s.history = [];
         clear(mode);
         close(mode);
     }
@@ -265,5 +324,6 @@
         close,
         clear,
         reset,
+        undo,
     };
 })();
