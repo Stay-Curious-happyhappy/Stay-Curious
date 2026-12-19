@@ -27,6 +27,10 @@ let onCancelCallback = null;
 let isEditModeDirty = false;
 let isBeforeUnloadBound = false;
 
+// 折りたたみ状態の管理（カードUID単位）
+let expandedDetailsUids = new Set(); // 「画像・タグ・ページ・フォント」を展開中のUID
+let collapsedCardUids = new Set();   // カード自体を1行に折りたたんでいるUID
+
 function handleBeforeUnload(e) {
   if (!state.isEditingDeck || !isEditModeDirty) return;
   e.preventDefault();
@@ -37,6 +41,32 @@ function bindBeforeUnloadGuard() {
   if (isBeforeUnloadBound) return;
   window.addEventListener('beforeunload', handleBeforeUnload);
   isBeforeUnloadBound = true;
+}
+
+/**
+ * 編集モード中のみ、各カード内の個別リッチエディタツールバーを隠すスタイルを注入
+ * （上部固定の共通ツールバーを使うため）
+ */
+function ensureCompactEditorStyles() {
+  if (document.getElementById('deck-editor-compact-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'deck-editor-compact-styles';
+  style.textContent = `
+    /* 各カード内の個別ツールバーを非表示（上部固定バーに集約） */
+    #deck-edit-mode-container .rich-editor-toolbar,
+    #deck-edit-mode-container [data-role="toolbar"],
+    #deck-edit-mode-container .editor-toolbar,
+    #deck-edit-mode-container .rich-toolbar {
+      display: none !important;
+    }
+    /* エディタ本体をコンパクト＆すっきり表示 */
+    #deck-edit-mode-container [contenteditable="true"] {
+      padding: 0.4rem 0.65rem !important;
+      font-size: 0.85rem !important;
+      line-height: 1.45 !important;
+    }
+  `;
+  document.head.appendChild(style);
 }
 
 function saveDraftToSession(deckId) {
@@ -79,10 +109,6 @@ export function clearDeckEditDraft(deckId) {
   } catch {}
 }
 
-/**
- * アプリ内ページ遷移前に未保存の編集内容があるか確認するガード
- * （遷移を中止したい場合は true を返す）
- */
 export function confirmLeaveDeckEditMode() {
   if (!state.isEditingDeck || !isEditModeDirty) return false;
   const ok = confirm('編集中の未保存データがあります。このページを離れますか？（下書きは自動保存されています）');
@@ -113,191 +139,224 @@ function buildDefaultContent(cardType) {
   return { front: '', back: '', font: 'sans' };
 }
 
-/**
- * 編集画面上の現在の入力値を draftCards 配列に同期
- */
+function stripHtml(html = '') {
+  const div = document.createElement('div');
+  div.innerHTML = html || '';
+  return (div.textContent || '').trim();
+}
+
+function getCardTypeLabel(type) {
+  if (type === 'basic') return '一問一答';
+  if (type === 'three_way') return '3面';
+  if (type === 'order') return '並べ替え';
+  if (type === 'multi_element') return '複数要素';
+  if (type === 'cloze') return '穴埋め';
+  return type;
+}
+
+function getCardSummaryText(card) {
+  const c = card.content || {};
+  if (card.card_type === 'basic') {
+    return `${stripHtml(c.front) || '（空）'}  /  ${stripHtml(c.back) || '（空）'}`;
+  }
+  if (card.card_type === 'three_way') {
+    return `${stripHtml(c.a) || '（空）'} / ${stripHtml(c.b) || '（空）'} / ${stripHtml(c.c) || '（空）'}`;
+  }
+  if (card.card_type === 'order') {
+    return `${stripHtml(c.prompt) || '（問題文なし）'} → ${(c.items || []).filter(Boolean).join(' ')}`;
+  }
+  if (card.card_type === 'multi_element') {
+    return `${stripHtml(c.prompt) || '（問題文なし）'} → ${(c.answers || []).filter(Boolean).join(', ')}`;
+  }
+  if (card.card_type === 'cloze') {
+    return stripHtml(c.text) || '（空）';
+  }
+  return '';
+}
+
+function hasCardImage(card) {
+  const c = card.content || {};
+  return Boolean(c.frontImage || c.backImage || c.aImage || c.bImage || c.cImage || c.image);
+}
+
 function syncDraftFromDom() {
   const listEl = document.getElementById('deck-editor-cards-list');
   if (!listEl) return;
-
   draftCards.forEach((card, idx) => {
     const itemEl = listEl.querySelector(`[data-editor-idx="${idx}"]`);
     if (!itemEl) return;
     const uid = card._uid;
 
-    const font = document.getElementById(`ed-font-${uid}`)?.value || card.content?.font || 'sans';
-    const pageStr = document.getElementById(`ed-page-${uid}`)?.value ?? '';
-    const qNumStr = document.getElementById(`ed-qnum-${uid}`)?.value ?? '';
-    const tagsStr = document.getElementById(`ed-tags-${uid}`)?.value ?? '';
+    // 折りたたまれているカードはDOMに値が無い場合があるので存在チェックしてから上書き
+    const fontEl = document.getElementById(`ed-font-${uid}`);
+    const pageEl = document.getElementById(`ed-page-${uid}`);
+    const qNumEl = document.getElementById(`ed-qnum-${uid}`);
+    const tagsEl = document.getElementById(`ed-tags-${uid}`);
 
-    card.page_number = pageStr !== '' ? parseInt(pageStr, 10) : null;
-    card.question_number = qNumStr.trim() || null;
-    card.tags = parseTagsInput(tagsStr);
+    const font = fontEl?.value || card.content?.font || 'sans';
+    if (pageEl) card.page_number = pageEl.value !== '' ? parseInt(pageEl.value, 10) : null;
+    if (qNumEl) card.question_number = qNumEl.value.trim() || null;
+    if (tagsEl) card.tags = parseTagsInput(tagsEl.value);
 
     if (card.card_type === 'basic') {
-      const frontObj = getRichEditorValue(`ed-front-${uid}`);
-      const backObj = getRichEditorValue(`ed-back-${uid}`);
-      card.content = {
-        front: frontObj.html,
-        back: backObj.html,
-        frontImage: getPickedImageUrl(`ed-front-img-${uid}`) || null,
-        backImage: getPickedImageUrl(`ed-back-img-${uid}`) || null,
-        font
-      };
+      const frontEl = document.getElementById(`ed-front-${uid}`);
+      const backEl = document.getElementById(`ed-back-${uid}`);
+      if (frontEl || backEl) {
+        const frontObj = getRichEditorValue(`ed-front-${uid}`);
+        const backObj = getRichEditorValue(`ed-back-${uid}`);
+        card.content = {
+          ...card.content,
+          front: frontObj.html,
+          back: backObj.html,
+          frontImage: document.getElementById(`ed-front-img-${uid}`) ? (getPickedImageUrl(`ed-front-img-${uid}`) || null) : card.content?.frontImage || null,
+          backImage: document.getElementById(`ed-back-img-${uid}`) ? (getPickedImageUrl(`ed-back-img-${uid}`) || null) : card.content?.backImage || null,
+          font
+        };
+      }
     } else if (card.card_type === 'three_way') {
-      const aObj = getRichEditorValue(`ed-3way-a-${uid}`);
-      const bObj = getRichEditorValue(`ed-3way-b-${uid}`);
-      const cObj = getRichEditorValue(`ed-3way-c-${uid}`);
-      card.content = {
-        a: aObj.html,
-        b: bObj.html,
-        c: cObj.html,
-        aImage: getPickedImageUrl(`ed-3way-a-img-${uid}`) || null,
-        bImage: getPickedImageUrl(`ed-3way-b-img-${uid}`) || null,
-        cImage: getPickedImageUrl(`ed-3way-c-img-${uid}`) || null,
-        labels: {
-          a: document.getElementById(`ed-3way-la-${uid}`)?.value.trim() || '要素A',
-          b: document.getElementById(`ed-3way-lb-${uid}`)?.value.trim() || '要素B',
-          c: document.getElementById(`ed-3way-lc-${uid}`)?.value.trim() || '要素C'
-        },
-        font
-      };
+      const aEl = document.getElementById(`ed-3way-a-${uid}`);
+      if (aEl) {
+        const aObj = getRichEditorValue(`ed-3way-a-${uid}`);
+        const bObj = getRichEditorValue(`ed-3way-b-${uid}`);
+        const cObj = getRichEditorValue(`ed-3way-c-${uid}`);
+        card.content = {
+          ...card.content,
+          a: aObj.html,
+          b: bObj.html,
+          c: cObj.html,
+          aImage: document.getElementById(`ed-3way-a-img-${uid}`) ? (getPickedImageUrl(`ed-3way-a-img-${uid}`) || null) : card.content?.aImage || null,
+          bImage: document.getElementById(`ed-3way-b-img-${uid}`) ? (getPickedImageUrl(`ed-3way-b-img-${uid}`) || null) : card.content?.bImage || null,
+          cImage: document.getElementById(`ed-3way-c-img-${uid}`) ? (getPickedImageUrl(`ed-3way-c-img-${uid}`) || null) : card.content?.cImage || null,
+          labels: {
+            a: document.getElementById(`ed-3way-la-${uid}`)?.value.trim() || '要素A',
+            b: document.getElementById(`ed-3way-lb-${uid}`)?.value.trim() || '要素B',
+            c: document.getElementById(`ed-3way-lc-${uid}`)?.value.trim() || '要素C'
+          },
+          font
+        };
+      }
     } else if (card.card_type === 'order') {
-      const promptObj = getRichEditorValue(`ed-prompt-${uid}`);
-      const rawLines = document.getElementById(`ed-items-${uid}`)?.value || '';
-      card.content = {
-        prompt: promptObj.html,
-        items: rawLines.split('\n').map(s => s.trim()),
-        image: getPickedImageUrl(`ed-img-${uid}`) || null,
-        font
-      };
+      const promptEl = document.getElementById(`ed-prompt-${uid}`);
+      if (promptEl) {
+        const promptObj = getRichEditorValue(`ed-prompt-${uid}`);
+        const rawLines = document.getElementById(`ed-items-${uid}`)?.value || '';
+        card.content = {
+          ...card.content,
+          prompt: promptObj.html,
+          items: rawLines.split('\n').map(s => s.trim()),
+          image: document.getElementById(`ed-img-${uid}`) ? (getPickedImageUrl(`ed-img-${uid}`) || null) : card.content?.image || null,
+          font
+        };
+      }
     } else if (card.card_type === 'multi_element') {
-      const promptObj = getRichEditorValue(`ed-prompt-${uid}`);
-      const rawLines = document.getElementById(`ed-answers-${uid}`)?.value || '';
-      card.content = {
-        prompt: promptObj.html,
-        answers: rawLines.split('\n').map(s => s.trim()),
-        image: getPickedImageUrl(`ed-img-${uid}`) || null,
-        font
-      };
+      const promptEl = document.getElementById(`ed-prompt-${uid}`);
+      if (promptEl) {
+        const promptObj = getRichEditorValue(`ed-prompt-${uid}`);
+        const rawLines = document.getElementById(`ed-answers-${uid}`)?.value || '';
+        card.content = {
+          ...card.content,
+          prompt: promptObj.html,
+          answers: rawLines.split('\n').map(s => s.trim()),
+          image: document.getElementById(`ed-img-${uid}`) ? (getPickedImageUrl(`ed-img-${uid}`) || null) : card.content?.image || null,
+          font
+        };
+      }
     } else if (card.card_type === 'cloze') {
-      const clozeObj = getRichEditorValue(`ed-cloze-${uid}`);
-      card.content = {
-        text: clozeObj.html,
-        image: getPickedImageUrl(`ed-img-${uid}`) || null,
-        font
-      };
+      const clozeEl = document.getElementById(`ed-cloze-${uid}`);
+      if (clozeEl) {
+        const clozeObj = getRichEditorValue(`ed-cloze-${uid}`);
+        card.content = {
+          ...card.content,
+          text: clozeObj.html,
+          image: document.getElementById(`ed-img-${uid}`) ? (getPickedImageUrl(`ed-img-${uid}`) || null) : card.content?.image || null,
+          font
+        };
+      }
     }
   });
 }
 
-function renderCardEditorFields(card) {
+function renderCardEditorFields(card, showDetails) {
   const uid = card._uid;
   const c = card.content || {};
-
   if (card.card_type === 'basic') {
     return `
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">表面（問題・単語）</label>
-          ${renderRichEditorHtml({ id: `ed-front-${uid}`, initialHtml: c.front || '', placeholder: '表面を入力...', minHeightClass: 'min-h-[60px]' })}
-          ${renderImagePickerHtml({ id: `ed-front-img-${uid}`, initialUrl: c.frontImage || '', label: '表面画像' })}
+          ${renderRichEditorHtml({ id: `ed-front-${uid}`, initialHtml: c.front || '', placeholder: '表面（問題・単語）', minHeightClass: 'min-h-[38px]' })}
+          ${showDetails ? `<div class="mt-1.5">${renderImagePickerHtml({ id: `ed-front-img-${uid}`, initialUrl: c.frontImage || '', label: '表面画像' })}</div>` : ''}
         </div>
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">裏面（答え・意味）</label>
-          ${renderRichEditorHtml({ id: `ed-back-${uid}`, initialHtml: c.back || '', placeholder: '裏面を入力...', minHeightClass: 'min-h-[60px]' })}
-          ${renderImagePickerHtml({ id: `ed-back-img-${uid}`, initialUrl: c.backImage || '', label: '裏面画像' })}
+          ${renderRichEditorHtml({ id: `ed-back-${uid}`, initialHtml: c.back || '', placeholder: '裏面（答え・意味）', minHeightClass: 'min-h-[38px]' })}
+          ${showDetails ? `<div class="mt-1.5">${renderImagePickerHtml({ id: `ed-back-img-${uid}`, initialUrl: c.backImage || '', label: '裏面画像' })}</div>` : ''}
         </div>
       </div>
     `;
   }
-
   if (card.card_type === 'three_way') {
     const lb = c.labels || {};
     return `
-      <div class="space-y-2.5">
-        <div class="grid grid-cols-3 gap-2">
+      <div class="space-y-1.5">
+        ${showDetails ? `
+          <div class="grid grid-cols-3 gap-1.5">
+            <input type="text" id="ed-3way-la-${uid}" value="${escapeHtml(lb.a || '要素A')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] bg-white" placeholder="項目名A">
+            <input type="text" id="ed-3way-lb-${uid}" value="${escapeHtml(lb.b || '要素B')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] bg-white" placeholder="項目名B">
+            <input type="text" id="ed-3way-lc-${uid}" value="${escapeHtml(lb.c || '要素C')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] bg-white" placeholder="項目名C">
+          </div>
+        ` : ''}
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-1.5">
           <div>
-            <label class="block text-[11px] font-bold text-slate-500 mb-0.5">項目名A</label>
-            <input type="text" id="ed-3way-la-${uid}" value="${escapeHtml(lb.a || '要素A')}" class="w-full border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white">
+            ${renderRichEditorHtml({ id: `ed-3way-a-${uid}`, initialHtml: c.a || '', placeholder: lb.a || '要素A', minHeightClass: 'min-h-[36px]' })}
+            ${showDetails ? `<div class="mt-1">${renderImagePickerHtml({ id: `ed-3way-a-img-${uid}`, initialUrl: c.aImage || '', label: '画像A' })}</div>` : ''}
           </div>
           <div>
-            <label class="block text-[11px] font-bold text-slate-500 mb-0.5">項目名B</label>
-            <input type="text" id="ed-3way-lb-${uid}" value="${escapeHtml(lb.b || '要素B')}" class="w-full border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white">
+            ${renderRichEditorHtml({ id: `ed-3way-b-${uid}`, initialHtml: c.b || '', placeholder: lb.b || '要素B', minHeightClass: 'min-h-[36px]' })}
+            ${showDetails ? `<div class="mt-1">${renderImagePickerHtml({ id: `ed-3way-b-img-${uid}`, initialUrl: c.bImage || '', label: '画像B' })}</div>` : ''}
           </div>
           <div>
-            <label class="block text-[11px] font-bold text-slate-500 mb-0.5">項目名C</label>
-            <input type="text" id="ed-3way-lc-${uid}" value="${escapeHtml(lb.c || '要素C')}" class="w-full border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white">
-          </div>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-          <div>
-            <label class="block text-xs font-bold text-teal-700 mb-1">要素A</label>
-            ${renderRichEditorHtml({ id: `ed-3way-a-${uid}`, initialHtml: c.a || '', minHeightClass: 'min-h-[54px]' })}
-            ${renderImagePickerHtml({ id: `ed-3way-a-img-${uid}`, initialUrl: c.aImage || '', label: '画像A' })}
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-teal-700 mb-1">要素B</label>
-            ${renderRichEditorHtml({ id: `ed-3way-b-${uid}`, initialHtml: c.b || '', minHeightClass: 'min-h-[54px]' })}
-            ${renderImagePickerHtml({ id: `ed-3way-b-img-${uid}`, initialUrl: c.bImage || '', label: '画像B' })}
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-teal-700 mb-1">要素C</label>
-            ${renderRichEditorHtml({ id: `ed-3way-c-${uid}`, initialHtml: c.c || '', minHeightClass: 'min-h-[54px]' })}
-            ${renderImagePickerHtml({ id: `ed-3way-c-img-${uid}`, initialUrl: c.cImage || '', label: '画像C' })}
+            ${renderRichEditorHtml({ id: `ed-3way-c-${uid}`, initialHtml: c.c || '', placeholder: lb.c || '要素C', minHeightClass: 'min-h-[36px]' })}
+            ${showDetails ? `<div class="mt-1">${renderImagePickerHtml({ id: `ed-3way-c-img-${uid}`, initialUrl: c.cImage || '', label: '画像C' })}</div>` : ''}
           </div>
         </div>
       </div>
     `;
   }
-
   if (card.card_type === 'order') {
     const itemsText = Array.isArray(c.items) ? c.items.join('\n') : '';
     return `
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">問題文</label>
-          ${renderRichEditorHtml({ id: `ed-prompt-${uid}`, initialHtml: c.prompt || '', minHeightClass: 'min-h-[54px]' })}
-          ${renderImagePickerHtml({ id: `ed-img-${uid}`, initialUrl: c.image || '', label: '問題画像' })}
+          ${renderRichEditorHtml({ id: `ed-prompt-${uid}`, initialHtml: c.prompt || '', placeholder: '問題文（日本語訳など）', minHeightClass: 'min-h-[38px]' })}
+          ${showDetails ? `<div class="mt-1.5">${renderImagePickerHtml({ id: `ed-img-${uid}`, initialUrl: c.image || '', label: '問題画像' })}</div>` : ''}
         </div>
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">正解順（1行に1つずつ上から順に入力）</label>
-          <textarea id="ed-items-${uid}" rows="4" class="w-full border border-slate-300 rounded-xl p-2 text-xs bg-white" placeholder="要素1
-要素2
-要素3">${escapeHtml(itemsText)}</textarea>
+          <textarea id="ed-items-${uid}" rows="3" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs bg-white leading-snug" placeholder="正解順（1行に1つずつ）">${escapeHtml(itemsText)}</textarea>
         </div>
       </div>
     `;
   }
-
   if (card.card_type === 'multi_element') {
     const ansText = Array.isArray(c.answers) ? c.answers.join('\n') : '';
     return `
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">問題文</label>
-          ${renderRichEditorHtml({ id: `ed-prompt-${uid}`, initialHtml: c.prompt || '', minHeightClass: 'min-h-[54px]' })}
-          ${renderImagePickerHtml({ id: `ed-img-${uid}`, initialUrl: c.image || '', label: '問題画像' })}
+          ${renderRichEditorHtml({ id: `ed-prompt-${uid}`, initialHtml: c.prompt || '', placeholder: '問題文', minHeightClass: 'min-h-[38px]' })}
+          ${showDetails ? `<div class="mt-1.5">${renderImagePickerHtml({ id: `ed-img-${uid}`, initialUrl: c.image || '', label: '問題画像' })}</div>` : ''}
         </div>
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">正解要素（1行に1つずつ・順不同で完答）</label>
-          <textarea id="ed-answers-${uid}" rows="4" class="w-full border border-slate-300 rounded-xl p-2 text-xs bg-white" placeholder="答え1
-答え2">${escapeHtml(ansText)}</textarea>
+          <textarea id="ed-answers-${uid}" rows="3" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs bg-white leading-snug" placeholder="正解要素（1行に1つ・順不同）">${escapeHtml(ansText)}</textarea>
         </div>
       </div>
     `;
   }
-
   if (card.card_type === 'cloze') {
     return `
       <div>
-        <label class="block text-xs font-bold text-slate-600 mb-1">穴埋め文章（空欄部分を <code class="bg-slate-100 px-1 rounded text-indigo-600">{{答え}}</code> で囲む）</label>
-        ${renderRichEditorHtml({ id: `ed-cloze-${uid}`, initialHtml: c.text || '', minHeightClass: 'min-h-[68px]' })}
-        ${renderImagePickerHtml({ id: `ed-img-${uid}`, initialUrl: c.image || '', label: '図表・参考画像' })}
+        ${renderRichEditorHtml({ id: `ed-cloze-${uid}`, initialHtml: c.text || '', placeholder: '穴埋め文章（空欄を {{答え}} で囲む）', minHeightClass: 'min-h-[42px]' })}
+        ${showDetails ? `<div class="mt-1.5">${renderImagePickerHtml({ id: `ed-img-${uid}`, initialUrl: c.image || '', label: '図表・参考画像' })}</div>` : ''}
       </div>
     `;
   }
-
   return '';
 }
 
@@ -309,9 +368,9 @@ function renderEditorCardsList() {
 
   if (draftCards.length === 0) {
     listEl.innerHTML = `
-      <div class="bg-white p-8 rounded-2xl border-2 border-dashed border-slate-300 text-center space-y-2">
+      <div class="bg-white p-6 rounded-2xl border-2 border-dashed border-slate-300 text-center space-y-1">
         <p class="text-sm font-bold text-slate-600">カードがまだありません</p>
-        <p class="text-xs text-slate-400">下の「＋ カードを追加」ボタンから新しいカードを作成できます。</p>
+        <p class="text-xs text-slate-400">下の「＋ 一問一答を追加」などからカードを作成できます。</p>
       </div>
     `;
     return;
@@ -321,8 +380,20 @@ function renderEditorCardsList() {
 
   listEl.innerHTML = draftCards.map((card, idx) => {
     const uid = card._uid;
+    const isCollapsed = collapsedCardUids.has(uid);
+    const showDetails = expandedDetailsUids.has(uid);
     const currentFont = card.content?.font || 'sans';
     const cardTags = Array.isArray(card.tags) ? card.tags : [];
+    const hasImg = hasCardImage(card);
+
+    // 閉じているときに見えるメタ情報バッジ
+    const metaBadges = [
+      hasImg ? `<span class="text-[10px] font-bold px-1.5 py-0.2 rounded bg-sky-50 text-sky-700 border border-sky-200">🖼画像</span>` : '',
+      card.page_number !== null && card.page_number !== undefined ? `<span class="text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-100 text-slate-600">P.${card.page_number}</span>` : '',
+      card.question_number ? `<span class="text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-100 text-slate-600">${escapeHtml(card.question_number)}</span>` : '',
+      ...cardTags.slice(0, 2).map(t => `<span class="text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700">#${escapeHtml(t)}</span>`),
+      cardTags.length > 2 ? `<span class="text-[10px] text-slate-400">+${cardTags.length - 2}</span>` : ''
+    ].filter(Boolean).join('');
 
     const tagSuggestionsHtml = existingDeckTags.length > 0
       ? `
@@ -332,7 +403,7 @@ function renderEditorCardsList() {
             const hasTag = cardTags.includes(t);
             return `
               <button type="button" data-action="toggle-card-tag" data-idx="${idx}" data-tag="${escapeHtml(t)}"
-                class="text-[10px] font-bold px-2 py-0.5 rounded-full border transition ${
+                class="text-[10px] font-bold px-1.5 py-0.5 rounded-full border transition ${
                   hasTag
                     ? 'bg-indigo-600 text-white border-indigo-600'
                     : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-indigo-400'
@@ -347,63 +418,95 @@ function renderEditorCardsList() {
 
     return `
       <div data-editor-idx="${idx}" data-editor-uid="${uid}"
-        class="deck-editor-card-row bg-white rounded-2xl border-2 border-slate-200/90 shadow-2xs transition-all">
-        <!-- カード上部バー -->
-        <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200/80 rounded-t-2xl flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <span class="drag-handle cursor-grab active:cursor-grabbing select-none px-1.5 py-1 rounded-lg hover:bg-slate-200/80 text-slate-400 hover:text-slate-700 font-bold text-sm"
-              title="ここをドラッグして順番を入れ替え">⋮⋮</span>
-            <span class="text-xs font-extrabold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-full">
+        class="deck-editor-card-row bg-white rounded-xl border border-slate-200/90 shadow-2xs transition-all">
+        <!-- コンパクト上部バー -->
+        <div class="px-2.5 py-1.5 bg-slate-50/90 ${isCollapsed ? 'rounded-xl' : 'border-b border-slate-100 rounded-t-xl'} flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0 flex-1">
+            <span class="drag-handle cursor-grab active:cursor-grabbing select-none px-1 py-0.5 rounded hover:bg-slate-200/80 text-slate-400 hover:text-slate-700 font-bold text-xs shrink-0"
+              title="ドラッグして順番を入れ替え">⋮⋮</span>
+            <button type="button" data-action="toggle-collapse" data-idx="${idx}"
+              class="text-xs font-extrabold text-slate-500 hover:text-indigo-700 px-1 shrink-0" title="${isCollapsed ? '展開する' : '折りたたむ'}">
+              ${isCollapsed ? '▸' : '▾'}
+            </button>
+            <span class="text-[11px] font-extrabold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.2 rounded-full shrink-0">
               #${idx + 1}
             </span>
-            <select data-action="change-type" data-idx="${idx}"
-              class="text-xs font-bold border border-slate-300 rounded-lg px-2 py-1 bg-white text-slate-700">
-              <option value="basic" ${card.card_type === 'basic' ? 'selected' : ''}>一問一答</option>
-              <option value="three_way" ${card.card_type === 'three_way' ? 'selected' : ''}>3面カード</option>
-              <option value="order" ${card.card_type === 'order' ? 'selected' : ''}>並べ替え</option>
-              <option value="multi_element" ${card.card_type === 'multi_element' ? 'selected' : ''}>複数要素</option>
-              <option value="cloze" ${card.card_type === 'cloze' ? 'selected' : ''}>穴埋め</option>
-            </select>
-            <select id="ed-font-${uid}" class="text-xs border border-slate-300 rounded-lg px-2 py-1 bg-white text-slate-600">
-              ${FONT_OPTIONS.map(f => `<option value="${f.id}" ${currentFont === f.id ? 'selected' : ''}>${f.label}</option>`).join('')}
-            </select>
+            ${isCollapsed ? `
+              <button type="button" data-action="toggle-collapse" data-idx="${idx}"
+                class="flex items-center gap-2 min-w-0 flex-1 text-left">
+                <span class="text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-200/70 text-slate-600 shrink-0">${getCardTypeLabel(card.card_type)}</span>
+                <span class="text-xs font-semibold text-slate-700 truncate">${escapeHtml(getCardSummaryText(card))}</span>
+              </button>
+            ` : `
+              <select data-action="change-type" data-idx="${idx}"
+                class="text-[11px] font-bold border border-slate-300 rounded-md px-1.5 py-0.5 bg-white text-slate-700 shrink-0">
+                <option value="basic" ${card.card_type === 'basic' ? 'selected' : ''}>一問一答</option>
+                <option value="three_way" ${card.card_type === 'three_way' ? 'selected' : ''}>3面</option>
+                <option value="order" ${card.card_type === 'order' ? 'selected' : ''}>並べ替え</option>
+                <option value="multi_element" ${card.card_type === 'multi_element' ? 'selected' : ''}>複数要素</option>
+                <option value="cloze" ${card.card_type === 'cloze' ? 'selected' : ''}>穴埋め</option>
+              </select>
+              <div class="hidden sm:flex items-center gap-1 flex-wrap min-w-0">
+                ${metaBadges}
+              </div>
+            `}
           </div>
-          <div class="flex items-center gap-1">
+
+          <div class="flex items-center gap-1 shrink-0">
+            ${!isCollapsed ? `
+              <button type="button" data-action="toggle-details" data-idx="${idx}"
+                class="px-2 py-0.5 rounded-md text-[11px] font-bold border transition ${
+                  showDetails
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-indigo-50 hover:text-indigo-700'
+                }" title="画像・ページ番号・問題番号・タグ・フォント">
+                ⚙ 詳細
+              </button>
+            ` : ''}
             <button type="button" data-action="move-up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''}
-              class="px-2 py-1 rounded-lg text-xs font-bold border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-30 text-slate-600" title="1つ上へ">↑</button>
+              class="px-1.5 py-0.5 rounded-md text-[11px] font-bold border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-30 text-slate-600" title="1つ上へ">↑</button>
             <button type="button" data-action="move-down" data-idx="${idx}" ${idx === draftCards.length - 1 ? 'disabled' : ''}
-              class="px-2 py-1 rounded-lg text-xs font-bold border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-30 text-slate-600" title="1つ下へ">↓</button>
+              class="px-1.5 py-0.5 rounded-md text-[11px] font-bold border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-30 text-slate-600" title="1つ下へ">↓</button>
             <button type="button" data-action="insert-below" data-idx="${idx}"
-              class="px-2.5 py-1 rounded-lg text-xs font-bold border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700" title="この下にカードを挿入">＋ 挿入</button>
+              class="px-1.5 py-0.5 rounded-md text-[11px] font-bold border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700" title="この下にカードを挿入">＋</button>
             <button type="button" data-action="delete" data-idx="${idx}"
-              class="px-2.5 py-1 rounded-lg text-xs font-bold border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 ml-1" title="このカードを削除">🗑</button>
+              class="px-1.5 py-0.5 rounded-md text-[11px] font-bold border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600" title="このカードを削除">🗑</button>
           </div>
         </div>
 
-        <!-- カード編集フォーム本体 -->
-        <div class="p-4 space-y-3">
-          ${renderCardEditorFields(card)}
+        <!-- カード編集フォーム本体（折りたたまれていないときのみ表示） -->
+        ${!isCollapsed ? `
+          <div class="p-2.5 space-y-2">
+            ${renderCardEditorFields(card, showDetails)}
 
-          <!-- ページ番号・問題番号・区切りタグ -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-slate-100">
-            <div>
-              <label class="block text-[11px] font-semibold text-slate-500 mb-0.5">📖 ページ番号 (任意)</label>
-              <input type="number" id="ed-page-${uid}" value="${card.page_number !== null && card.page_number !== undefined ? card.page_number : ''}"
-                class="w-full border border-slate-300 rounded-lg px-2.5 py-1 text-xs bg-white" placeholder="例: 42">
-            </div>
-            <div>
-              <label class="block text-[11px] font-semibold text-slate-500 mb-0.5">🔢 問題番号 (任意)</label>
-              <input type="text" id="ed-qnum-${uid}" value="${card.question_number ? escapeHtml(card.question_number) : ''}"
-                class="w-full border border-slate-300 rounded-lg px-2.5 py-1 text-xs bg-white" placeholder="例: 問3-(2)">
-            </div>
-            <div class="col-span-2">
-              <label class="block text-[11px] font-semibold text-slate-500 mb-0.5">🏷️ 区切り・タグ（カンマやスペース区切りで複数可）</label>
-              <input type="text" id="ed-tags-${uid}" value="${escapeHtml(cardTags.join(', '))}"
-                class="w-full border border-slate-300 rounded-lg px-2.5 py-1 text-xs bg-white" placeholder="例: 第1章, 重要, 中間テスト">
-              ${tagSuggestionsHtml}
-            </div>
+            ${showDetails ? `
+              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-slate-100">
+                <div>
+                  <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">フォント</label>
+                  <select id="ed-font-${uid}" class="w-full text-[11px] border border-slate-300 rounded-md px-1.5 py-1 bg-white text-slate-700">
+                    ${FONT_OPTIONS.map(f => `<option value="${f.id}" ${currentFont === f.id ? 'selected' : ''}>${f.label}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">📖 ページ</label>
+                  <input type="number" id="ed-page-${uid}" value="${card.page_number !== null && card.page_number !== undefined ? card.page_number : ''}"
+                    class="w-full border border-slate-300 rounded-md px-2 py-1 text-[11px] bg-white" placeholder="例: 42">
+                </div>
+                <div>
+                  <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">🔢 問題番号</label>
+                  <input type="text" id="ed-qnum-${uid}" value="${card.question_number ? escapeHtml(card.question_number) : ''}"
+                    class="w-full border border-slate-300 rounded-md px-2 py-1 text-[11px] bg-white" placeholder="例: 問3">
+                </div>
+                <div class="col-span-2">
+                  <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">🏷️ タグ（カンマ区切り）</label>
+                  <input type="text" id="ed-tags-${uid}" value="${escapeHtml(cardTags.join(', '))}"
+                    class="w-full border border-slate-300 rounded-md px-2 py-1 text-[11px] bg-white" placeholder="例: 第1章, 重要">
+                  ${tagSuggestionsHtml}
+                </div>
+              </div>
+            ` : ''}
           </div>
-        </div>
+        ` : ''}
       </div>
     `;
   }).join('');
@@ -423,7 +526,6 @@ function bindDragAndDropEvents(listEl) {
         row.setAttribute('draggable', 'true');
       });
     }
-
     row.addEventListener('dragstart', (e) => {
       draggingIndex = idx;
       row.classList.add('opacity-50', 'border-indigo-500');
@@ -432,7 +534,6 @@ function bindDragAndDropEvents(listEl) {
         e.dataTransfer.setData('text/plain', String(idx));
       }
     });
-
     row.addEventListener('dragend', () => {
       row.removeAttribute('draggable');
       row.classList.remove('opacity-50', 'border-indigo-500');
@@ -441,17 +542,14 @@ function bindDragAndDropEvents(listEl) {
       });
       draggingIndex = null;
     });
-
     row.addEventListener('dragover', (e) => {
       e.preventDefault();
       if (draggingIndex === null || draggingIndex === idx) return;
       row.classList.add('ring-2', 'ring-indigo-500');
     });
-
     row.addEventListener('dragleave', () => {
       row.classList.remove('ring-2', 'ring-indigo-500');
     });
-
     row.addEventListener('drop', (e) => {
       e.preventDefault();
       row.classList.remove('ring-2', 'ring-indigo-500');
@@ -464,12 +562,6 @@ function bindDragAndDropEvents(listEl) {
       if (state.currentDeck?.id) saveDraftToSession(state.currentDeck.id);
     });
   });
-}
-
-function stripHtml(html = '') {
-  const div = document.createElement('div');
-  div.innerHTML = html;
-  return (div.textContent || '').trim();
 }
 
 function validateCardBeforeSave(card, indexNum) {
@@ -505,20 +597,16 @@ function validateCardBeforeSave(card, indexNum) {
 
 async function saveAllEdits() {
   if (!state.currentDeck || !state.isDeckOwner) return;
-
   const titleInput = document.getElementById('deck-editor-title-input');
   const textbookInput = document.getElementById('deck-editor-textbook-input');
   const newTitle = titleInput?.value.trim() || '';
   const newTextbook = textbookInput?.value.trim() || null;
-
   if (!newTitle) {
     alert('単語帳のタイトルを入力してください。');
     titleInput?.focus();
     return;
   }
-
   syncDraftFromDom();
-
   for (let i = 0; i < draftCards.length; i++) {
     const errMsg = validateCardBeforeSave(draftCards[i], i + 1);
     if (errMsg) {
@@ -526,13 +614,11 @@ async function saveAllEdits() {
       return;
     }
   }
-
   const saveBtns = document.querySelectorAll('.deck-editor-save-btn');
   saveBtns.forEach(b => {
     b.disabled = true;
     b.textContent = '保存中...';
   });
-
   try {
     const deckId = state.currentDeck.id;
     const cardsPayload = draftCards.map(card => ({
@@ -543,7 +629,6 @@ async function saveAllEdits() {
       question_number: card.question_number ?? null,
       tags: Array.isArray(card.tags) ? card.tags : []
     }));
-
     const { error } = await supabaseClient.rpc('save_deck_edits_batch', {
       p_deck_id: deckId,
       p_title: newTitle,
@@ -551,9 +636,7 @@ async function saveAllEdits() {
       p_deleted_ids: deletedCardIds,
       p_cards: cardsPayload
     });
-
     if (error) throw error;
-
     clearDeckEditDraft(deckId);
     trackRecentAccess('decks', deckId);
     invalidateGlobalSearchCache();
@@ -570,20 +653,15 @@ async function saveAllEdits() {
   }
 }
 
-/**
- * 単語帳（セット）を完全に削除する
- */
 async function deleteCurrentDeck() {
   if (!state.currentDeck || !state.isDeckOwner) return;
   const title = state.currentDeck.title || 'この単語帳';
   if (!confirm(`「${title}」を完全に削除しますか？\n含まれるカードや学習履歴も削除され、元に戻せません。`)) return;
-
   const delBtn = document.getElementById('deck-editor-delete-deck-btn');
   if (delBtn) {
     delBtn.disabled = true;
     delBtn.textContent = '削除中...';
   }
-
   const deckId = state.currentDeck.id;
   try {
     await Promise.all([
@@ -592,10 +670,8 @@ async function deleteCurrentDeck() {
       supabaseClient.from('saved_decks').delete().eq('deck_id', deckId),
       supabaseClient.from('cards').delete().eq('deck_id', deckId)
     ]);
-
     const { error } = await supabaseClient.from('decks').delete().eq('id', deckId);
     if (error) throw error;
-
     clearDeckEditDraft(deckId);
     state.currentDeck = null;
     invalidateGlobalSearchCache();
@@ -614,20 +690,34 @@ async function deleteCurrentDeck() {
 }
 
 /**
- * 編集モード画面を開く（?deck=xxx&mode=edit）
+ * 共通ツールバーからの装飾コマンド実行
  */
+function applySharedFormatCommand(cmd, value = null) {
+  const active = document.activeElement;
+  if (!active || !active.isContentEditable) {
+    alert('装飾したいテキストを選択（または入力欄をタップ）してからボタンを押してください。');
+    return;
+  }
+  if (cmd === 'foreColor' || cmd === 'hiliteColor') {
+    document.execCommand(cmd, false, value);
+  } else {
+    document.execCommand(cmd, false, null);
+  }
+  active.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved = null, onCancel = null } = {}) {
   if (!deck || !state.isDeckOwner) return;
-
+  ensureCompactEditorStyles();
   bindBeforeUnloadGuard();
   onSavedCallback = onSaved;
   onCancelCallback = onCancel;
   state.isEditingDeck = true;
+  expandedDetailsUids.clear();
+  collapsedCardUids.clear();
 
-  // 未保存の自動下書きがあれば復元する
   const savedDraft = loadDraftFromSession(deck.id);
   const hasRestoredDraft = Boolean(savedDraft && Array.isArray(savedDraft.draftCards));
-
   if (hasRestoredDraft) {
     deletedCardIds = Array.isArray(savedDraft.deletedCardIds) ? savedDraft.deletedCardIds : [];
     draftCards = savedDraft.draftCards.map((c) => ({
@@ -656,78 +746,87 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
   document.getElementById('deck-view-mode-container')?.classList.add('hidden');
   const editContainer = document.getElementById('deck-edit-mode-container');
   if (!editContainer) return;
-
   editContainer.classList.remove('hidden');
+
   editContainer.innerHTML = `
-    <!-- 編集モード ヘッダーバー -->
-    <div class="sticky top-14 z-20 bg-white/95 backdrop-blur-xs p-4 rounded-2xl shadow-md border-2 border-indigo-200 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-2.5 flex-wrap">
-        <span class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-extrabold">✎ 編集モード</span>
-        <span class="text-xs font-bold text-slate-600">カード数: <strong id="deck-editor-card-count" class="text-slate-900">${draftCards.length}枚</strong></span>
-        ${hasRestoredDraft ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">📝 下書きを復元しました</span>' : ''}
-        <span class="hidden sm:inline text-[11px] text-slate-400">※「⋮⋮」をドラッグして順番を変更できます</span>
+    <!-- 編集モード 上部固定ヘッダー＋共通リッチテキストツールバー -->
+    <div class="sticky top-14 z-20 bg-white/95 backdrop-blur-xs rounded-2xl shadow-md border-2 border-indigo-200 overflow-hidden">
+      <div class="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-xs font-extrabold">✎ 編集</span>
+          <span class="text-xs font-bold text-slate-600"><strong id="deck-editor-card-count" class="text-slate-900">${draftCards.length}枚</strong></span>
+          ${hasRestoredDraft ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">📝 下書き復元</span>' : ''}
+          <button type="button" id="deck-editor-collapse-all-btn"
+            class="text-[11px] font-bold px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition">
+            すべて折りたたむ
+          </button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" id="deck-editor-cancel-btn"
+            class="px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition">
+            キャンセル
+          </button>
+          <button type="button"
+            class="deck-editor-save-btn px-4 py-1.5 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+            ✓ 保存して完了
+          </button>
+        </div>
       </div>
-      <div class="flex items-center gap-2">
-        <button type="button" id="deck-editor-cancel-btn"
-          class="px-4 py-2 rounded-xl text-xs font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition">
-          キャンセル
-        </button>
-        <button type="button"
-          class="deck-editor-save-btn px-5 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
-          ✓ 保存して完了
-        </button>
+
+      <!-- 画面上部固定の共通装飾ツールバー -->
+      <div id="deck-editor-shared-toolbar" class="px-3.5 py-1.5 bg-slate-50 flex flex-wrap items-center gap-1 text-xs">
+        <span class="text-[10px] font-bold text-slate-400 mr-1 hidden sm:inline">選択文字を装飾:</span>
+        <button type="button" data-fmt-cmd="bold" class="shared-fmt-btn px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-indigo-50 font-black text-slate-800" title="太字">B</button>
+        <button type="button" data-fmt-cmd="italic" class="shared-fmt-btn px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-indigo-50 italic font-serif text-slate-800" title="斜体">I</button>
+        <button type="button" data-fmt-cmd="underline" class="shared-fmt-btn px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-indigo-50 underline text-slate-800" title="下線">U</button>
+        <span class="w-px h-4 bg-slate-300 mx-0.5"></span>
+        <button type="button" data-fmt-cmd="foreColor" data-fmt-val="#dc2626" class="shared-fmt-btn px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-rose-50 font-bold text-rose-600" title="赤文字">A</button>
+        <button type="button" data-fmt-cmd="foreColor" data-fmt-val="#2563eb" class="shared-fmt-btn px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-blue-50 font-bold text-blue-600" title="青文字">A</button>
+        <button type="button" data-fmt-cmd="foreColor" data-fmt-val="#059669" class="shared-fmt-btn px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-emerald-50 font-bold text-emerald-600" title="緑文字">A</button>
+        <span class="w-px h-4 bg-slate-300 mx-0.5"></span>
+        <button type="button" data-fmt-cmd="hiliteColor" data-fmt-val="#fef08a" class="shared-fmt-btn px-2 py-1 rounded-md border border-amber-200 bg-amber-100 hover:bg-amber-200 font-bold text-amber-900" title="黄マーカー">マーカー</button>
+        <button type="button" data-fmt-cmd="removeFormat" class="shared-fmt-btn px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-slate-500 ml-auto text-[11px] font-bold" title="書式クリア">クリア</button>
       </div>
     </div>
 
-    <!-- タイトル・教科書名の編集 -->
-    <div class="bg-white p-5 rounded-2xl shadow-2xs border border-slate-200/80 space-y-3">
-      <div class="flex items-center justify-between gap-2">
-        <h3 class="text-sm font-extrabold text-slate-800">📘 単語帳タイトル・基本情報</h3>
-        <button type="button" id="deck-editor-delete-deck-btn"
-          class="text-xs font-bold px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition">
-          🗑 この単語帳を削除
-        </button>
-      </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">タイトル <span class="text-rose-500">*</span></label>
+    <!-- タイトル・教科書名の編集（コンパクト） -->
+    <div class="bg-white p-3.5 rounded-2xl shadow-2xs border border-slate-200/80">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+        <div class="md:col-span-5">
+          <label class="block text-[11px] font-bold text-slate-500 mb-0.5">タイトル <span class="text-rose-500">*</span></label>
           <input type="text" id="deck-editor-title-input" value="${escapeHtml(initialTitle)}"
-            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             placeholder="単語帳のタイトル">
         </div>
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">教科書名・カテゴリ（任意）</label>
+        <div class="md:col-span-4">
+          <label class="block text-[11px] font-bold text-slate-500 mb-0.5">教科書名・カテゴリ（任意）</label>
           <input type="text" id="deck-editor-textbook-input" value="${escapeHtml(initialTextbook)}"
-            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             placeholder="例: ターゲット1900 / 世界史B">
+        </div>
+        <div class="md:col-span-3 flex justify-end">
+          <button type="button" id="deck-editor-delete-deck-btn"
+            class="text-xs font-bold px-3 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition w-full md:w-auto">
+            🗑 この単語帳を削除
+          </button>
         </div>
       </div>
     </div>
 
-    <!-- カード一覧（ドラッグ並び替え＆直接編集） -->
-    <div id="deck-editor-cards-list" class="space-y-3"></div>
+    <!-- カード一覧（コンパクト＋折りたたみ＋ドラッグ並び替え） -->
+    <div id="deck-editor-cards-list" class="space-y-2"></div>
 
     <!-- 下部アクション（カード追加＆保存） -->
-    <div class="bg-white p-4 rounded-2xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-2">
-        <button type="button" data-add-card-type="basic" class="deck-editor-add-btn px-3.5 py-2 rounded-xl text-xs font-extrabold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition">
-          ＋ 一問一答を追加
-        </button>
-        <button type="button" data-add-card-type="three_way" class="deck-editor-add-btn px-3 py-2 rounded-xl text-xs font-bold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 transition">
-          ＋ 3面カード
-        </button>
-        <button type="button" data-add-card-type="order" class="deck-editor-add-btn px-3 py-2 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition">
-          ＋ 並べ替え
-        </button>
-        <button type="button" data-add-card-type="multi_element" class="deck-editor-add-btn px-3 py-2 rounded-xl text-xs font-bold bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 transition">
-          ＋ 複数要素
-        </button>
-        <button type="button" data-add-card-type="cloze" class="deck-editor-add-btn px-3 py-2 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition">
-          ＋ 穴埋め
-        </button>
+    <div class="bg-white p-3 rounded-2xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button type="button" data-add-card-type="basic" class="deck-editor-add-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition">＋ 一問一答</button>
+        <button type="button" data-add-card-type="three_way" class="deck-editor-add-btn px-2.5 py-1.5 rounded-xl text-xs font-bold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 transition">＋ 3面</button>
+        <button type="button" data-add-card-type="order" class="deck-editor-add-btn px-2.5 py-1.5 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition">＋ 並べ替え</button>
+        <button type="button" data-add-card-type="multi_element" class="deck-editor-add-btn px-2.5 py-1.5 rounded-xl text-xs font-bold bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 transition">＋ 複数要素</button>
+        <button type="button" data-add-card-type="cloze" class="deck-editor-add-btn px-2.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition">＋ 穴埋め</button>
       </div>
       <button type="button"
-        class="deck-editor-save-btn px-6 py-2.5 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+        class="deck-editor-save-btn px-5 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
         ✓ 保存して完了
       </button>
     </div>
@@ -735,7 +834,32 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
 
   renderEditorCardsList();
 
-  // 入力・変更のたびに自動で sessionStorage に下書きをバックアップ
+  // 共通ツールバーのイベント（mousedownでフォーカスを奪わない）
+  editContainer.querySelectorAll('.shared-fmt-btn').forEach(btn => {
+    btn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      const cmd = btn.dataset.fmtCmd;
+      const val = btn.dataset.fmtVal || null;
+      applySharedFormatCommand(cmd, val);
+    });
+  });
+
+  // すべて折りたたむ / すべて展開
+  const collapseAllBtn = document.getElementById('deck-editor-collapse-all-btn');
+  collapseAllBtn?.addEventListener('click', () => {
+    syncDraftFromDom();
+    const shouldCollapseAll = collapsedCardUids.size < draftCards.length;
+    if (shouldCollapseAll) {
+      draftCards.forEach(c => collapsedCardUids.add(c._uid));
+      collapseAllBtn.textContent = 'すべて展開';
+    } else {
+      collapsedCardUids.clear();
+      collapseAllBtn.textContent = 'すべて折りたたむ';
+    }
+    renderEditorCardsList();
+  });
+
+  // 自動下書き保存
   let draftSaveTimer = null;
   const scheduleDraftSave = () => {
     isEditModeDirty = true;
@@ -751,9 +875,23 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
     if (!btn) return;
     const action = btn.dataset.action;
     const idx = Number(btn.dataset.idx);
+    const card = draftCards[idx];
+    if (!card) return;
+
     syncDraftFromDom();
 
-    if (action === 'move-up' && idx > 0) {
+    if (action === 'toggle-collapse') {
+      if (collapsedCardUids.has(card._uid)) collapsedCardUids.delete(card._uid);
+      else collapsedCardUids.add(card._uid);
+      if (collapseAllBtn) {
+        collapseAllBtn.textContent = collapsedCardUids.size === draftCards.length ? 'すべて展開' : 'すべて折りたたむ';
+      }
+      renderEditorCardsList();
+    } else if (action === 'toggle-details') {
+      if (expandedDetailsUids.has(card._uid)) expandedDetailsUids.delete(card._uid);
+      else expandedDetailsUids.add(card._uid);
+      renderEditorCardsList();
+    } else if (action === 'move-up' && idx > 0) {
       [draftCards[idx - 1], draftCards[idx]] = [draftCards[idx], draftCards[idx - 1]];
       renderEditorCardsList();
       saveDraftToSession(deck.id);
@@ -762,31 +900,32 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
       renderEditorCardsList();
       saveDraftToSession(deck.id);
     } else if (action === 'insert-below') {
-      const prevType = draftCards[idx]?.card_type || 'basic';
+      const prevType = card.card_type || 'basic';
       draftCards.splice(idx + 1, 0, {
         id: null,
         _uid: createTempId(),
         card_type: prevType,
         content: buildDefaultContent(prevType),
-        page_number: draftCards[idx]?.page_number ?? null,
+        page_number: card.page_number ?? null,
         question_number: null,
-        tags: [...(draftCards[idx]?.tags || [])]
+        tags: [...(card.tags || [])]
       });
       renderEditorCardsList();
       saveDraftToSession(deck.id);
     } else if (action === 'toggle-card-tag') {
       const tag = btn.dataset.tag;
-      if (tag && draftCards[idx]) {
-        const cur = new Set(draftCards[idx].tags || []);
+      if (tag) {
+        const cur = new Set(card.tags || []);
         if (cur.has(tag)) cur.delete(tag);
         else cur.add(tag);
-        draftCards[idx].tags = [...cur];
+        card.tags = [...cur];
         renderEditorCardsList();
         saveDraftToSession(deck.id);
       }
     } else if (action === 'delete') {
-      const target = draftCards[idx];
-      if (target?.id) deletedCardIds.push(target.id);
+      if (card.id) deletedCardIds.push(card.id);
+      expandedDetailsUids.delete(card._uid);
+      collapsedCardUids.delete(card._uid);
       draftCards.splice(idx, 1);
       renderEditorCardsList();
       saveDraftToSession(deck.id);
@@ -829,9 +968,7 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
   editContainer.querySelectorAll('.deck-editor-save-btn').forEach((btn) => {
     btn.addEventListener('click', saveAllEdits);
   });
-
   document.getElementById('deck-editor-delete-deck-btn')?.addEventListener('click', deleteCurrentDeck);
-
   document.getElementById('deck-editor-cancel-btn')?.addEventListener('click', () => {
     if (!confirm('編集中の内容を破棄して閲覧モードに戻りますか？')) return;
     clearDeckEditDraft(deck.id);
@@ -840,12 +977,11 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
   });
 }
 
-/**
- * 編集モードを終了して閲覧モードに戻す
- */
 export function exitDeckEditMode(skipPushState = false) {
   state.isEditingDeck = false;
   isEditModeDirty = false;
+  expandedDetailsUids.clear();
+  collapsedCardUids.clear();
   const editContainer = document.getElementById('deck-edit-mode-container');
   if (editContainer) {
     editContainer.classList.add('hidden');
