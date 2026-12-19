@@ -52,13 +52,9 @@ function ensureCompactEditorStyles() {
   const style = document.createElement('style');
   style.id = 'deck-editor-compact-styles';
   style.textContent = `
-    /* 各カード内の個別ツールバー（太字・斜体・色など）を完全に非表示 */
-    #deck-edit-mode-container .rich-editor-toolbar,
-    #deck-edit-mode-container [data-role="toolbar"],
-    #deck-edit-mode-container .editor-toolbar,
-    #deck-edit-mode-container .rich-toolbar,
-    #deck-edit-mode-container .rich-editor-wrap > div:first-child:has(button),
-    #deck-edit-mode-container .rich-editor > div:first-child:has(button) {
+    /* 各カード内の個別ツールバー（クラス名不問・buttonを持つ兄弟div）を完全に非表示 */
+    #deck-edit-mode-container .deck-editor-card-row div:has(> [contenteditable="true"]) > div:not([contenteditable="true"]):has(button),
+    #deck-edit-mode-container .deck-editor-card-row div:has(> [contenteditable="true"]) > div:first-child:not([contenteditable="true"]) {
       display: none !important;
     }
     /* エディタ本体をコンパクト＆すっきり表示 */
@@ -66,6 +62,8 @@ function ensureCompactEditorStyles() {
       padding: 0.4rem 0.65rem !important;
       font-size: 0.85rem !important;
       line-height: 1.45 !important;
+      border-top-left-radius: 0.5rem !important;
+      border-top-right-radius: 0.5rem !important;
     }
   `;
   document.head.appendChild(style);
