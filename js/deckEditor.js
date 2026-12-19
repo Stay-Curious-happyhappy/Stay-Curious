@@ -28,7 +28,7 @@ let isEditModeDirty = false;
 let isBeforeUnloadBound = false;
 
 // 折りたたみ状態の管理（カードUID単位）
-let expandedDetailsUids = new Set(); // 「画像・タグ・ページ・フォント」を展開中のUID
+let expandedDetailsUids = new Set(); // 「ページ・問題番号・タグ・フォント」を展開中のUID
 let collapsedCardUids = new Set();   // カード自体を1行に折りたたんでいるUID
 
 function handleBeforeUnload(e) {
@@ -44,7 +44,7 @@ function bindBeforeUnloadGuard() {
 }
 
 /**
- * 編集モード中のみ、各カード内の個別リッチエディタツールバーを隠すスタイルを注入
+ * 編集モード中のみ、各カード内の個別リッチエディタツールバーを非表示にするスタイルを注入
  * （上部固定の共通ツールバーを使うため）
  */
 function ensureCompactEditorStyles() {
@@ -52,11 +52,13 @@ function ensureCompactEditorStyles() {
   const style = document.createElement('style');
   style.id = 'deck-editor-compact-styles';
   style.textContent = `
-    /* 各カード内の個別ツールバーを非表示（上部固定バーに集約） */
+    /* 各カード内の個別ツールバー（太字・斜体・色など）を完全に非表示 */
     #deck-edit-mode-container .rich-editor-toolbar,
     #deck-edit-mode-container [data-role="toolbar"],
     #deck-edit-mode-container .editor-toolbar,
-    #deck-edit-mode-container .rich-toolbar {
+    #deck-edit-mode-container .rich-toolbar,
+    #deck-edit-mode-container .rich-editor-wrap > div:first-child:has(button),
+    #deck-edit-mode-container .rich-editor > div:first-child:has(button) {
       display: none !important;
     }
     /* エディタ本体をコンパクト＆すっきり表示 */
@@ -187,7 +189,6 @@ function syncDraftFromDom() {
     if (!itemEl) return;
     const uid = card._uid;
 
-    // 折りたたまれているカードはDOMに値が無い場合があるので存在チェックしてから上書き
     const fontEl = document.getElementById(`ed-font-${uid}`);
     const pageEl = document.getElementById(`ed-page-${uid}`);
     const qNumEl = document.getElementById(`ed-qnum-${uid}`);
@@ -228,9 +229,9 @@ function syncDraftFromDom() {
           bImage: document.getElementById(`ed-3way-b-img-${uid}`) ? (getPickedImageUrl(`ed-3way-b-img-${uid}`) || null) : card.content?.bImage || null,
           cImage: document.getElementById(`ed-3way-c-img-${uid}`) ? (getPickedImageUrl(`ed-3way-c-img-${uid}`) || null) : card.content?.cImage || null,
           labels: {
-            a: document.getElementById(`ed-3way-la-${uid}`)?.value.trim() || '要素A',
-            b: document.getElementById(`ed-3way-lb-${uid}`)?.value.trim() || '要素B',
-            c: document.getElementById(`ed-3way-lc-${uid}`)?.value.trim() || '要素C'
+            a: document.getElementById(`ed-3way-la-${uid}`)?.value.trim() || card.content?.labels?.a || '要素A',
+            b: document.getElementById(`ed-3way-lb-${uid}`)?.value.trim() || card.content?.labels?.b || '要素B',
+            c: document.getElementById(`ed-3way-lc-${uid}`)?.value.trim() || card.content?.labels?.c || '要素C'
           },
           font
         };
@@ -284,11 +285,11 @@ function renderCardEditorFields(card, showDetails) {
       <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
         <div>
           ${renderRichEditorHtml({ id: `ed-front-${uid}`, initialHtml: c.front || '', placeholder: '表面（問題・単語）', minHeightClass: 'min-h-[38px]' })}
-          ${showDetails ? `<div class="mt-1.5">${renderImagePickerHtml({ id: `ed-front-img-${uid}`, initialUrl: c.frontImage || '', label: '表面画像' })}</div>` : ''}
+          <div class="mt-1">${renderImagePickerHtml({ id: `ed-front-img-${uid}`, initialUrl: c.frontImage || '', label: '表面画像' })}</div>
         </div>
         <div>
           ${renderRichEditorHtml({ id: `ed-back-${uid}`, initialHtml: c.back || '', placeholder: '裏面（答え・意味）', minHeightClass: 'min-h-[38px]' })}
-          ${showDetails ? `<div class="mt-1.5">${renderImagePickerHtml({ id: `ed-back-img-${uid}`, initialUrl: c.backImage || '', label: '裏面画像' })}</div>` : ''}
+          <div class="mt-1">${renderImagePickerHtml({ id: `ed-back-img-${uid}`, initialUrl: c.backImage || '', label: '裏面画像' })}</div>
         </div>
       </div>
     `;
@@ -307,15 +308,15 @@ function renderCardEditorFields(card, showDetails) {
         <div class="grid grid-cols-1 md:grid-cols-3 gap-1.5">
           <div>
             ${renderRichEditorHtml({ id: `ed-3way-a-${uid}`, initialHtml: c.a || '', placeholder: lb.a || '要素A', minHeightClass: 'min-h-[36px]' })}
-            ${showDetails ? `<div class="mt-1">${renderImagePickerHtml({ id: `ed-3way-a-img-${uid}`, initialUrl: c.aImage || '', label: '画像A' })}</div>` : ''}
+            <div class="mt-1">${renderImagePickerHtml({ id: `ed-3way-a-img-${uid}`, initialUrl: c.aImage || '', label: '画像A' })}</div>
           </div>
           <div>
             ${renderRichEditorHtml({ id: `ed-3way-b-${uid}`, initialHtml: c.b || '', placeholder: lb.b || '要素B', minHeightClass: 'min-h-[36px]' })}
-            ${showDetails ? `<div class="mt-1">${renderImagePickerHtml({ id: `ed-3way-b-img-${uid}`, initialUrl: c.bImage || '', label: '画像B' })}</div>` : ''}
+            <div class="mt-1">${renderImagePickerHtml({ id: `ed-3way-b-img-${uid}`, initialUrl: c.bImage || '', label: '画像B' })}</div>
           </div>
           <div>
             ${renderRichEditorHtml({ id: `ed-3way-c-${uid}`, initialHtml: c.c || '', placeholder: lb.c || '要素C', minHeightClass: 'min-h-[36px]' })}
-            ${showDetails ? `<div class="mt-1">${renderImagePickerHtml({ id: `ed-3way-c-img-${uid}`, initialUrl: c.cImage || '', label: '画像C' })}</div>` : ''}
+            <div class="mt-1">${renderImagePickerHtml({ id: `ed-3way-c-img-${uid}`, initialUrl: c.cImage || '', label: '画像C' })}</div>
           </div>
         </div>
       </div>
@@ -327,7 +328,7 @@ function renderCardEditorFields(card, showDetails) {
       <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
         <div>
           ${renderRichEditorHtml({ id: `ed-prompt-${uid}`, initialHtml: c.prompt || '', placeholder: '問題文（日本語訳など）', minHeightClass: 'min-h-[38px]' })}
-          ${showDetails ? `<div class="mt-1.5">${renderImagePickerHtml({ id: `ed-img-${uid}`, initialUrl: c.image || '', label: '問題画像' })}</div>` : ''}
+          <div class="mt-1">${renderImagePickerHtml({ id: `ed-img-${uid}`, initialUrl: c.image || '', label: '問題画像' })}</div>
         </div>
         <div>
           <textarea id="ed-items-${uid}" rows="3" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs bg-white leading-snug" placeholder="正解順（1行に1つずつ）">${escapeHtml(itemsText)}</textarea>
@@ -341,7 +342,7 @@ function renderCardEditorFields(card, showDetails) {
       <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
         <div>
           ${renderRichEditorHtml({ id: `ed-prompt-${uid}`, initialHtml: c.prompt || '', placeholder: '問題文', minHeightClass: 'min-h-[38px]' })}
-          ${showDetails ? `<div class="mt-1.5">${renderImagePickerHtml({ id: `ed-img-${uid}`, initialUrl: c.image || '', label: '問題画像' })}</div>` : ''}
+          <div class="mt-1">${renderImagePickerHtml({ id: `ed-img-${uid}`, initialUrl: c.image || '', label: '問題画像' })}</div>
         </div>
         <div>
           <textarea id="ed-answers-${uid}" rows="3" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs bg-white leading-snug" placeholder="正解要素（1行に1つ・順不同）">${escapeHtml(ansText)}</textarea>
@@ -353,7 +354,7 @@ function renderCardEditorFields(card, showDetails) {
     return `
       <div>
         ${renderRichEditorHtml({ id: `ed-cloze-${uid}`, initialHtml: c.text || '', placeholder: '穴埋め文章（空欄を {{答え}} で囲む）', minHeightClass: 'min-h-[42px]' })}
-        ${showDetails ? `<div class="mt-1.5">${renderImagePickerHtml({ id: `ed-img-${uid}`, initialUrl: c.image || '', label: '図表・参考画像' })}</div>` : ''}
+        <div class="mt-1">${renderImagePickerHtml({ id: `ed-img-${uid}`, initialUrl: c.image || '', label: '図表・参考画像' })}</div>
       </div>
     `;
   }
@@ -370,7 +371,7 @@ function renderEditorCardsList() {
     listEl.innerHTML = `
       <div class="bg-white p-6 rounded-2xl border-2 border-dashed border-slate-300 text-center space-y-1">
         <p class="text-sm font-bold text-slate-600">カードがまだありません</p>
-        <p class="text-xs text-slate-400">下の「＋ 一問一答を追加」などからカードを作成できます。</p>
+        <p class="text-xs text-slate-400">下の「＋ 一問一答」などからカードを作成できます。</p>
       </div>
     `;
     return;
@@ -453,16 +454,6 @@ function renderEditorCardsList() {
           </div>
 
           <div class="flex items-center gap-1 shrink-0">
-            ${!isCollapsed ? `
-              <button type="button" data-action="toggle-details" data-idx="${idx}"
-                class="px-2 py-0.5 rounded-md text-[11px] font-bold border transition ${
-                  showDetails
-                    ? 'bg-indigo-600 text-white border-indigo-600'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-indigo-50 hover:text-indigo-700'
-                }" title="画像・ページ番号・問題番号・タグ・フォント">
-                ⚙ 詳細
-              </button>
-            ` : ''}
             <button type="button" data-action="move-up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''}
               class="px-1.5 py-0.5 rounded-md text-[11px] font-bold border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-30 text-slate-600" title="1つ上へ">↑</button>
             <button type="button" data-action="move-down" data-idx="${idx}" ${idx === draftCards.length - 1 ? 'disabled' : ''}
@@ -476,7 +467,7 @@ function renderEditorCardsList() {
 
         <!-- カード編集フォーム本体（折りたたまれていないときのみ表示） -->
         ${!isCollapsed ? `
-          <div class="p-2.5 space-y-2">
+          <div class="px-2.5 pt-2 pb-1.5 space-y-2">
             ${renderCardEditorFields(card, showDetails)}
 
             ${showDetails ? `
@@ -505,6 +496,18 @@ function renderEditorCardsList() {
                 </div>
               </div>
             ` : ''}
+
+            <!-- 右下のコンパクト詳細開閉ボタン（↓ / ↑） -->
+            <div class="flex justify-end pt-0.5">
+              <button type="button" data-action="toggle-details" data-idx="${idx}"
+                class="w-6 h-5 flex items-center justify-center rounded-md text-[11px] font-extrabold border transition ${
+                  showDetails
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-slate-50 text-slate-400 border-slate-200 hover:bg-indigo-50 hover:text-indigo-600'
+                }" title="${showDetails ? '詳細を閉じる' : '詳細を開く（ページ・問題番号・タグ・フォント）'}">
+                ${showDetails ? '↑' : '↓'}
+              </button>
+            </div>
           </div>
         ` : ''}
       </div>
