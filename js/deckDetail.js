@@ -38,6 +38,53 @@ let activeCardFilterMode = 'all';
 let isCurrentDeckLiked = false;
 let currentDeckLikesCount = 0;
 
+/**
+ * カード毎編集（インラインフォーム）でも各入力欄内の個別ツールバーを隠し、
+ * 上部共通ツールバー＋コンパクト表示にするCSSを注入
+ */
+function ensureInlineCardEditorStyles() {
+  if (document.getElementById('deck-detail-inline-editor-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'deck-detail-inline-editor-styles';
+  style.textContent = `
+    /* インライン編集フォーム内の個別ツールバー（クラス名不問・buttonを持つ兄弟div）を完全に非表示 */
+    [id^="card-edit-form-"] .rich-editor-toolbar,
+    [id^="card-edit-form-"] [data-role="toolbar"],
+    [id^="card-edit-form-"] .editor-toolbar,
+    [id^="card-edit-form-"] .rich-toolbar,
+    [id^="card-edit-form-"] div:has(> [contenteditable="true"]) > div:not([contenteditable="true"]):has(button),
+    [id^="card-edit-form-"] div:has(> [contenteditable="true"]) > div:first-child:not([contenteditable="true"]) {
+      display: none !important;
+    }
+    /* エディタ本体をコンパクト＆すっきり表示 */
+    [id^="card-edit-form-"] [contenteditable="true"] {
+      padding: 0.4rem 0.65rem !important;
+      font-size: 0.85rem !important;
+      line-height: 1.45 !important;
+      border-top-left-radius: 0.5rem !important;
+      border-top-right-radius: 0.5rem !important;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+/**
+ * インライン共通ツールバーからの装飾コマンド実行
+ */
+function applyInlineFormatCommand(cmd, value = null) {
+  const active = document.activeElement;
+  if (!active || !active.isContentEditable) {
+    alert('装飾したいテキストを選択（または入力欄をタップ）してからボタンを押してください。');
+    return;
+  }
+  if (cmd === 'foreColor' || cmd === 'hiliteColor') {
+    document.execCommand(cmd, false, value);
+  } else {
+    document.execCommand(cmd, false, null);
+  }
+  active.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 function updateLikeButtonUI() {
   const btn = document.getElementById('toggle-like-deck-btn');
   const icon = document.getElementById('like-deck-icon');
@@ -152,8 +199,6 @@ function switchDeckToolTab(tabId) {
 function ensureDeckBestRecordsSlot() {
   let slot = document.getElementById('deck-best-records-slot');
   if (slot) return slot;
-
-  // HTMLにスロットが未配置の場合は統計ボックスの直後に自動生成
   const statAnchor = document.getElementById('stat-total-cards')?.closest('.grid');
   if (statAnchor && statAnchor.parentElement) {
     slot = document.createElement('div');
@@ -162,7 +207,6 @@ function ensureDeckBestRecordsSlot() {
     statAnchor.insertAdjacentElement('afterend', slot);
     return slot;
   }
-
   const cardsListEl = document.getElementById('cards-list');
   if (cardsListEl && cardsListEl.parentElement) {
     slot = document.createElement('div');
@@ -171,7 +215,6 @@ function ensureDeckBestRecordsSlot() {
     cardsListEl.parentElement.insertBefore(slot, cardsListEl);
     return slot;
   }
-
   return null;
 }
 
@@ -391,13 +434,10 @@ export async function loadCardsAndStats(deckId) {
   const cardsListEl = document.getElementById('cards-list');
   cardsListEl.innerHTML = '<p class="text-slate-500 text-sm">カードと学習履歴を読み込み中...</p>';
   await loadUserStarredCards();
-
-  // テストモードの自己ベスト記録を非同期描画
   const bestRecordsSlot = ensureDeckBestRecordsSlot();
   if (bestRecordsSlot) {
     renderTargetBestRecordsPanel(bestRecordsSlot, { targetType: 'deck', targetId: deckId });
   }
-
   let { data: cards, error } = await supabaseClient
     .from('cards')
     .select('*')
@@ -505,6 +545,8 @@ function updateStatsUI(totalAttempts, totalCorrect, weakCount) {
 }
 
 export function initDeckDetailEvents() {
+  ensureInlineCardEditorStyles();
+
   const drawer = document.getElementById('deck-tools-drawer');
   document.getElementById('toggle-deck-tools-btn')?.addEventListener('click', () => {
     const isCurrentlyOpen = drawer && !drawer.classList.contains('hidden');
@@ -589,6 +631,7 @@ export function initDeckDetailEvents() {
   });
   initImportExportEvents(loadCardsAndStats);
   window.openDeck = openDeck;
+
   window.toggleDeckClassShare = async function(deckId, classId, currentlyShared) {
     if (!state.currentUser) return;
     if (currentlyShared) {
@@ -598,6 +641,7 @@ export function initDeckDetailEvents() {
     }
     await renderDeckClassShareToggles(deckId);
   };
+
   window.toggleDeckFolder = async function(deckId, folderId, currentlyInFolder) {
     if (!state.currentUser) return;
     if (currentlyInFolder) {
@@ -607,6 +651,7 @@ export function initDeckDetailEvents() {
     }
     await renderDeckFolderToggles(deckId);
   };
+
   window.deleteCard = async function(cardId) {
     if (!state.isDeckOwner || !confirm('このカードを削除しますか？')) return;
     const { error } = await supabaseClient.from('cards').delete().eq('id', cardId);
@@ -616,6 +661,7 @@ export function initDeckDetailEvents() {
       await loadCardsAndStats(state.currentDeck.id);
     }
   };
+
   window.toggleInlineEditTag = function(cardId, tag) {
     const input = document.getElementById(`edit-tags-${cardId}`);
     if (!input) return;
@@ -624,7 +670,25 @@ export function initDeckDetailEvents() {
     else cur.add(tag);
     input.value = [...cur].join(', ');
   };
+
+  // インライン詳細パネル（↓ / ↑）の開閉
+  window.toggleInlineEditDetails = function(cardId) {
+    const panel = document.getElementById(`edit-details-panel-${cardId}`);
+    const btn = document.getElementById(`edit-details-toggle-${cardId}`);
+    const labelsPanel = document.getElementById(`edit-3way-labels-panel-${cardId}`);
+    if (!panel || !btn) return;
+    const isHidden = panel.classList.toggle('hidden');
+    if (labelsPanel) labelsPanel.classList.toggle('hidden', isHidden);
+    btn.textContent = isHidden ? '↓' : '↑';
+    btn.title = isHidden ? '詳細を開く（ページ・問題番号・タグ・フォント）' : '詳細を閉じる';
+    btn.className = isHidden
+      ? 'w-7 h-7 shrink-0 flex items-center justify-center rounded-md text-[11px] font-extrabold border transition bg-slate-50 text-slate-400 border-slate-200 hover:bg-indigo-50 hover:text-indigo-600'
+      : 'w-7 h-7 shrink-0 flex items-center justify-center rounded-md text-[11px] font-extrabold border transition bg-indigo-600 text-white border-indigo-600';
+  };
+
+  // コンパクト化したカード毎インライン編集フォーム
   window.openEditCard = function(cardId) {
+    ensureInlineCardEditorStyles();
     if (!state.isDeckOwner) return;
     const card = state.currentCards.find(c => c.id === cardId);
     const formBox = document.getElementById(`card-edit-form-${cardId}`);
@@ -633,89 +697,98 @@ export function initDeckDetailEvents() {
       formBox.classList.add('hidden');
       return;
     }
-    const currentFont = card.content?.font || 'sans';
-    const fontSelectHtml = `
-      <div class="flex items-center justify-end gap-2">
-        <label class="text-[11px] text-slate-500">フォント:</label>
-        <select id="edit-font-${cardId}" class="border rounded px-2 py-1 text-xs bg-white">
-          ${FONT_OPTIONS.map(f => `<option value="${f.id}" ${currentFont === f.id ? 'selected' : ''}>${f.label}</option>`).join('')}
-        </select>
+
+    const detailsToggleBtnHtml = `
+      <button type="button" id="edit-details-toggle-${cardId}" onclick="window.toggleInlineEditDetails('${cardId}')"
+        class="w-7 h-7 shrink-0 flex items-center justify-center rounded-md text-[11px] font-extrabold border transition bg-slate-50 text-slate-400 border-slate-200 hover:bg-indigo-50 hover:text-indigo-600"
+        title="詳細を開く（ページ・問題番号・タグ・フォント）">
+        ↓
+      </button>
+    `;
+
+    // 画像挿入ボタンと ↓ ボタンを同じ1行・同じ高さで並べるヘルパー
+    const renderBottomBar = (pickerHtml) => `
+      <div class="mt-1.5 flex items-center justify-between gap-2 min-h-[28px]">
+        <div class="flex-1 min-w-0">${pickerHtml}</div>
+        ${detailsToggleBtnHtml}
       </div>
     `;
+
+    const currentFont = card.content?.font || 'sans';
     let fieldsHtml = '';
     if (card.card_type === 'basic') {
       fieldsHtml = `
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">表面</label>
-          ${renderRichEditorHtml({ id: `edit-front-${cardId}`, initialHtml: card.content.front, minHeightClass: 'min-h-[56px]' })}
-          ${renderImagePickerHtml({ id: `edit-front-img-${cardId}`, initialUrl: card.content.frontImage || '', label: '表面の画像を添付' })}
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">裏面</label>
-          ${renderRichEditorHtml({ id: `edit-back-${cardId}`, initialHtml: card.content.back, minHeightClass: 'min-h-[56px]' })}
-          ${renderImagePickerHtml({ id: `edit-back-img-${cardId}`, initialUrl: card.content.backImage || '', label: '裏面の画像を添付' })}
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+          <div>
+            ${renderRichEditorHtml({ id: `edit-front-${cardId}`, initialHtml: card.content.front, placeholder: '表面（問題・単語）', minHeightClass: 'min-h-[38px]' })}
+            <div class="mt-1.5 min-h-[28px] flex items-center">${renderImagePickerHtml({ id: `edit-front-img-${cardId}`, initialUrl: card.content.frontImage || '', label: '表面画像' })}</div>
+          </div>
+          <div>
+            ${renderRichEditorHtml({ id: `edit-back-${cardId}`, initialHtml: card.content.back, placeholder: '裏面（答え・意味）', minHeightClass: 'min-h-[38px]' })}
+            ${renderBottomBar(renderImagePickerHtml({ id: `edit-back-img-${cardId}`, initialUrl: card.content.backImage || '', label: '裏面画像' }))}
+          </div>
         </div>
       `;
     } else if (card.card_type === 'three_way') {
       const lb = card.content.labels || {};
       fieldsHtml = `
-        <div class="grid grid-cols-3 gap-2">
-          <div>
-            <label class="block text-[11px] text-slate-500 mb-0.5">項目名A</label>
-            <input type="text" id="edit-3way-label-a-${cardId}" value="${escapeHtml(lb.a || '要素A')}" class="w-full border rounded px-2 py-1 text-xs bg-white">
+        <div class="space-y-1.5">
+          <div id="edit-3way-labels-panel-${cardId}" class="hidden grid grid-cols-3 gap-1.5">
+            <input type="text" id="edit-3way-label-a-${cardId}" value="${escapeHtml(lb.a || '要素A')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] bg-white" placeholder="項目名A">
+            <input type="text" id="edit-3way-label-b-${cardId}" value="${escapeHtml(lb.b || '要素B')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] bg-white" placeholder="項目名B">
+            <input type="text" id="edit-3way-label-c-${cardId}" value="${escapeHtml(lb.c || '要素C')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] bg-white" placeholder="項目名C">
           </div>
-          <div>
-            <label class="block text-[11px] text-slate-500 mb-0.5">項目名B</label>
-            <input type="text" id="edit-3way-label-b-${cardId}" value="${escapeHtml(lb.b || '要素B')}" class="w-full border rounded px-2 py-1 text-xs bg-white">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-1.5">
+            <div>
+              ${renderRichEditorHtml({ id: `edit-3way-a-${cardId}`, initialHtml: card.content.a, placeholder: lb.a || '要素A', minHeightClass: 'min-h-[36px]' })}
+              <div class="mt-1.5 min-h-[28px] flex items-center">${renderImagePickerHtml({ id: `edit-3way-a-img-${cardId}`, initialUrl: card.content.aImage || '', label: '画像A' })}</div>
+            </div>
+            <div>
+              ${renderRichEditorHtml({ id: `edit-3way-b-${cardId}`, initialHtml: card.content.b, placeholder: lb.b || '要素B', minHeightClass: 'min-h-[36px]' })}
+              <div class="mt-1.5 min-h-[28px] flex items-center">${renderImagePickerHtml({ id: `edit-3way-b-img-${cardId}`, initialUrl: card.content.bImage || '', label: '画像B' })}</div>
+            </div>
+            <div>
+              ${renderRichEditorHtml({ id: `edit-3way-c-${cardId}`, initialHtml: card.content.c, placeholder: lb.c || '要素C', minHeightClass: 'min-h-[36px]' })}
+              ${renderBottomBar(renderImagePickerHtml({ id: `edit-3way-c-img-${cardId}`, initialUrl: card.content.cImage || '', label: '画像C' }))}
+            </div>
           </div>
-          <div>
-            <label class="block text-[11px] text-slate-500 mb-0.5">項目名C</label>
-            <input type="text" id="edit-3way-label-c-${cardId}" value="${escapeHtml(lb.c || '要素C')}" class="w-full border rounded px-2 py-1 text-xs bg-white">
-          </div>
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-teal-700 mb-1">要素A</label>
-          ${renderRichEditorHtml({ id: `edit-3way-a-${cardId}`, initialHtml: card.content.a, minHeightClass: 'min-h-[48px]' })}
-          ${renderImagePickerHtml({ id: `edit-3way-a-img-${cardId}`, initialUrl: card.content.aImage || '', label: '要素Aの画像' })}
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-teal-700 mb-1">要素B</label>
-          ${renderRichEditorHtml({ id: `edit-3way-b-${cardId}`, initialHtml: card.content.b, minHeightClass: 'min-h-[48px]' })}
-          ${renderImagePickerHtml({ id: `edit-3way-b-img-${cardId}`, initialUrl: card.content.bImage || '', label: '要素Bの画像' })}
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-teal-700 mb-1">要素C</label>
-          ${renderRichEditorHtml({ id: `edit-3way-c-${cardId}`, initialHtml: card.content.c, minHeightClass: 'min-h-[48px]' })}
-          ${renderImagePickerHtml({ id: `edit-3way-c-img-${cardId}`, initialUrl: card.content.cImage || '', label: '要素Cの画像' })}
         </div>
       `;
     } else if (card.card_type === 'order') {
       fieldsHtml = `
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">問題文</label>
-          ${renderRichEditorHtml({ id: `edit-prompt-${cardId}`, initialHtml: card.content.prompt, minHeightClass: 'min-h-[44px]' })}
-          ${renderImagePickerHtml({ id: `edit-img-${cardId}`, initialUrl: card.content.image || '', label: '問題画像を添付' })}
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+          <div>
+            ${renderRichEditorHtml({ id: `edit-prompt-${cardId}`, initialHtml: card.content.prompt, placeholder: '問題文', minHeightClass: 'min-h-[38px]' })}
+            <div class="mt-1.5 min-h-[28px] flex items-center">${renderImagePickerHtml({ id: `edit-img-${cardId}`, initialUrl: card.content.image || '', label: '問題画像' })}</div>
+          </div>
+          <div class="flex flex-col">
+            <textarea id="edit-items-${cardId}" rows="3" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs bg-white leading-snug" placeholder="正解順（1行に1つずつ）">${escapeHtml(card.content.items.join('\n'))}</textarea>
+            <div class="mt-1.5 min-h-[28px] flex items-center justify-end">${detailsToggleBtnHtml}</div>
+          </div>
         </div>
-        <div><label class="block text-xs font-bold text-slate-600 mb-1">正解順（1行に1つずつ）</label><textarea id="edit-items-${cardId}" rows="3" class="w-full border rounded p-2 text-sm bg-white">${escapeHtml(card.content.items.join('\n'))}</textarea></div>
       `;
     } else if (card.card_type === 'multi_element') {
       fieldsHtml = `
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">問題文</label>
-          ${renderRichEditorHtml({ id: `edit-prompt-${cardId}`, initialHtml: card.content.prompt, minHeightClass: 'min-h-[44px]' })}
-          ${renderImagePickerHtml({ id: `edit-img-${cardId}`, initialUrl: card.content.image || '', label: '問題画像を添付' })}
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+          <div>
+            ${renderRichEditorHtml({ id: `edit-prompt-${cardId}`, initialHtml: card.content.prompt, placeholder: '問題文', minHeightClass: 'min-h-[38px]' })}
+            <div class="mt-1.5 min-h-[28px] flex items-center">${renderImagePickerHtml({ id: `edit-img-${cardId}`, initialUrl: card.content.image || '', label: '問題画像' })}</div>
+          </div>
+          <div class="flex flex-col">
+            <textarea id="edit-answers-${cardId}" rows="3" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs bg-white leading-snug" placeholder="正解要素（1行に1つ・順不同）">${escapeHtml(card.content.answers.join('\n'))}</textarea>
+            <div class="mt-1.5 min-h-[28px] flex items-center justify-end">${detailsToggleBtnHtml}</div>
+          </div>
         </div>
-        <div><label class="block text-xs font-bold text-slate-600 mb-1">正解要素（1行に1つずつ）</label><textarea id="edit-answers-${cardId}" rows="3" class="w-full border rounded p-2 text-sm bg-white">${escapeHtml(card.content.answers.join('\n'))}</textarea></div>
       `;
     } else if (card.card_type === 'cloze') {
       fieldsHtml = `
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">穴埋め文章（{{語句}} で空欄指定）</label>
-          ${renderRichEditorHtml({ id: `edit-cloze-${cardId}`, initialHtml: card.content.text, minHeightClass: 'min-h-[64px]' })}
-          ${renderImagePickerHtml({ id: `edit-img-${cardId}`, initialUrl: card.content.image || '', label: '図表・参考画像を添付' })}
+          ${renderRichEditorHtml({ id: `edit-cloze-${cardId}`, initialHtml: card.content.text, placeholder: '穴埋め文章（{{語句}} で空欄指定）', minHeightClass: 'min-h-[42px]' })}
+          ${renderBottomBar(renderImagePickerHtml({ id: `edit-img-${cardId}`, initialUrl: card.content.image || '', label: '図表・参考画像' }))}
         </div>
       `;
     }
+
     const existingDeckTags = collectUniqueTags(state.currentCards);
     const cardTags = Array.isArray(card.tags) ? card.tags : [];
     const tagQuickChips = existingDeckTags.length > 0
@@ -724,45 +797,81 @@ export function initDeckDetailEvents() {
           <span class="text-[10px] text-slate-400">既存タグ:</span>
           ${existingDeckTags.map(t => `
             <button type="button" onclick="window.toggleInlineEditTag('${cardId}', '${escapeHtml(t)}')"
-              class="text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-300 bg-white text-slate-600 hover:border-indigo-400">
+              class="text-[10px] font-bold px-1.5 py-0.5 rounded-full border border-slate-300 bg-white text-slate-600 hover:border-indigo-400">
               +${escapeHtml(t)}
             </button>
           `).join('')}
         </div>
       `
       : '';
+
     formBox.innerHTML = `
-      ${fontSelectHtml}
-      ${fieldsHtml}
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <div>
-          <label class="block text-[11px] text-slate-500 mb-0.5">📖 ページ番号</label>
-          <input type="number" id="edit-page-${cardId}" value="${card.page_number !== null && card.page_number !== undefined ? card.page_number : ''}" class="w-full border rounded p-1.5 text-xs bg-white">
+      <div class="space-y-2">
+        <!-- 共通装飾ツールバー（インライン編集用） -->
+        <div class="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg flex flex-wrap items-center gap-1 text-xs">
+          <span class="text-[10px] font-bold text-slate-400 mr-1 hidden sm:inline">装飾:</span>
+          <button type="button" data-inline-fmt-cmd="bold" class="inline-fmt-btn px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-indigo-50 font-black text-slate-800" title="太字">B</button>
+          <button type="button" data-inline-fmt-cmd="italic" class="inline-fmt-btn px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-indigo-50 italic font-serif text-slate-800" title="斜体">I</button>
+          <button type="button" data-inline-fmt-cmd="underline" class="inline-fmt-btn px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-indigo-50 underline text-slate-800" title="下線">U</button>
+          <span class="w-px h-4 bg-slate-300 mx-0.5"></span>
+          <button type="button" data-inline-fmt-cmd="foreColor" data-inline-fmt-val="#dc2626" class="inline-fmt-btn px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-rose-50 font-bold text-rose-600" title="赤文字">A</button>
+          <button type="button" data-inline-fmt-cmd="foreColor" data-inline-fmt-val="#2563eb" class="inline-fmt-btn px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-blue-50 font-bold text-blue-600" title="青文字">A</button>
+          <button type="button" data-inline-fmt-cmd="foreColor" data-inline-fmt-val="#059669" class="inline-fmt-btn px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-emerald-50 font-bold text-emerald-600" title="緑文字">A</button>
+          <span class="w-px h-4 bg-slate-300 mx-0.5"></span>
+          <button type="button" data-inline-fmt-cmd="hiliteColor" data-inline-fmt-val="#fef08a" class="inline-fmt-btn px-2 py-0.5 rounded border border-amber-200 bg-amber-100 hover:bg-amber-200 font-bold text-amber-900" title="黄マーカー">マーカー</button>
+          <button type="button" data-inline-fmt-cmd="removeFormat" class="inline-fmt-btn px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-500 ml-auto text-[11px] font-bold" title="書式クリア">クリア</button>
         </div>
-        <div>
-          <label class="block text-[11px] text-slate-500 mb-0.5">🔢 問題番号</label>
-          <input type="text" id="edit-qnum-${cardId}" value="${card.question_number ? escapeHtml(card.question_number) : ''}" class="w-full border rounded p-1.5 text-xs bg-white">
+
+        ${fieldsHtml}
+
+        <!-- 折りたたみ詳細エリア（フォント・ページ番号・問題番号・タグ） -->
+        <div id="edit-details-panel-${cardId}" class="hidden grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-slate-100">
+          <div>
+            <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">フォント</label>
+            <select id="edit-font-${cardId}" class="w-full text-[11px] border border-slate-300 rounded-md px-1.5 py-1 bg-white text-slate-700">
+              ${FONT_OPTIONS.map(f => `<option value="${f.id}" ${currentFont === f.id ? 'selected' : ''}>${f.label}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">📖 ページ</label>
+            <input type="number" id="edit-page-${cardId}" value="${card.page_number !== null && card.page_number !== undefined ? card.page_number : ''}" class="w-full border border-slate-300 rounded-md px-2 py-1 text-[11px] bg-white" placeholder="例: 42">
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">🔢 問題番号</label>
+            <input type="text" id="edit-qnum-${cardId}" value="${card.question_number ? escapeHtml(card.question_number) : ''}" class="w-full border border-slate-300 rounded-md px-2 py-1 text-[11px] bg-white" placeholder="例: 問3">
+          </div>
+          <div class="col-span-2">
+            <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">🏷️ タグ（カンマ区切り可）</label>
+            <input type="text" id="edit-tags-${cardId}" value="${escapeHtml(cardTags.join(', '))}" placeholder="例: 第1章, 重要" class="w-full border border-slate-300 rounded-md px-2 py-1 text-[11px] bg-white">
+            ${tagQuickChips}
+          </div>
         </div>
-        <div class="col-span-2">
-          <label class="block text-[11px] text-slate-500 mb-0.5">🏷️ 区切り・タグ（カンマ区切り可）</label>
-          <input type="text" id="edit-tags-${cardId}" value="${escapeHtml(cardTags.join(', '))}" placeholder="例: 第1章, 重要" class="w-full border rounded p-1.5 text-xs bg-white">
-          ${tagQuickChips}
+
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="document.getElementById('card-edit-form-${cardId}').classList.add('hidden')" class="text-xs bg-white border border-slate-300 text-slate-600 px-3 py-1 rounded-lg font-semibold">キャンセル</button>
+          <button type="button" onclick="window.saveEditedCard('${cardId}')" class="text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-1 rounded-lg font-bold">✓ 変更を保存</button>
         </div>
-      </div>
-      <div class="flex justify-end gap-2 pt-1">
-        <button type="button" onclick="document.getElementById('card-edit-form-${cardId}').classList.add('hidden')" class="text-xs bg-white border border-slate-300 text-slate-600 px-3 py-1.5 rounded font-semibold">キャンセル</button>
-        <button type="button" onclick="window.saveEditedCard('${cardId}')" class="text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-1.5 rounded font-bold">変更を保存</button>
       </div>
     `;
+
     formBox.classList.remove('hidden');
     bindRichEditors(formBox);
     bindImagePickers(formBox);
+
+    // 共通ツールバーのイベント（mousedownで選択範囲を保持）
+    formBox.querySelectorAll('.inline-fmt-btn').forEach(btn => {
+      btn.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        applyInlineFormatCommand(btn.dataset.inlineFmtCmd, btn.dataset.inlineFmtVal || null);
+      });
+    });
   };
+
   window.saveEditedCard = async function(cardId) {
     if (!state.isDeckOwner || !state.currentDeck) return;
     const card = state.currentCards.find(c => c.id === cardId);
     if (!card) return;
-    const font = document.getElementById(`edit-font-${cardId}`)?.value || 'sans';
+    const font = document.getElementById(`edit-font-${cardId}`)?.value || card.content?.font || 'sans';
     let newContent = null;
     if (card.card_type === 'basic') {
       const frontObj = getRichEditorValue(`edit-front-${cardId}`);
@@ -783,9 +892,9 @@ export function initDeckDetailEvents() {
       if ((!aObj.text && !aImage) || (!bObj.text && !bImage) || (!cObj.text && !cImage)) {
         return alert('要素A・要素B・要素Cの3つすべてに文字または画像を入力してください');
       }
-      const labelA = document.getElementById(`edit-3way-label-a-${cardId}`)?.value.trim() || '要素A';
-      const labelB = document.getElementById(`edit-3way-label-b-${cardId}`)?.value.trim() || '要素B';
-      const labelC = document.getElementById(`edit-3way-label-c-${cardId}`)?.value.trim() || '要素C';
+      const labelA = document.getElementById(`edit-3way-label-a-${cardId}`)?.value.trim() || card.content?.labels?.a || '要素A';
+      const labelB = document.getElementById(`edit-3way-label-b-${cardId}`)?.value.trim() || card.content?.labels?.b || '要素B';
+      const labelC = document.getElementById(`edit-3way-label-c-${cardId}`)?.value.trim() || card.content?.labels?.c || '要素C';
       newContent = {
         a: aObj.html,
         b: bObj.html,
@@ -814,10 +923,12 @@ export function initDeckDetailEvents() {
       if (!clozeObj.text || [...clozeObj.text.matchAll(/\{\{(.+?)\}\}/g)].length === 0) return alert('空欄部分を {{答え}} で囲んでください');
       newContent = { text: clozeObj.html, image, font };
     }
-    const pageStr = document.getElementById(`edit-page-${cardId}`).value;
-    const pageVal = pageStr !== '' ? parseInt(pageStr, 10) : null;
-    const qNumVal = document.getElementById(`edit-qnum-${cardId}`).value.trim() || null;
-    const tagsVal = parseTagsInput(document.getElementById(`edit-tags-${cardId}`)?.value || '');
+    const pageStr = document.getElementById(`edit-page-${cardId}`)?.value;
+    const pageVal = pageStr !== undefined && pageStr !== '' ? parseInt(pageStr, 10) : (pageStr === '' ? null : card.page_number ?? null);
+    const qNumEl = document.getElementById(`edit-qnum-${cardId}`);
+    const qNumVal = qNumEl ? (qNumEl.value.trim() || null) : (card.question_number ?? null);
+    const tagsEl = document.getElementById(`edit-tags-${cardId}`);
+    const tagsVal = tagsEl ? parseTagsInput(tagsEl.value) : (Array.isArray(card.tags) ? card.tags : []);
     const { error } = await supabaseClient.rpc('update_card_item', {
       p_card_id: cardId,
       p_content: newContent,
