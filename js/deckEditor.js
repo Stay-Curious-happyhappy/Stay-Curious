@@ -53,6 +53,10 @@ function ensureCompactEditorStyles() {
   style.id = 'deck-editor-compact-styles';
   style.textContent = `
     /* 各カード内の個別ツールバー（クラス名不問・buttonを持つ兄弟div）を完全に非表示 */
+    #deck-edit-mode-container .rich-editor-toolbar,
+    #deck-edit-mode-container [data-role="toolbar"],
+    #deck-edit-mode-container .editor-toolbar,
+    #deck-edit-mode-container .rich-toolbar,
     #deck-edit-mode-container .deck-editor-card-row div:has(> [contenteditable="true"]) > div:not([contenteditable="true"]):has(button),
     #deck-edit-mode-container .deck-editor-card-row div:has(> [contenteditable="true"]) > div:first-child:not([contenteditable="true"]) {
       display: none !important;
@@ -109,6 +113,10 @@ export function clearDeckEditDraft(deckId) {
   } catch {}
 }
 
+/**
+ * アプリ内ページ遷移前に未保存の編集内容があるか確認するガード
+ * （遷移を中止したい場合は true を返す）
+ */
 export function confirmLeaveDeckEditMode() {
   if (!state.isEditingDeck || !isEditModeDirty) return false;
   const ok = confirm('編集中の未保存データがあります。このページを離れますか？（下書きは自動保存されています）');
@@ -179,6 +187,9 @@ function hasCardImage(card) {
   return Boolean(c.frontImage || c.backImage || c.aImage || c.bImage || c.cImage || c.image);
 }
 
+/**
+ * 編集画面上の現在の入力値を draftCards 配列に同期
+ */
 function syncDraftFromDom() {
   const listEl = document.getElementById('deck-editor-cards-list');
   if (!listEl) return;
@@ -275,19 +286,28 @@ function syncDraftFromDom() {
   });
 }
 
-function renderCardEditorFields(card, showDetails) {
+function renderCardEditorFields(card, showDetails, detailsToggleBtnHtml = '') {
   const uid = card._uid;
   const c = card.content || {};
+
+  // 画像ピッカーと詳細ボタン(↓/↑)を同じ1行・同じ高さで並べるヘルパー
+  const renderBottomBar = (pickerHtml) => `
+    <div class="mt-1.5 flex items-center justify-between gap-2 min-h-[28px]">
+      <div class="flex-1 min-w-0">${pickerHtml}</div>
+      ${detailsToggleBtnHtml}
+    </div>
+  `;
+
   if (card.card_type === 'basic') {
     return `
       <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
         <div>
           ${renderRichEditorHtml({ id: `ed-front-${uid}`, initialHtml: c.front || '', placeholder: '表面（問題・単語）', minHeightClass: 'min-h-[38px]' })}
-          <div class="mt-1">${renderImagePickerHtml({ id: `ed-front-img-${uid}`, initialUrl: c.frontImage || '', label: '表面画像' })}</div>
+          <div class="mt-1.5 min-h-[28px] flex items-center">${renderImagePickerHtml({ id: `ed-front-img-${uid}`, initialUrl: c.frontImage || '', label: '表面画像' })}</div>
         </div>
         <div>
           ${renderRichEditorHtml({ id: `ed-back-${uid}`, initialHtml: c.back || '', placeholder: '裏面（答え・意味）', minHeightClass: 'min-h-[38px]' })}
-          <div class="mt-1">${renderImagePickerHtml({ id: `ed-back-img-${uid}`, initialUrl: c.backImage || '', label: '裏面画像' })}</div>
+          ${renderBottomBar(renderImagePickerHtml({ id: `ed-back-img-${uid}`, initialUrl: c.backImage || '', label: '裏面画像' }))}
         </div>
       </div>
     `;
@@ -306,15 +326,15 @@ function renderCardEditorFields(card, showDetails) {
         <div class="grid grid-cols-1 md:grid-cols-3 gap-1.5">
           <div>
             ${renderRichEditorHtml({ id: `ed-3way-a-${uid}`, initialHtml: c.a || '', placeholder: lb.a || '要素A', minHeightClass: 'min-h-[36px]' })}
-            <div class="mt-1">${renderImagePickerHtml({ id: `ed-3way-a-img-${uid}`, initialUrl: c.aImage || '', label: '画像A' })}</div>
+            <div class="mt-1.5 min-h-[28px] flex items-center">${renderImagePickerHtml({ id: `ed-3way-a-img-${uid}`, initialUrl: c.aImage || '', label: '画像A' })}</div>
           </div>
           <div>
             ${renderRichEditorHtml({ id: `ed-3way-b-${uid}`, initialHtml: c.b || '', placeholder: lb.b || '要素B', minHeightClass: 'min-h-[36px]' })}
-            <div class="mt-1">${renderImagePickerHtml({ id: `ed-3way-b-img-${uid}`, initialUrl: c.bImage || '', label: '画像B' })}</div>
+            <div class="mt-1.5 min-h-[28px] flex items-center">${renderImagePickerHtml({ id: `ed-3way-b-img-${uid}`, initialUrl: c.bImage || '', label: '画像B' })}</div>
           </div>
           <div>
             ${renderRichEditorHtml({ id: `ed-3way-c-${uid}`, initialHtml: c.c || '', placeholder: lb.c || '要素C', minHeightClass: 'min-h-[36px]' })}
-            <div class="mt-1">${renderImagePickerHtml({ id: `ed-3way-c-img-${uid}`, initialUrl: c.cImage || '', label: '画像C' })}</div>
+            ${renderBottomBar(renderImagePickerHtml({ id: `ed-3way-c-img-${uid}`, initialUrl: c.cImage || '', label: '画像C' }))}
           </div>
         </div>
       </div>
@@ -326,10 +346,11 @@ function renderCardEditorFields(card, showDetails) {
       <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
         <div>
           ${renderRichEditorHtml({ id: `ed-prompt-${uid}`, initialHtml: c.prompt || '', placeholder: '問題文（日本語訳など）', minHeightClass: 'min-h-[38px]' })}
-          <div class="mt-1">${renderImagePickerHtml({ id: `ed-img-${uid}`, initialUrl: c.image || '', label: '問題画像' })}</div>
+          <div class="mt-1.5 min-h-[28px] flex items-center">${renderImagePickerHtml({ id: `ed-img-${uid}`, initialUrl: c.image || '', label: '問題画像' })}</div>
         </div>
-        <div>
+        <div class="flex flex-col">
           <textarea id="ed-items-${uid}" rows="3" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs bg-white leading-snug" placeholder="正解順（1行に1つずつ）">${escapeHtml(itemsText)}</textarea>
+          <div class="mt-1.5 min-h-[28px] flex items-center justify-end">${detailsToggleBtnHtml}</div>
         </div>
       </div>
     `;
@@ -340,10 +361,11 @@ function renderCardEditorFields(card, showDetails) {
       <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
         <div>
           ${renderRichEditorHtml({ id: `ed-prompt-${uid}`, initialHtml: c.prompt || '', placeholder: '問題文', minHeightClass: 'min-h-[38px]' })}
-          <div class="mt-1">${renderImagePickerHtml({ id: `ed-img-${uid}`, initialUrl: c.image || '', label: '問題画像' })}</div>
+          <div class="mt-1.5 min-h-[28px] flex items-center">${renderImagePickerHtml({ id: `ed-img-${uid}`, initialUrl: c.image || '', label: '問題画像' })}</div>
         </div>
-        <div>
+        <div class="flex flex-col">
           <textarea id="ed-answers-${uid}" rows="3" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs bg-white leading-snug" placeholder="正解要素（1行に1つ・順不同）">${escapeHtml(ansText)}</textarea>
+          <div class="mt-1.5 min-h-[28px] flex items-center justify-end">${detailsToggleBtnHtml}</div>
         </div>
       </div>
     `;
@@ -352,7 +374,7 @@ function renderCardEditorFields(card, showDetails) {
     return `
       <div>
         ${renderRichEditorHtml({ id: `ed-cloze-${uid}`, initialHtml: c.text || '', placeholder: '穴埋め文章（空欄を {{答え}} で囲む）', minHeightClass: 'min-h-[42px]' })}
-        <div class="mt-1">${renderImagePickerHtml({ id: `ed-img-${uid}`, initialUrl: c.image || '', label: '図表・参考画像' })}</div>
+        ${renderBottomBar(renderImagePickerHtml({ id: `ed-img-${uid}`, initialUrl: c.image || '', label: '図表・参考画像' }))}
       </div>
     `;
   }
@@ -415,6 +437,17 @@ function renderEditorCardsList() {
       `
       : '';
 
+    const detailsToggleBtnHtml = `
+      <button type="button" data-action="toggle-details" data-idx="${idx}"
+        class="w-7 h-7 shrink-0 flex items-center justify-center rounded-md text-[11px] font-extrabold border transition ${
+          showDetails
+            ? 'bg-indigo-600 text-white border-indigo-600'
+            : 'bg-slate-50 text-slate-400 border-slate-200 hover:bg-indigo-50 hover:text-indigo-600'
+        }" title="${showDetails ? '詳細を閉じる' : '詳細を開く（ページ・問題番号・タグ・フォント）'}">
+        ${showDetails ? '↑' : '↓'}
+      </button>
+    `;
+
     return `
       <div data-editor-idx="${idx}" data-editor-uid="${uid}"
         class="deck-editor-card-row bg-white rounded-xl border border-slate-200/90 shadow-2xs transition-all">
@@ -465,8 +498,8 @@ function renderEditorCardsList() {
 
         <!-- カード編集フォーム本体（折りたたまれていないときのみ表示） -->
         ${!isCollapsed ? `
-          <div class="px-2.5 pt-2 pb-1.5 space-y-2">
-            ${renderCardEditorFields(card, showDetails)}
+          <div class="px-2.5 py-2 space-y-2">
+            ${renderCardEditorFields(card, showDetails, detailsToggleBtnHtml)}
 
             ${showDetails ? `
               <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-slate-100">
@@ -494,18 +527,6 @@ function renderEditorCardsList() {
                 </div>
               </div>
             ` : ''}
-
-            <!-- 右下のコンパクト詳細開閉ボタン（↓ / ↑） -->
-            <div class="flex justify-end pt-0.5">
-              <button type="button" data-action="toggle-details" data-idx="${idx}"
-                class="w-6 h-5 flex items-center justify-center rounded-md text-[11px] font-extrabold border transition ${
-                  showDetails
-                    ? 'bg-indigo-600 text-white border-indigo-600'
-                    : 'bg-slate-50 text-slate-400 border-slate-200 hover:bg-indigo-50 hover:text-indigo-600'
-                }" title="${showDetails ? '詳細を閉じる' : '詳細を開く（ページ・問題番号・タグ・フォント）'}">
-                ${showDetails ? '↑' : '↓'}
-              </button>
-            </div>
           </div>
         ` : ''}
       </div>
@@ -654,6 +675,9 @@ async function saveAllEdits() {
   }
 }
 
+/**
+ * 単語帳（セット）を完全に削除する
+ */
 async function deleteCurrentDeck() {
   if (!state.currentDeck || !state.isDeckOwner) return;
   const title = state.currentDeck.title || 'この単語帳';
@@ -707,6 +731,9 @@ function applySharedFormatCommand(cmd, value = null) {
   active.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+/**
+ * 編集モード画面を開く（?deck=xxx&mode=edit）
+ */
 export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved = null, onCancel = null } = {}) {
   if (!deck || !state.isDeckOwner) return;
   ensureCompactEditorStyles();
@@ -978,6 +1005,9 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
   });
 }
 
+/**
+ * 編集モードを終了して閲覧モードに戻す
+ */
 export function exitDeckEditMode(skipPushState = false) {
   state.isEditingDeck = false;
   isEditModeDirty = false;
