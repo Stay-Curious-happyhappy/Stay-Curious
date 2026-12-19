@@ -120,19 +120,15 @@ export function filterCardsByRangeAndTags(cards = [], filters = {}) {
     questionQuery = '',
     selectedTags = []
   } = filters;
-
   const hasPageFrom = pageFrom !== null && pageFrom !== '' && !Number.isNaN(Number(pageFrom));
   const hasPageTo = pageTo !== null && pageTo !== '' && !Number.isNaN(Number(pageTo));
   const fromNum = hasPageFrom ? Number(pageFrom) : null;
   const toNum = hasPageTo ? Number(pageTo) : null;
-
   const qTokens = String(questionQuery || '')
     .split(/[,、，]+/)
     .map(s => s.trim().toLowerCase())
     .filter(Boolean);
-
   const tagSet = new Set((selectedTags || []).map(t => String(t).trim()).filter(Boolean));
-
   return (cards || []).filter(card => {
     if (fromNum !== null || toNum !== null) {
       if (card.page_number === null || card.page_number === undefined || card.page_number === '') {
@@ -176,11 +172,9 @@ export function resolveThreeWayCard(card, options = {}) {
     b: (c.labels?.b || '').trim() || '要素B',
     c: (c.labels?.c || '').trim() || '要素C'
   };
-
   let qKey = 'a';
   let aKey = 'b';
   let extraKey = 'c';
-
   if (threeWayPair === 'ac') {
     qKey = 'a';
     aKey = 'c';
@@ -190,11 +184,9 @@ export function resolveThreeWayCard(card, options = {}) {
     aKey = 'c';
     extraKey = 'a';
   }
-
   if (reverse) {
     [qKey, aKey] = [aKey, qKey];
   }
-
   return {
     ...card,
     card_type: 'basic',
@@ -217,12 +209,82 @@ export function resolveThreeWayCard(card, options = {}) {
   };
 }
 
+// 英文テキストを並べ替え用の配列に分割（スラッシュ区切り優先、なければスペース区切り）
+function splitTextToOrderItems(rawHtml = '') {
+  const plain = stripHtmlToText(rawHtml || '').trim();
+  if (!plain) return [];
+  if (plain.includes('/')) {
+    return plain.split('/').map(s => s.trim()).filter(Boolean);
+  }
+  return plain.split(/\s+/).map(s => s.trim()).filter(Boolean);
+}
+
+// 2つのテキストのうち、どちらが英文（並べ替え対象）っぽいかを簡易判定
+function looksMoreLikeEnglish(a = '', b = '') {
+  const plainA = stripHtmlToText(a || '');
+  const plainB = stripHtmlToText(b || '');
+  const alphaA = (plainA.match(/[A-Za-z]/g) || []).length;
+  const alphaB = (plainB.match(/[A-Za-z]/g) || []).length;
+  return alphaA >= alphaB;
+}
+
 export function prepareCardsForStudy(cards, options = {}) {
-  const { shuffle = false, reverse = false, threeWayPair = 'ab' } = options;
+  const {
+    shuffle = false,
+    reverse = false,
+    threeWayPair = 'ab',
+    formatOverride = 'auto' // 'auto' | 'force_basic' | 'force_order'
+  } = options;
+
   let result = cards.map(card => {
     if (card.card_type === 'three_way') {
       return resolveThreeWayCard(card, { reverse, threeWayPair });
     }
+
+    // 1. 並べ替え(order) → 完全和訳(basic) に変換
+    if (formatOverride === 'force_basic' && card.card_type === 'order') {
+      const joinedSentence = (card.content.items || []).join(' ');
+      const promptHtml = card.content.prompt || '';
+      const frontHtml = reverse ? joinedSentence : promptHtml;
+      const backHtml = reverse ? promptHtml : joinedSentence;
+      return {
+        ...card,
+        card_type: 'basic',
+        _originalCardType: 'order',
+        _isReversed: reverse,
+        content: {
+          ...card.content,
+          front: frontHtml,
+          back: backHtml,
+          frontImage: reverse ? null : (card.content.image || null),
+          backImage: reverse ? (card.content.image || null) : null
+        }
+      };
+    }
+
+    // 2. 完全和訳(basic) → 並べ替え(order) に変換
+    if (formatOverride === 'force_order' && card.card_type === 'basic') {
+      const frontIsEn = looksMoreLikeEnglish(card.content.front, card.content.back);
+      const enHtml = frontIsEn ? card.content.front : card.content.back;
+      const jaHtml = frontIsEn ? card.content.back : card.content.front;
+      const items = splitTextToOrderItems(enHtml);
+      if (items.length >= 2) {
+        return {
+          ...card,
+          card_type: 'order',
+          _originalCardType: 'basic',
+          _isReversed: false,
+          content: {
+            ...card.content,
+            prompt: jaHtml,
+            items,
+            image: card.content.frontImage || card.content.backImage || null
+          }
+        };
+      }
+    }
+
+    // 3. 通常（登録時の形式のまま）
     if (reverse && card.card_type === 'basic') {
       return {
         ...card,
@@ -252,7 +314,6 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
   if (!allCards || allCards.length === 0) {
     return alert('学習するカードがまだありません。');
   }
-
   let modal = document.getElementById('study-setup-modal');
   if (!modal) {
     modal = document.createElement('div');
@@ -260,24 +321,22 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
     modal.className = 'fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto';
     document.body.appendChild(modal);
   }
-
   const weakIdSet = new Set((weakCards || []).map(c => c.id));
   const availableTags = collectUniqueTags(allCards);
   const hasAnyPage = allCards.some(c => c.page_number !== null && c.page_number !== undefined && c.page_number !== '');
   const hasAnyQNum = allCards.some(c => Boolean(c.question_number));
   const hasAnyRangeMeta = hasAnyPage || hasAnyQNum || availableTags.length > 0;
-
   const pageNums = allCards
     .map(c => c.page_number)
     .filter(p => p !== null && p !== undefined && p !== '' && !Number.isNaN(Number(p)))
     .map(Number);
   const minPagePlaceholder = pageNums.length > 0 ? `例: ${Math.min(...pageNums)}` : '開始P';
   const maxPagePlaceholder = pageNums.length > 0 ? `例: ${Math.max(...pageNums)}` : '終了P';
-
   const hasThreeWay = allCards.some(c => c.card_type === 'three_way');
   const labels = getThreeWayLabels(allCards);
   const currentPair = state.studyOptions.threeWayPair || 'ab';
-
+  const currentFormat = state.studyOptions.formatOverride || 'auto';
+  const hasBasicOrOrder = allCards.some(c => c.card_type === 'basic' || c.card_type === 'order');
   const timerPrefs = getTimerPrefs();
   let draftQSec = timerPrefs.perQuestionSec;
   let draftQAction = timerPrefs.perQuestionAction;
@@ -354,6 +413,32 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
     </div>
   ` : '';
 
+  const formatOverrideSectionHtml = hasBasicOrOrder ? `
+    <div class="pt-2 border-t border-slate-100">
+      <label class="block text-xs font-bold text-slate-600 mb-2">🔀 出題形式の変換（和訳 ⇔ 並べ替え）</label>
+      <div class="grid grid-cols-3 gap-2">
+        <label class="cursor-pointer">
+          <input type="radio" name="setup-format-override" value="auto" ${currentFormat === 'auto' ? 'checked' : ''} class="peer hidden">
+          <div class="text-center py-2 px-1.5 rounded-xl border-2 border-slate-200 peer-checked:border-indigo-600 peer-checked:bg-indigo-50 peer-checked:text-indigo-800 font-bold text-[11px] transition">
+            登録形式のまま
+          </div>
+        </label>
+        <label class="cursor-pointer">
+          <input type="radio" name="setup-format-override" value="force_basic" ${currentFormat === 'force_basic' ? 'checked' : ''} class="peer hidden">
+          <div class="text-center py-2 px-1.5 rounded-xl border-2 border-slate-200 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-800 font-bold text-[11px] transition">
+            完全和訳・一問一答
+          </div>
+        </label>
+        <label class="cursor-pointer">
+          <input type="radio" name="setup-format-override" value="force_order" ${currentFormat === 'force_order' ? 'checked' : ''} class="peer hidden">
+          <div class="text-center py-2 px-1.5 rounded-xl border-2 border-slate-200 peer-checked:border-amber-600 peer-checked:bg-amber-50 peer-checked:text-amber-800 font-bold text-[11px] transition">
+            並べ替えに変換
+          </div>
+        </label>
+      </div>
+    </div>
+  ` : '';
+
   modal.innerHTML = `
     <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 sm:p-6 space-y-4 border border-slate-100 my-auto max-h-[92vh] overflow-y-auto">
       <div class="flex justify-between items-center border-b border-slate-100 pb-3">
@@ -362,10 +447,8 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
         </h3>
         <button type="button" id="close-study-setup-btn" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">✕</button>
       </div>
-
       <div class="space-y-4">
         ${rangeSectionHtml}
-
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-2">出題対象を選択</label>
           <div class="space-y-2">
@@ -376,7 +459,6 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
               </div>
               <span id="setup-count-all" class="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">${allCards.length}枚</span>
             </label>
-
             <label id="setup-scope-label-starred" class="flex items-center justify-between p-3 rounded-xl border-2 border-slate-200 has-[:checked]:border-amber-500 has-[:checked]:bg-amber-50/60 cursor-pointer transition">
               <div class="flex items-center gap-2.5">
                 <input type="radio" name="study-setup-scope" value="starred" class="text-amber-500 focus:ring-amber-500">
@@ -384,7 +466,6 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
               </div>
               <span id="setup-count-starred" class="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">0枚</span>
             </label>
-
             <label id="setup-scope-label-weak" class="flex items-center justify-between p-3 rounded-xl border-2 border-slate-200 has-[:checked]:border-rose-500 has-[:checked]:bg-rose-50/60 cursor-pointer transition">
               <div class="flex items-center gap-2.5">
                 <input type="radio" name="study-setup-scope" value="weak" class="text-rose-500 focus:ring-rose-500">
@@ -394,9 +475,8 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
             </label>
           </div>
         </div>
-
         ${threeWaySectionHtml}
-
+        ${formatOverrideSectionHtml}
         <div class="pt-2 border-t border-slate-100">
           <label class="block text-xs font-bold text-slate-600 mb-2">出題オプション（学習中も右上の⚙️から変更できます）</label>
           <div class="grid grid-cols-2 gap-2.5">
@@ -410,13 +490,11 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
             </label>
           </div>
         </div>
-
         <div class="pt-2 border-t border-slate-100 space-y-3">
           <div class="flex items-center justify-between">
             <span class="text-xs font-extrabold text-slate-700">⏱ 制限時間タイマー（任意・併用可）</span>
             <span class="text-[10px] text-slate-400">0または空欄でOFF</span>
           </div>
-
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-extrabold text-teal-800">1問ごとの制限時間（秒）</span>
@@ -440,7 +518,6 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
               </div>
             </div>
           </div>
-
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
             <span class="block text-[11px] font-extrabold text-indigo-800">全問（全体）の制限時間（分）</span>
             <div class="flex flex-wrap items-center gap-1.5">
@@ -460,7 +537,6 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
           </div>
         </div>
       </div>
-
       <div class="flex gap-2 pt-1">
         <button type="button" id="cancel-study-setup-btn" class="w-1/3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">キャンセル</button>
         <button type="button" id="confirm-study-setup-btn" class="w-2/3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white text-xs font-bold shadow transition">
@@ -469,7 +545,6 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
       </div>
     </div>
   `;
-
   modal.classList.remove('hidden');
 
   const qInputEl = document.getElementById('setup-timer-q-input');
@@ -508,7 +583,6 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
   qActionEl?.addEventListener('change', () => {
     draftQAction = qActionEl.value === 'flip' ? 'flip' : 'wrong';
   });
-
   modal.querySelectorAll('.setup-w-preset').forEach(btn => {
     btn.addEventListener('click', () => {
       draftWMin = Number(btn.dataset.setupWPreset || 0);
@@ -522,7 +596,6 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
   });
 
   const selectedTagsSet = new Set();
-
   function getFilteredPools() {
     const pageFrom = document.getElementById('setup-page-from')?.value ?? '';
     const pageTo = document.getElementById('setup-page-to')?.value ?? '';
@@ -546,11 +619,9 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
     if (countAllEl) countAllEl.textContent = `${baseCards.length}枚`;
     if (countStarredEl) countStarredEl.textContent = `${starred.length}枚`;
     if (countWeakEl) countWeakEl.textContent = `${weak.length}枚`;
-
     const allRadio = modal.querySelector('input[name="study-setup-scope"][value="all"]');
     const starredRadio = modal.querySelector('input[name="study-setup-scope"][value="starred"]');
     const weakRadio = modal.querySelector('input[name="study-setup-scope"][value="weak"]');
-
     const toggleRowState = (radio, labelId, count) => {
       const label = document.getElementById(labelId);
       if (!radio || !label) return;
@@ -562,11 +633,9 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
         allRadio.checked = true;
       }
     };
-
     toggleRowState(allRadio, 'setup-scope-label-all', baseCards.length);
     toggleRowState(starredRadio, 'setup-scope-label-starred', starred.length);
     toggleRowState(weakRadio, 'setup-scope-label-weak', weak.length);
-
     const confirmBtn = document.getElementById('confirm-study-setup-btn');
     if (confirmBtn) confirmBtn.disabled = baseCards.length === 0;
   }
@@ -585,11 +654,9 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
       refreshModalCounts();
     });
   });
-
   document.getElementById('setup-page-from')?.addEventListener('input', refreshModalCounts);
   document.getElementById('setup-page-to')?.addEventListener('input', refreshModalCounts);
   document.getElementById('setup-qnum-input')?.addEventListener('input', refreshModalCounts);
-
   document.getElementById('setup-reset-range-btn')?.addEventListener('click', () => {
     const pf = document.getElementById('setup-page-from');
     const pt = document.getElementById('setup-page-to');
@@ -603,7 +670,6 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
     });
     refreshModalCounts();
   });
-
   refreshModalCounts();
 
   const closeModal = () => modal.classList.add('hidden');
@@ -615,10 +681,13 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
     const reverse = document.getElementById('setup-opt-reverse').checked;
     const pairRadio = modal.querySelector('input[name="setup-three-way-pair"]:checked');
     const threeWayPair = pairRadio ? pairRadio.value : (state.studyOptions.threeWayPair || 'ab');
+    const formatRadio = modal.querySelector('input[name="setup-format-override"]:checked');
+    const formatOverride = formatRadio ? formatRadio.value : 'auto';
 
     state.studyOptions.shuffle = shuffle;
     state.studyOptions.reverse = reverse;
     state.studyOptions.threeWayPair = threeWayPair;
+    state.studyOptions.formatOverride = formatOverride;
 
     setPerQuestionTimer(draftQSec, draftQAction);
     setWholeSessionTimer(draftWMin);
@@ -627,11 +696,9 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
     let selectedCards = baseCards;
     if (scope === 'starred') selectedCards = starred;
     else if (scope === 'weak') selectedCards = weak;
-
     if (selectedCards.length === 0) {
       return alert('指定した条件に該当するカードがありません。');
     }
-
     const pf = document.getElementById('setup-page-from')?.value?.trim();
     const pt = document.getElementById('setup-page-to')?.value?.trim();
     const qi = document.getElementById('setup-qnum-input')?.value?.trim();
@@ -639,7 +706,6 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
     if (pf || pt) rangeParts.push(`P.${pf || ''}〜${pt || ''}`);
     if (qi) rangeParts.push(qi);
     if (selectedTagsSet.size > 0) rangeParts.push([...selectedTagsSet].map(t => `#${t}`).join(' '));
-
     closeModal();
     onStart({
       scope,
@@ -647,6 +713,7 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
       shuffle,
       reverse,
       threeWayPair,
+      formatOverride,
       rangeSummary: rangeParts.join(' / ')
     });
   };
@@ -663,16 +730,13 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
     slowCorrectCards = [],
     leaderboardParams = null
   } = summary;
-
   const wrongCount = totalCount - correctCount;
   const accuracyPct = totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0;
   const hasTiming = totalTimeMs > 0 && answeredCount > 0;
   const totalTimeLabel = formatDurationJa(totalTimeMs);
   const avgSpeedLabel = formatAvgSpeedSec(totalTimeMs, answeredCount);
-
   let message = 'お疲れさまでした！';
   let badgeColor = 'bg-indigo-100 text-indigo-700';
-
   if (accuracyPct === 100) {
     message = 'パーフェクト！全問正解です！🎉';
     badgeColor = 'bg-emerald-100 text-emerald-700';
@@ -686,7 +750,6 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
     message = 'まずは間違えた問題に星をつけて繰り返し覚えましょう 🌱';
     badgeColor = 'bg-rose-100 text-rose-700';
   }
-
   const timingBoxesHtml = hasTiming ? `
     <div class="bg-indigo-50 border border-indigo-200 px-4 py-2.5 rounded-xl flex items-center justify-between gap-4">
       <div class="flex items-center gap-2">
@@ -703,7 +766,6 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
       <span class="text-base font-extrabold text-sky-700 tabular-nums">${avgSpeedLabel}<span class="text-xs font-bold">/問</span></span>
     </div>
   ` : '';
-
   const slowCardsHtml = (slowCorrectCards && slowCorrectCards.length > 0) ? `
     <div class="text-left space-y-2 pt-3 border-t border-slate-100 max-w-2xl mx-auto">
       <div class="flex items-center justify-between gap-2">
@@ -732,7 +794,6 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
       </div>
     </div>
   ` : '';
-
   const wrongListHtml = wrongCards.length > 0
     ? `
       <div class="text-left space-y-2.5 pt-4 border-t border-slate-100 max-w-2xl mx-auto">
@@ -769,14 +830,12 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
         間違えた問題はありませんでした！この調子で次のセットも進めましょう。
       </div>
     `;
-
   containerEl.innerHTML = `
     <div class="text-center space-y-6 py-4 my-auto">
       <div>
         <span class="text-xs font-bold px-3 py-1 rounded-full ${badgeColor}">${escapeHtml(modeLabel)} 完了</span>
         <h3 class="text-xl md:text-2xl font-extrabold text-slate-800 mt-2">${message}</h3>
       </div>
-
       <div class="flex flex-col md:flex-row items-center justify-center gap-6 md:gap-10 py-2">
         <div class="relative w-44 h-44 flex items-center justify-center shrink-0">
           <div id="result-donut-chart"
@@ -789,7 +848,6 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
             <span class="text-xs font-semibold text-slate-500 mt-0.5">${correctCount} / ${totalCount} 問</span>
           </div>
         </div>
-
         <div class="grid grid-cols-2 gap-2.5 text-left w-full max-w-sm">
           <div class="bg-emerald-50 border border-emerald-200 px-4 py-2.5 rounded-xl flex items-center justify-between gap-4">
             <div class="flex items-center gap-2">
@@ -808,12 +866,9 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
           ${timingBoxesHtml}
         </div>
       </div>
-
       <div id="result-test-leaderboard-slot"></div>
-
       ${slowCardsHtml}
       ${wrongListHtml}
-
       <div class="flex flex-wrap justify-center gap-3 pt-2">
         ${wrongCards.length > 0 ? `
           <button type="button" id="result-retry-wrong-btn" class="bg-rose-500 hover:bg-rose-600 text-white font-bold px-5 py-3 rounded-xl shadow transition">
@@ -829,11 +884,9 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
       </div>
     </div>
   `;
-
   if (leaderboardParams) {
     mountTestLeaderboardPanel(document.getElementById('result-test-leaderboard-slot'), leaderboardParams);
   }
-
   requestAnimationFrame(() => {
     setTimeout(() => {
       const chartEl = document.getElementById('result-donut-chart');
@@ -846,7 +899,6 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
       }
     }, 60);
   });
-
   const starAllBtn = document.getElementById('result-star-all-wrong-btn');
   if (starAllBtn && state.currentUser) {
     starAllBtn.addEventListener('click', async () => {
@@ -865,7 +917,6 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
       starAllBtn.disabled = true;
     });
   }
-
   const retryWrongBtn = document.getElementById('result-retry-wrong-btn');
   if (retryWrongBtn && callbacks.onRetryWrong) {
     retryWrongBtn.addEventListener('click', callbacks.onRetryWrong);
