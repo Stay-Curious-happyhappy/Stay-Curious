@@ -2,7 +2,7 @@
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { updateUrlParams, showView, switchDashboardSubView, captureReturnContext, applyReturnButtonLabel } from './router.js';
-import { getAvatarStyle, evaluateAchievements, renderAchievementCardsHtml, renderBadgeMedalSvg } from './achievements.js';
+import { getAvatarStyle, evaluateAchievements, renderBadgeMedalSvg } from './achievements.js';
 
 const BANNER_GRADIENTS = {
   indigo: 'from-indigo-500 via-purple-500 to-pink-500',
@@ -21,6 +21,45 @@ function getLocalDateStr(dateObj) {
   return `${y}-${m}-${d}`;
 }
 
+// 獲得バッジ一覧の展開状態
+let isCreatorBadgesExpanded = false;
+
+window.toggleCreatorBadgesExpand = function(totalCount) {
+  const previewEl = document.getElementById('creator-badges-preview');
+  const fullEl = document.getElementById('creator-badges-full');
+  const btnEl = document.getElementById('creator-badges-toggle-btn');
+  if (!previewEl || !fullEl || !btnEl) return;
+
+  isCreatorBadgesExpanded = !isCreatorBadgesExpanded;
+  if (isCreatorBadgesExpanded) {
+    previewEl.classList.add('hidden');
+    fullEl.classList.remove('hidden');
+    btnEl.textContent = '折りたたむ ▲';
+  } else {
+    previewEl.classList.remove('hidden');
+    fullEl.classList.add('hidden');
+    btnEl.textContent = `すべて見る（全${totalCount}個） ▼`;
+  }
+};
+
+function renderCompactCreatorBadgeCard(b) {
+  return `
+    <button type="button"
+      onclick="window.openBadgeDetailModal && window.openBadgeDetailModal('${escapeHtml(b.id)}')"
+      class="p-2 rounded-xl border border-indigo-200/80 bg-indigo-50/30 hover:bg-indigo-50/70 flex flex-col items-center text-center gap-1 hover:shadow-sm transition cursor-pointer">
+      ${renderBadgeMedalSvg({
+        id: b.id,
+        symbolKey: b.symbolKey,
+        rank: b.rank,
+        numberText: b.numberText,
+        isUnlocked: true,
+        sizeClass: 'w-14 h-14'
+      })}
+      <p class="text-[10px] font-bold text-slate-800 leading-tight line-clamp-2 w-full">${escapeHtml(b.title)}</p>
+    </button>
+  `;
+}
+
 export async function openCreatorPage(creatorId, skipPushState = false, isBackNav = false) {
   if (!isBackNav) {
     captureReturnContext({ type: 'creator', id: creatorId });
@@ -29,6 +68,8 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
 
   if (!skipPushState) updateUrlParams({ creator: creatorId });
   showView('creator');
+
+  isCreatorBadgesExpanded = false;
 
   const nameEl = document.getElementById('creator-page-name');
   const summaryEl = document.getElementById('creator-page-summary');
@@ -223,42 +264,67 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
     console.warn('Badge evaluation skipped:', badgeErr);
   }
 
-  // ピン留めお気に入りバッジの表示（カスタムSVG＋タップで拡大）
+  // ピン留めお気に入りバッジの表示（大きめSVG＋タップで拡大）
   const pinnedIds = Array.isArray(prof?.pinned_badges) ? prof.pinned_badges : [];
   const pinnedObjects = pinnedIds
     .map(id => unlockedBadges.find(b => b.id === id))
     .filter(Boolean);
   if (pinnedBoxEl && pinnedListEl && pinnedObjects.length > 0) {
-    pinnedListEl.className = 'flex flex-wrap gap-2.5';
+    pinnedListEl.className = 'flex flex-wrap gap-3';
     pinnedListEl.innerHTML = pinnedObjects.map(b => `
       <button type="button"
         onclick="window.openBadgeDetailModal && window.openBadgeDetailModal('${escapeHtml(b.id)}')"
-        class="inline-flex flex-col items-center gap-1 p-2.5 rounded-2xl border border-amber-200 bg-amber-50/60 hover:shadow-md transition cursor-pointer">
+        class="inline-flex flex-col items-center gap-1.5 p-3 rounded-2xl border border-amber-200 bg-amber-50/70 hover:bg-amber-50 hover:shadow-md transition cursor-pointer">
         ${renderBadgeMedalSvg({
           id: b.id,
           symbolKey: b.symbolKey,
           rank: b.rank,
           numberText: b.numberText,
           isUnlocked: true,
-          sizeClass: 'w-14 h-14'
+          sizeClass: 'w-20 h-20 sm:w-24 sm:h-24'
         })}
-        <span class="text-[10px] font-extrabold text-slate-800 max-w-[96px] truncate">${escapeHtml(b.title)}</span>
+        <span class="text-xs font-extrabold text-slate-800 max-w-[120px] truncate">${escapeHtml(b.title)}</span>
       </button>
     `).join('');
     pinnedBoxEl.classList.remove('hidden');
   }
 
-  // 獲得バッジ一覧の表示（カスタムSVGグリッド＋タップで拡大）
+  // 獲得バッジ一覧の表示（コンパクトSVGを10個表示＋「すべて見る」ボタン）
   if (badgesBoxEl && badgesListEl) {
-    badgesListEl.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3';
+    const PREVIEW_LIMIT = 10;
+    const renderListContent = (items) => {
+      if (items.length === 0) {
+        return '<p class="text-xs text-slate-400">まだ獲得したバッジはありません（学習レポートから目標を確認できます）</p>';
+      }
+      const hasMore = items.length > PREVIEW_LIMIT;
+      const previewItems = items.slice(0, PREVIEW_LIMIT);
+      return `
+        <div id="creator-badges-preview" class="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+          ${previewItems.map(renderCompactCreatorBadgeCard).join('')}
+        </div>
+        ${hasMore ? `
+          <div id="creator-badges-full" class="hidden grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+            ${items.map(renderCompactCreatorBadgeCard).join('')}
+          </div>
+          <div class="pt-2.5 text-center">
+            <button type="button"
+              id="creator-badges-toggle-btn"
+              onclick="window.toggleCreatorBadgesExpand(${items.length})"
+              class="text-xs font-extrabold px-4 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-indigo-300 hover:text-indigo-700 text-slate-700 shadow-2xs transition">
+              すべて見る（全${items.length}個） ▼
+            </button>
+          </div>
+        ` : ''}
+      `;
+    };
+
+    badgesListEl.className = 'block';
     if (isMe) {
       badgesBoxEl.classList.remove('hidden');
-      badgesListEl.innerHTML = unlockedBadges.length > 0
-        ? renderAchievementCardsHtml(unlockedBadges)
-        : '<p class="col-span-full text-xs text-slate-400">まだ獲得したバッジはありません（学習レポートから目標を確認できます）</p>';
+      badgesListEl.innerHTML = renderListContent(unlockedBadges);
     } else if (unlockedBadges.length > 0) {
       badgesBoxEl.classList.remove('hidden');
-      badgesListEl.innerHTML = renderAchievementCardsHtml(unlockedBadges);
+      badgesListEl.innerHTML = renderListContent(unlockedBadges);
     } else {
       badgesBoxEl.classList.add('hidden');
     }
