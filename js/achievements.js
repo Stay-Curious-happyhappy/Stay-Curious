@@ -141,28 +141,21 @@ function getSymbolInnerSvg(symbolKey, strokeColor) {
 function applyRankColorsToCustomSvg(svgHtml, rank) {
   const palette = RANK_PALETTES[rank] || RANK_PALETTES.gold;
   let circleCount = 0;
-
   return svgHtml.replace(/<circle\b[^>]*>/gi, (circleTag) => {
     circleCount++;
     if (circleCount > 2) return circleTag;
-
     const targetFill = circleCount === 1 ? palette.outer : palette.inner;
     let updated = circleTag;
-
-    // fill="..." をランク色に上書き（なければ追加）
     if (/\bfill\s*=\s*["'][^"']*["']/i.test(updated)) {
       updated = updated.replace(/\bfill\s*=\s*["'][^"']*["']/i, `fill="${targetFill}"`);
     } else {
       updated = updated.replace(/\/?>$/, (end) => ` fill="${targetFill}"${end}`);
     }
-
-    // fill-opacity="..." を 0.5 に統一（なければ追加）
     if (/\bfill-opacity\s*=\s*["'][^"']*["']/i.test(updated)) {
       updated = updated.replace(/\bfill-opacity\s*=\s*["'][^"']*["']/i, `fill-opacity="0.5"`);
     } else {
       updated = updated.replace(/\/?>$/, (end) => ` fill-opacity="0.5"${end}`);
     }
-
     return updated;
   });
 }
@@ -170,15 +163,10 @@ function applyRankColorsToCustomSvg(svgHtml, rank) {
 function formatCustomBadgeSvg(rawSvg, rank, isUnlocked, sizeClass) {
   const trimmed = String(rawSvg || '').trim();
   if (!trimmed || !trimmed.startsWith('<svg')) return null;
-
   const stateClass = isUnlocked
     ? `${sizeClass} shrink-0 select-none drop-shadow-2xs`
-    : `${sizeClass} shrink-0 select-none opacity-65 grayscale`;
-
-  // 1. 最初の2つの <circle> をバッジのランク色に自動置換
+    : `${sizeClass} shrink-0 select-none opacity-55 grayscale`;
   const recolored = applyRankColorsToCustomSvg(trimmed, rank);
-
-  // 2. <svg ...> タグ内の固定 width / height を除去して Tailwind の sizeClass に自動フィットさせる
   return recolored.replace(/<svg\b([^>]*)>/i, (_, attrs) => {
     let cleanedAttrs = attrs
       .replace(/\s+width\s*=\s*["'][^"']*["']/gi, '')
@@ -193,21 +181,17 @@ function formatCustomBadgeSvg(rawSvg, rank, isUnlocked, sizeClass) {
 }
 
 // ==========================================
-// バッジSVG描画ビルダー（カスタムSVG優先 → 未登録時はデフォルト月桂冠に自動フォールバック）
+// バッジSVG描画ビルダー
 // ==========================================
-export function renderBadgeMedalSvg({ id = '', symbolKey = 'cap', rank = 'gold', numberText = '', isUnlocked = true, sizeClass = 'w-14 h-14' }) {
-  // 1. badgeSvgs.js にカスタムSVGが登録されていればそちらを優先描画（ランク色も自動適用）
+export function renderBadgeMedalSvg({ id = '', symbolKey = 'cap', rank = 'gold', numberText = '', isUnlocked = true, sizeClass = 'w-24 h-24' }) {
   if (id && CUSTOM_BADGE_SVGS[id]) {
     const customHtml = formatCustomBadgeSvg(CUSTOM_BADGE_SVGS[id], rank, isUnlocked, sizeClass);
     if (customHtml) return customHtml;
   }
-  
 
-  // 2. 未登録（空欄）のバッジは従来の月桂冠メダルSVGを表示
   const palette = isUnlocked
     ? (RANK_PALETTES[rank] || RANK_PALETTES.gold)
     : { outer: '#CBD5E1', inner: '#94A3B8', stroke: '#475569' };
-
   const textStr = String(numberText || '');
   let fontSize = 11.5;
   if (textStr.length >= 5) fontSize = 7.2;
@@ -225,7 +209,7 @@ export function renderBadgeMedalSvg({ id = '', symbolKey = 'cap', rank = 'gold',
     `;
 
   return `
-    <svg viewBox="0 0 64 64" class="${sizeClass} shrink-0 select-none ${isUnlocked ? 'drop-shadow-2xs' : 'opacity-75 grayscale'}" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <svg viewBox="0 0 64 64" class="${sizeClass} shrink-0 select-none ${isUnlocked ? 'drop-shadow-2xs' : 'opacity-65 grayscale'}" fill="none" xmlns="http://www.w3.org/2000/svg">
       <circle cx="32" cy="32" r="30" fill="${palette.outer}" fill-opacity="0.5"/>
       <circle cx="32" cy="32" r="28" fill="${palette.inner}" fill-opacity="0.5"/>
       <circle cx="32" cy="32" r="28" stroke="${palette.stroke}" stroke-width="0.5" stroke-opacity="0.25"/>
@@ -540,7 +524,6 @@ export function evaluateAllBadgesWithDates({
   const joinedClassIds = new Set(
     joinedClassesAsc.map(c => c.class_id || c.id).filter(Boolean)
   );
-
   const studiedDeckSet = new Set();
   const dailyCountMap = {};
   const dailyHourlyBuckets = {};
@@ -548,12 +531,10 @@ export function evaluateAllBadgesWithDates({
   const deckStudiedDatesMap = {};
   const activeDatesAsc = [];
   const activeDateSeen = new Set();
-
   let runningCombo = 0;
   let sessionCount = 0;
   let prevLogTime = null;
   const recentTimestamps = [];
-
   const wrongCardIdsEver = new Set();
   const dailyWrongCardIds = {};
   const dailyRevengeStreak = {};
@@ -566,7 +547,6 @@ export function evaluateAllBadgesWithDates({
     const dt = new Date(log.reviewed_at);
     const dStr = toYmd(dt);
     if (!dStr) return;
-
     const ts = dt.getTime();
     const hour = dt.getHours();
     const cardId = log.card_id || log.cards?.id;
@@ -576,7 +556,6 @@ export function evaluateAllBadgesWithDates({
     if (idx === 0) recordDate('first_study', dStr);
     if (hour >= 5 && hour < 9) recordDate('early_bird_study', dStr);
     if (hour >= 0 && hour < 3) recordDate('night_owl_study', dStr);
-
     if (!dailyHourlyBuckets[dStr]) dailyHourlyBuckets[dStr] = { lunch: 0, evening: 0 };
     if (hour >= 12 && hour < 13) {
       dailyHourlyBuckets[dStr].lunch++;
@@ -586,7 +565,6 @@ export function evaluateAllBadgesWithDates({
       dailyHourlyBuckets[dStr].evening++;
       if (dailyHourlyBuckets[dStr].evening === 10) recordDate('evening_study', dStr);
     }
-
     if (!isNaN(ts)) {
       recentTimestamps.push(ts);
       while (recentTimestamps.length > 0 && ts - recentTimestamps[0] > 60 * 1000) {
@@ -595,7 +573,6 @@ export function evaluateAllBadgesWithDates({
       if (recentTimestamps.length >= 15) {
         recordDate('speed_star', dStr);
       }
-
       if (prevLogTime !== null && ts - prevLogTime <= 15 * 60 * 1000) {
         sessionCount++;
       } else {
@@ -605,7 +582,6 @@ export function evaluateAllBadgesWithDates({
       if (sessionCount >= 50) recordDate('session_sprint_50', dStr);
       if (sessionCount >= 100) recordDate('session_marathon_100', dStr);
     }
-
     if (log.is_correct) {
       runningCombo++;
       if (runningCombo >= 10) recordDate('combo_10', dStr);
@@ -615,7 +591,6 @@ export function evaluateAllBadgesWithDates({
     } else {
       runningCombo = 0;
     }
-
     if (!dailyWrongCardIds[dStr]) dailyWrongCardIds[dStr] = new Set();
     if (!log.is_correct) {
       if (cardId) {
@@ -633,12 +608,10 @@ export function evaluateAllBadgesWithDates({
         if (dailyRevengeStreak[dStr] >= 5) recordDate('revenge_success', dStr);
       }
     }
-
     const solvedSoFar = idx + 1;
     SOLVED_STEPS.forEach(step => {
       if (solvedSoFar === step) recordDate(`total_solved_${step}`, dStr);
     });
-
     if (deckId) {
       if (!studiedDeckSet.has(deckId)) {
         studiedDeckSet.add(deckId);
@@ -647,18 +620,15 @@ export function evaluateAllBadgesWithDates({
           if (cnt === step) recordDate(`studied_decks_${step}`, dStr);
         });
       }
-
       if (!deckStudiedDatesMap[deckId]) deckStudiedDatesMap[deckId] = new Set();
       deckStudiedDatesMap[deckId].add(dStr);
       if (deckStudiedDatesMap[deckId].size >= 3) recordDate('repeat_deck_3', dStr);
       if (deckStudiedDatesMap[deckId].size >= 5) recordDate('repeat_deck_5', dStr);
-
       if (!deckSessionStats[deckId]) {
         deckSessionStats[deckId] = { total: 0, correct: 0, countedPerfect: false };
       }
       deckSessionStats[deckId].total++;
       if (log.is_correct) deckSessionStats[deckId].correct++;
-
       if (deckSessionStats[deckId].total === 5) {
         recordDate('first_test_complete', dStr);
       }
@@ -675,19 +645,16 @@ export function evaluateAllBadgesWithDates({
         }
       }
     }
-
     if (deckClassId && joinedClassIds.has(deckClassId)) {
       classStudiedSolved++;
       if (classStudiedSolved >= 50) recordDate('class_study_50', dStr);
       if (classStudiedSolved >= 300) recordDate('class_study_300', dStr);
     }
-
     dailyCountMap[dStr] = (dailyCountMap[dStr] || 0) + 1;
     if (dailyCountMap[dStr] > maxDailySolved) maxDailySolved = dailyCountMap[dStr];
     if (dailyCountMap[dStr] === dailyGoal) recordDate('first_daily_goal', dStr);
     if (dailyCountMap[dStr] === 50) recordDate('daily_50_solved', dStr);
     if (dailyCountMap[dStr] === 100) recordDate('daily_100_solved', dStr);
-
     if (!activeDateSeen.has(dStr)) {
       activeDateSeen.add(dStr);
       activeDatesAsc.push(dStr);
@@ -697,7 +664,6 @@ export function evaluateAllBadgesWithDates({
   let maxStreakDays = 0;
   let runningStreak = 0;
   let prevDateObj = null;
-
   let maxGoalStreakDays = 0;
   let runningGoalStreak = 0;
   let prevGoalDateObj = null;
@@ -706,7 +672,6 @@ export function evaluateAllBadgesWithDates({
   activeDatesAsc.forEach(dStr => {
     const curObj = new Date(`${dStr}T00:00:00`);
     const dayOfWeek = curObj.getDay();
-
     if (prevDateObj) {
       const diff = Math.round((curObj - prevDateObj) / (1000 * 60 * 60 * 24));
       runningStreak = diff === 1 ? runningStreak + 1 : 1;
@@ -715,14 +680,12 @@ export function evaluateAllBadgesWithDates({
     }
     prevDateObj = curObj;
     if (runningStreak > maxStreakDays) maxStreakDays = runningStreak;
-
     if (dayOfWeek === 0 && runningStreak >= 2) {
       recordDate('weekend_warrior', dStr);
     }
     if (dayOfWeek === 0 && runningStreak >= 7) {
       recordDate('weekly_perfect_7', dStr);
     }
-
     STREAK_DAYS_STEPS.forEach(step => {
       if (runningStreak >= step) recordDate(`streak_days_${step}`, dStr);
     });
@@ -730,11 +693,9 @@ export function evaluateAllBadgesWithDates({
     STREAK_WEEKS_STEPS.forEach(wStep => {
       if (weeksReached >= wStep) recordDate(`streak_weeks_${wStep}`, dStr);
     });
-
     if ((dailyCountMap[dStr] || 0) >= dailyGoal) {
       totalGoalDays++;
       if (totalGoalDays >= 50) recordDate('goal_total_50', dStr);
-
       if (prevGoalDateObj) {
         const gDiff = Math.round((curObj - prevGoalDateObj) / (1000 * 60 * 60 * 24));
         runningGoalStreak = gDiff === 1 ? runningGoalStreak + 1 : 1;
@@ -779,7 +740,6 @@ export function evaluateAllBadgesWithDates({
   if (joinedClassesAsc.length > 0) {
     recordDate('first_class_join', toYmd(joinedClassesAsc[0].joined_at || joinedClassesAsc[0].created_at) || todayStr);
   }
-
   savedDecksAsc.forEach((s, idx) => {
     const dStr = toYmd(s.created_at) || todayStr;
     if (idx === 0) recordDate('first_saved_deck', dStr);
@@ -819,7 +779,6 @@ export function evaluateAllBadgesWithDates({
       : badge.threshold
         ? Math.min(99, Math.round((currentVal / badge.threshold) * 100))
         : 0;
-
     return {
       ...badge,
       isUnlocked,
@@ -831,9 +790,116 @@ export function evaluateAllBadgesWithDates({
 }
 
 // ==========================================
-// 1枚のバッジカードHTML生成ヘルパー
+// 獲得済みバッジ拡大モーダル（画面の7〜8割表示）
+// ==========================================
+const latestBadgeStateMap = new Map();
+
+const RANK_LABELS = {
+  bronze: 'ブロンズ',
+  silver: 'シルバー',
+  gold: 'ゴールド',
+  emerald: 'エメラルド',
+  royal: 'ロイヤル'
+};
+
+function ensureBadgeDetailModal() {
+  let modal = document.getElementById('badge-detail-modal');
+  if (modal) return modal;
+
+  modal = document.createElement('div');
+  modal.id = 'badge-detail-modal';
+  modal.className = 'hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4';
+  modal.innerHTML = `
+    <div id="badge-detail-modal-card"
+      class="relative w-full max-w-[80vw] max-h-[85vh] overflow-y-auto bg-white rounded-3xl shadow-2xl border border-slate-200 p-6 sm:p-8 flex flex-col items-center text-center gap-5"
+      onclick="event.stopPropagation()">
+      <button type="button" id="badge-detail-modal-close"
+        aria-label="閉じる"
+        class="absolute top-4 right-4 w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-lg flex items-center justify-center transition">
+        ×
+      </button>
+      <div id="badge-detail-modal-svg" class="flex items-center justify-center py-2"></div>
+      <div class="space-y-2 max-w-xl">
+        <div class="flex items-center justify-center gap-2 flex-wrap">
+          <span id="badge-detail-modal-subgroup" class="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600"></span>
+          <span id="badge-detail-modal-rank" class="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800"></span>
+        </div>
+        <h3 id="badge-detail-modal-title" class="text-xl sm:text-2xl font-black text-slate-900"></h3>
+        <p id="badge-detail-modal-desc" class="text-sm sm:text-base text-slate-600 leading-relaxed"></p>
+      </div>
+      <div class="w-full max-w-md pt-4 border-t border-slate-100 flex flex-wrap items-center justify-center gap-3">
+        <span id="badge-detail-modal-date" class="text-xs sm:text-sm font-extrabold px-3.5 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200"></span>
+      </div>
+    </div>
+  `;
+
+  modal.addEventListener('click', () => {
+    window.closeBadgeDetailModal();
+  });
+  modal.querySelector('#badge-detail-modal-close')?.addEventListener('click', () => {
+    window.closeBadgeDetailModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
+      window.closeBadgeDetailModal();
+    }
+  });
+
+  document.body.appendChild(modal);
+  return modal;
+}
+
+if (typeof window !== 'undefined') {
+  window.openBadgeDetailModal = function(badgeId) {
+    const b = latestBadgeStateMap.get(badgeId);
+    // 未獲得バッジは全画面表示不可
+    if (!b || !b.isUnlocked) return;
+
+    const modal = ensureBadgeDetailModal();
+    const svgBox = modal.querySelector('#badge-detail-modal-svg');
+    const subEl = modal.querySelector('#badge-detail-modal-subgroup');
+    const rankEl = modal.querySelector('#badge-detail-modal-rank');
+    const titleEl = modal.querySelector('#badge-detail-modal-title');
+    const descEl = modal.querySelector('#badge-detail-modal-desc');
+    const dateEl = modal.querySelector('#badge-detail-modal-date');
+
+    const rawLargeSvg = renderBadgeMedalSvg({
+      id: b.id,
+      symbolKey: b.symbolKey,
+      rank: b.rank,
+      numberText: b.numberText,
+      isUnlocked: true,
+      sizeClass: 'w-52 h-52 sm:w-64 sm:h-64 md:w-72 md:h-72'
+    });
+
+    svgBox.innerHTML = scopeBadgeSvgIds(rawLargeSvg);
+    subEl.textContent = b.subGroup || 'バッジ';
+    rankEl.textContent = `${RANK_LABELS[b.rank] || b.rank}ランク`;
+    titleEl.textContent = b.title;
+    descEl.textContent = b.desc;
+
+    const dateText = b.earnedDate && b.earnedDate !== '達成済み'
+      ? `📅 ${String(b.earnedDate).replace(/-/g, '/')} に獲得`
+      : '✓ 獲得済み';
+    dateEl.textContent = dateText;
+
+    modal.classList.remove('hidden');
+    document.body.classList.add('overflow-hidden');
+  };
+
+  window.closeBadgeDetailModal = function() {
+    const modal = document.getElementById('badge-detail-modal');
+    if (modal) modal.classList.add('hidden');
+    document.body.classList.remove('overflow-hidden');
+  };
+}
+
+// ==========================================
+// 1枚のバッジカードHTML生成ヘルパー（バッジを大きく・説明をコンパクトに）
 // ==========================================
 function renderSingleBadgeCardHtml(b) {
+  latestBadgeStateMap.set(b.id, b);
+
   const rankCardStyles = {
     bronze:  { card: 'bg-gradient-to-br from-orange-50/90 via-white to-amber-50/50 border-orange-300', datePill: 'bg-orange-100 text-orange-800' },
     silver:  { card: 'bg-gradient-to-br from-slate-100/90 via-white to-slate-50/70 border-slate-300', datePill: 'bg-slate-200 text-slate-800' },
@@ -849,48 +915,54 @@ function renderSingleBadgeCardHtml(b) {
     rank: b.rank,
     numberText: b.numberText,
     isUnlocked: b.isUnlocked,
-    sizeClass: 'w-14 h-14'
+    sizeClass: 'w-28 h-28 sm:w-32 sm:h-32'
   });
 
   if (b.isUnlocked) {
-    const formattedDate = b.earnedDate.replace(/-/g, '/');
+    const formattedDate = b.earnedDate && b.earnedDate !== '達成済み'
+      ? b.earnedDate.replace(/-/g, '/')
+      : '達成';
     return `
-      <div class="p-3.5 rounded-2xl border ${accent.card} shadow-2xs flex flex-col justify-between gap-2.5 transition hover:shadow-md">
-        <div class="flex items-center gap-3 min-w-0">
+      <button type="button"
+        onclick="window.openBadgeDetailModal('${escapeHtml(b.id)}')"
+        class="w-full text-center p-3 rounded-2xl border ${accent.card} shadow-2xs flex flex-col items-center justify-between gap-2 transition hover:shadow-md hover:-translate-y-0.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-400">
+        <div class="w-full flex items-center justify-center pt-1">
           ${medalSvg}
-          <div class="min-w-0">
-            <span class="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider">${escapeHtml(b.subGroup)}</span>
-            <p class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(b.title)}</p>
-            <p class="text-[11px] text-slate-600 leading-snug mt-0.5 line-clamp-2">${escapeHtml(b.desc)}</p>
-          </div>
         </div>
-        <div class="pt-1.5 border-t border-slate-200/60 flex items-center justify-between">
-          <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${accent.datePill}">
-            📅 ${formattedDate} 獲得
+        <div class="w-full min-w-0 space-y-0.5">
+          <p class="text-[11px] font-extrabold text-slate-900 truncate">${escapeHtml(b.title)}</p>
+          <p class="text-[10px] text-slate-500 leading-tight line-clamp-1">${escapeHtml(b.desc)}</p>
+        </div>
+        <div class="w-full pt-1.5 border-t border-slate-200/60 flex items-center justify-between gap-1">
+          <span class="text-[9px] font-extrabold px-2 py-0.5 rounded-full ${accent.datePill}">
+            ${formattedDate}
           </span>
-          <span class="text-[10px] font-black text-emerald-600">✓ 達成</span>
+          <span class="text-[9px] font-black text-emerald-600">✓ 拡大</span>
         </div>
-      </div>
+      </button>
     `;
   }
 
+  // 未獲得バッジ：拡大不可
   return `
-    <div class="p-3.5 rounded-2xl border border-slate-200/80 bg-white flex flex-col justify-between gap-2.5 opacity-85">
-      <div class="flex items-center gap-3 min-w-0">
+    <div
+      aria-disabled="true"
+      title="未獲得のため拡大できません"
+      class="w-full text-center p-3 rounded-2xl border border-slate-200/80 bg-white flex flex-col items-center justify-between gap-2 opacity-80 cursor-not-allowed select-none">
+      <div class="w-full flex items-center justify-center pt-1">
         ${medalSvg}
-        <div class="min-w-0">
-          <span class="text-[9px] font-bold text-slate-400">${escapeHtml(b.subGroup)}</span>
-          <p class="text-xs font-extrabold text-slate-600 truncate">${escapeHtml(b.title)}</p>
-          <p class="text-[11px] text-slate-400 leading-snug mt-0.5 line-clamp-2">${escapeHtml(b.desc)}</p>
-        </div>
       </div>
-      <div class="space-y-1 pt-1">
+      <div class="w-full min-w-0 space-y-0.5">
+        <p class="text-[11px] font-extrabold text-slate-600 truncate">${escapeHtml(b.title)}</p>
+        <p class="text-[10px] text-slate-400 leading-tight line-clamp-1">${escapeHtml(b.desc)}</p>
+      </div>
+      <div class="w-full space-y-1 pt-1">
         <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
           <div class="h-full bg-slate-400 rounded-full" style="width: ${b.progressPct}%"></div>
         </div>
-        <div class="flex justify-between text-[10px] font-bold text-slate-400">
-          <span>未獲得</span>
-          <span>${b.threshold ? `${b.currentVal.toLocaleString()} / ${b.threshold.toLocaleString()}` : '条件未達成'}</span>
+        <div class="flex justify-between text-[9px] font-bold text-slate-400">
+          <span>🔒 未獲得</span>
+          <span>${b.threshold ? `${b.currentVal.toLocaleString()} / ${b.threshold.toLocaleString()}` : '未達成'}</span>
         </div>
       </div>
     </div>
@@ -909,13 +981,13 @@ function pickPreviewBadges(items, limit = 4) {
 }
 
 const expandedSectionKeys = new Set();
+
 if (typeof window !== 'undefined') {
   window.toggleBadgeSectionExpand = function(sectionKey) {
     const previewEl = document.getElementById(`badge-sec-preview-${sectionKey}`);
     const fullEl = document.getElementById(`badge-sec-full-${sectionKey}`);
     const btnEl = document.getElementById(`badge-sec-btn-${sectionKey}`);
     if (!previewEl || !fullEl || !btnEl) return;
-
     const isExpanded = expandedSectionKeys.has(sectionKey);
     if (isExpanded) {
       expandedSectionKeys.delete(sectionKey);
@@ -932,6 +1004,7 @@ if (typeof window !== 'undefined') {
 }
 
 let badgeSvgRenderSeq = 0;
+
 function scopeBadgeSvgIds(html) {
   const prefix = `bsvg_${++badgeSvgRenderSeq}_`;
   return html
@@ -941,16 +1014,13 @@ function scopeBadgeSvgIds(html) {
 
 export function renderBadgesCollectionHtml(evaluatedBadges, filterGroup = 'all', onlyUnlocked = false) {
   const targetSections = BADGE_SECTIONS.filter(sec => filterGroup === 'all' || sec.group === filterGroup);
-
   const sectionsHtml = targetSections.map(sec => {
     const allInSection = evaluatedBadges.filter(b => b.sectionKey === sec.key);
     const unlockedCount = allInSection.filter(b => b.isUnlocked).length;
     const totalCount = allInSection.length;
     const pct = totalCount > 0 ? Math.round((unlockedCount / totalCount) * 100) : 0;
-
     const visibleItems = onlyUnlocked ? allInSection.filter(b => b.isUnlocked) : allInSection;
     if (onlyUnlocked && visibleItems.length === 0) return '';
-
     const PREVIEW_LIMIT = 4;
     const hasMore = visibleItems.length > PREVIEW_LIMIT;
     const isExpanded = expandedSectionKeys.has(sec.key);
@@ -986,13 +1056,11 @@ export function renderBadgesCollectionHtml(evaluatedBadges, filterGroup = 'all',
             ` : ''}
           </div>
         </div>
-
-        <div id="badge-sec-preview-${sec.key}" class="${isExpanded ? 'hidden' : ''} grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div id="badge-sec-preview-${sec.key}" class="${isExpanded ? 'hidden' : ''} grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
           ${previewItems.map(b => scopeBadgeSvgIds(renderSingleBadgeCardHtml(b))).join('')}
         </div>
-
         ${hasMore ? `
-          <div id="badge-sec-full-${sec.key}" class="${isExpanded ? '' : 'hidden'} grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div id="badge-sec-full-${sec.key}" class="${isExpanded ? '' : 'hidden'} grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
             ${visibleItems.map(b => scopeBadgeSvgIds(renderSingleBadgeCardHtml(b))).join('')}
           </div>
         ` : ''}
@@ -1003,7 +1071,6 @@ export function renderBadgesCollectionHtml(evaluatedBadges, filterGroup = 'all',
   if (!sectionsHtml) {
     return `<p class="col-span-full text-xs text-slate-400 py-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200">条件に一致するバッジがまだありません。学習を進めてバッジを集めよう！</p>`;
   }
-
   return sectionsHtml;
 }
 
@@ -1024,7 +1091,6 @@ export function evaluateAchievements(metrics = {}) {
     else if (b.metricKey === 'totalCreatedCards') isUnlocked = cards >= b.threshold;
     else if (b.metricKey === 'totalCreatedDecks') isUnlocked = decks >= b.threshold;
     else if (b.metricKey === 'totalStudiedDecks') isUnlocked = decks >= b.threshold;
-
     return {
       ...b,
       level: isUnlocked ? 1 : 0,
@@ -1041,20 +1107,25 @@ export function renderAchievementCardsHtml(evaluatedList = []) {
   if (unlocked.length === 0) {
     return `<p class="col-span-full text-xs text-slate-400 py-4 text-center">まだ獲得しているバッジはありません。</p>`;
   }
-  return unlocked.slice(0, 12).map(b => `
-    <div class="p-3 rounded-2xl border border-indigo-200 bg-indigo-50/40 flex items-center gap-2.5">
-      ${renderBadgeMedalSvg({
-        id: b.id,
-        symbolKey: b.symbolKey,
-        rank: b.rank,
-        numberText: b.numberText,
-        isUnlocked: true,
-        sizeClass: 'w-11 h-11'
-      })}
-      <div class="min-w-0">
-        <p class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(b.title)}</p>
-        <p class="text-[10px] text-slate-500 truncate">${escapeHtml(b.desc)}</p>
-      </div>
-    </div>
-  `).join('');
+  return unlocked.slice(0, 12).map(b => {
+    latestBadgeStateMap.set(b.id, b);
+    return `
+      <button type="button"
+        onclick="window.openBadgeDetailModal('${escapeHtml(b.id)}')"
+        class="p-3 rounded-2xl border border-indigo-200 bg-indigo-50/40 flex flex-col items-center text-center gap-1.5 hover:shadow-md transition cursor-pointer">
+        ${scopeBadgeSvgIds(renderBadgeMedalSvg({
+          id: b.id,
+          symbolKey: b.symbolKey,
+          rank: b.rank,
+          numberText: b.numberText,
+          isUnlocked: true,
+          sizeClass: 'w-20 h-20'
+        }))}
+        <div class="w-full min-w-0">
+          <p class="text-[11px] font-extrabold text-slate-900 truncate">${escapeHtml(b.title)}</p>
+          <p class="text-[9px] text-slate-500 truncate">${escapeHtml(b.desc)}</p>
+        </div>
+      </button>
+    `;
+  }).join('');
 }
