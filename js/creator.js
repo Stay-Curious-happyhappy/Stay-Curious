@@ -2,7 +2,7 @@
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { updateUrlParams, showView, switchDashboardSubView, captureReturnContext, applyReturnButtonLabel } from './router.js';
-import { getAvatarStyle, evaluateAchievements } from './achievements.js';
+import { getAvatarStyle, evaluateAchievements, renderAchievementCardsHtml, renderBadgeMedalSvg } from './achievements.js';
 
 const BANNER_GRADIENTS = {
   indigo: 'from-indigo-500 via-purple-500 to-pink-500',
@@ -19,24 +19,6 @@ function getLocalDateStr(dateObj) {
   const m = String(dateObj.getMonth() + 1).padStart(2, '0');
   const d = String(dateObj.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
-}
-
-function getBadgeVisual(b) {
-  const meta = b?.tierMeta || b?.tier || b?.style || {};
-  const level = Number(b?.level) || 1;
-  const fallbackByLevel = {
-    1: { border: 'border-amber-300', bg: 'bg-amber-50', icon: '🥉' },
-    2: { border: 'border-slate-300', bg: 'bg-slate-100', icon: '🥈' },
-    3: { border: 'border-yellow-400', bg: 'bg-yellow-50', icon: '🥇' },
-    4: { border: 'border-cyan-300', bg: 'bg-cyan-50', icon: '💎' }
-  };
-  const fb = fallbackByLevel[level] || fallbackByLevel[1];
-  return {
-    border: meta.border || fb.border,
-    bg: meta.bg || fb.bg,
-    icon: meta.icon || b?.icon || fb.icon,
-    title: b?.activeTitle || b?.title || b?.name || '実績バッジ'
-  };
 }
 
 export async function openCreatorPage(creatorId, skipPushState = false, isBackNav = false) {
@@ -227,7 +209,7 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
         decks: safeDecks.length,
         cards: totalCardsCount,
         shared: sharedSet.size
-      }) || []).filter(e => e.level > 0);
+      }) || []).filter(e => e.isUnlocked || e.level > 0);
     } else {
       unlockedBadges = (evaluateAchievements({
         streak: 0,
@@ -235,56 +217,48 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
         decks: safeDecks.length,
         cards: totalCardsCount,
         shared: safeDecks.length
-      }) || []).filter(e => e.level > 0);
+      }) || []).filter(e => e.isUnlocked || e.level > 0);
     }
   } catch (badgeErr) {
     console.warn('Badge evaluation skipped:', badgeErr);
   }
 
-  // ピン留めお気に入りバッジの表示
+  // ピン留めお気に入りバッジの表示（カスタムSVG＋タップで拡大）
   const pinnedIds = Array.isArray(prof?.pinned_badges) ? prof.pinned_badges : [];
   const pinnedObjects = pinnedIds
     .map(id => unlockedBadges.find(b => b.id === id))
     .filter(Boolean);
   if (pinnedBoxEl && pinnedListEl && pinnedObjects.length > 0) {
-    pinnedListEl.innerHTML = pinnedObjects.map(b => {
-      const v = getBadgeVisual(b);
-      return `
-        <span class="inline-flex items-center gap-1.5 text-xs font-extrabold px-3 py-1.5 rounded-xl border ${v.border} ${v.bg} text-slate-900 shadow-2xs">
-          <span>${v.icon}</span>
-          <span>${escapeHtml(v.title)}</span>
-        </span>
-      `;
-    }).join('');
+    pinnedListEl.className = 'flex flex-wrap gap-2.5';
+    pinnedListEl.innerHTML = pinnedObjects.map(b => `
+      <button type="button"
+        onclick="window.openBadgeDetailModal && window.openBadgeDetailModal('${escapeHtml(b.id)}')"
+        class="inline-flex flex-col items-center gap-1 p-2.5 rounded-2xl border border-amber-200 bg-amber-50/60 hover:shadow-md transition cursor-pointer">
+        ${renderBadgeMedalSvg({
+          id: b.id,
+          symbolKey: b.symbolKey,
+          rank: b.rank,
+          numberText: b.numberText,
+          isUnlocked: true,
+          sizeClass: 'w-14 h-14'
+        })}
+        <span class="text-[10px] font-extrabold text-slate-800 max-w-[96px] truncate">${escapeHtml(b.title)}</span>
+      </button>
+    `).join('');
     pinnedBoxEl.classList.remove('hidden');
   }
 
-  // 獲得バッジ一覧の表示
+  // 獲得バッジ一覧の表示（カスタムSVGグリッド＋タップで拡大）
   if (badgesBoxEl && badgesListEl) {
+    badgesListEl.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3';
     if (isMe) {
       badgesBoxEl.classList.remove('hidden');
       badgesListEl.innerHTML = unlockedBadges.length > 0
-        ? unlockedBadges.map(b => {
-            const v = getBadgeVisual(b);
-            return `
-              <span class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl border ${v.border} ${v.bg} text-slate-800">
-                <span>${v.icon}</span>
-                <span>${escapeHtml(v.title)}</span>
-              </span>
-            `;
-          }).join('')
-        : '<span class="text-xs text-slate-400">まだ獲得したバッジはありません（学習レポートから目標を確認できます）</span>';
+        ? renderAchievementCardsHtml(unlockedBadges)
+        : '<p class="col-span-full text-xs text-slate-400">まだ獲得したバッジはありません（学習レポートから目標を確認できます）</p>';
     } else if (unlockedBadges.length > 0) {
       badgesBoxEl.classList.remove('hidden');
-      badgesListEl.innerHTML = unlockedBadges.map(b => {
-        const v = getBadgeVisual(b);
-        return `
-          <span class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl border ${v.border} ${v.bg} text-slate-800">
-            <span>${v.icon}</span>
-            <span>${escapeHtml(v.title)}</span>
-          </span>
-        `;
-      }).join('');
+      badgesListEl.innerHTML = renderAchievementCardsHtml(unlockedBadges);
     } else {
       badgesBoxEl.classList.add('hidden');
     }
