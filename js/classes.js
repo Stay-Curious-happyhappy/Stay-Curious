@@ -12,26 +12,6 @@ let selectedClassDeckIds = new Set();
 let isClassAddPickerOpen = false;
 
 /**
- * 誤読しやすい文字（I, O, 0, 1）を除いた8桁のランダム招待コードを生成
- */
-function generateInviteCode(length = 8) {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let code = '';
-  if (window.crypto && window.crypto.getRandomValues) {
-    const arr = new Uint8Array(length);
-    window.crypto.getRandomValues(arr);
-    for (let i = 0; i < length; i++) {
-      code += chars[arr[i] % chars.length];
-    }
-  } else {
-    for (let i = 0; i < length; i++) {
-      code += chars[Math.floor(Math.random() * chars.length)];
-    }
-  }
-  return code;
-}
-
-/**
  * オーナーのみ、コピーボタンの隣に「🔄 コードを更新」ボタンを自動配置
  */
 function ensureRegenerateCodeButton(isOwner) {
@@ -483,7 +463,7 @@ export function initClassEvents() {
   window.openClassPage = openClassPage;
   window.joinClassByCode = joinClassByCode;
 
-  // 招待コード更新（再発行）
+  // 招待コード更新（再発行：RPC経由）
   window.regenerateCurrentClassCode = async function() {
     if (!state.currentClass || !state.currentUser) return;
     if (state.currentClass.owner_id !== state.currentUser.id) return;
@@ -497,13 +477,9 @@ export function initClassEvents() {
     }
 
     try {
-      const newCode = generateInviteCode(8);
-      const { data, error } = await supabaseClient
-        .from('classes')
-        .update({ invite_code: newCode })
-        .eq('id', state.currentClass.id)
-        .select()
-        .single();
+      const { data, error } = await supabaseClient.rpc('regenerate_class_invite_code', {
+        p_class_id: state.currentClass.id
+      });
 
       if (error || !data) throw error || new Error('更新結果を取得できませんでした');
 
