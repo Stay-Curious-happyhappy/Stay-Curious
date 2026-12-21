@@ -11,6 +11,55 @@ let availableClassCandidateDecks = [];
 let selectedClassDeckIds = new Set();
 let isClassAddPickerOpen = false;
 
+/**
+ * 誤読しやすい文字（I, O, 0, 1）を除いた8桁のランダム招待コードを生成
+ */
+function generateInviteCode(length = 8) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  if (window.crypto && window.crypto.getRandomValues) {
+    const arr = new Uint8Array(length);
+    window.crypto.getRandomValues(arr);
+    for (let i = 0; i < length; i++) {
+      code += chars[arr[i] % chars.length];
+    }
+  } else {
+    for (let i = 0; i < length; i++) {
+      code += chars[Math.floor(Math.random() * chars.length)];
+    }
+  }
+  return code;
+}
+
+/**
+ * オーナーのみ、コピーボタンの隣に「🔄 コードを更新」ボタンを自動配置
+ */
+function ensureRegenerateCodeButton(isOwner) {
+  const copyBtn = document.getElementById('copy-class-code-btn');
+  if (!copyBtn || !copyBtn.parentElement) return;
+
+  let regenBtn = document.getElementById('regenerate-class-code-btn');
+  if (!isOwner) {
+    if (regenBtn) regenBtn.classList.add('hidden');
+    return;
+  }
+
+  if (!regenBtn) {
+    regenBtn = document.createElement('button');
+    regenBtn.type = 'button';
+    regenBtn.id = 'regenerate-class-code-btn';
+    regenBtn.className = 'text-xs bg-white hover:bg-amber-50 text-amber-700 border border-amber-300 font-bold px-3 py-1.5 rounded-lg transition';
+    regenBtn.textContent = '🔄 コードを更新';
+    regenBtn.title = '招待コードを新しく再発行します（古いコードは無効になります）';
+    copyBtn.insertAdjacentElement('afterend', regenBtn);
+
+    regenBtn.addEventListener('click', () => {
+      window.regenerateCurrentClassCode();
+    });
+  }
+  regenBtn.classList.remove('hidden');
+}
+
 export async function getUserClasses() {
   if (!state.currentUser) return [];
   const { data: memberships } = await supabaseClient
@@ -110,6 +159,8 @@ export async function openClassPage(classId, skipPushState = false, isBackNav = 
   document.getElementById('class-invite-code').textContent = cls.invite_code;
 
   const isOwner = state.currentUser && cls.owner_id === state.currentUser.id;
+  ensureRegenerateCodeButton(isOwner);
+
   const actionsEl = document.getElementById('class-owner-actions');
   if (isOwner) {
     actionsEl.innerHTML = `<button type="button" onclick="window.deleteCurrentClass()" class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold px-3 py-2 rounded-lg transition">クラスを削除</button>`;
@@ -431,6 +482,51 @@ export function initClassEvents() {
 
   window.openClassPage = openClassPage;
   window.joinClassByCode = joinClassByCode;
+
+  // 招待コード更新（再発行）
+  window.regenerateCurrentClassCode = async function() {
+    if (!state.currentClass || !state.currentUser) return;
+    if (state.currentClass.owner_id !== state.currentUser.id) return;
+    if (!confirm('招待コードを新しく再発行しますか？\n（古いコードや古いQRコードでは新しく参加できなくなります）')) return;
+
+    const btn = document.getElementById('regenerate-class-code-btn');
+    const origText = btn ? btn.textContent : '🔄 コードを更新';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '更新中...';
+    }
+
+    try {
+      const newCode = generateInviteCode(8);
+      const { data, error } = await supabaseClient
+        .from('classes')
+        .update({ invite_code: newCode })
+        .eq('id', state.currentClass.id)
+        .select()
+        .single();
+
+      if (error || !data) throw error || new Error('更新結果を取得できませんでした');
+
+      state.currentClass = data;
+      const codeEl = document.getElementById('class-invite-code');
+      if (codeEl) codeEl.textContent = data.invite_code;
+
+      cachedClasses = cachedClasses.map(c =>
+        c.id === data.id ? { ...c, invite_code: data.invite_code } : c
+      );
+
+      if (btn) {
+        btn.textContent = '✓ 更新完了！';
+        setTimeout(() => { btn.textContent = origText; }, 2000);
+      }
+    } catch (err) {
+      console.error('Regenerate class code error:', err);
+      alert(`招待コードの更新に失敗しました: ${err.message || err}`);
+      if (btn) btn.textContent = origText;
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
 
   window.removeDeckFromClass = async function(classId, deckId) {
     if (!confirm('この単語帳のクラス共有を解除しますか？')) return;
