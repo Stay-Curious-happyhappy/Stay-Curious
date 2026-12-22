@@ -302,6 +302,7 @@ export async function openUserDetailModal(userId, { onRefresh, onOpenDirectNotif
   }
 
   bodyEl.innerHTML = `
+    <!-- 1. プロフィール -->
     <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0 flex-1">
@@ -349,6 +350,7 @@ export async function openUserDetailModal(userId, { onRefresh, onOpenDirectNotif
       ${Array.isArray(user.study_tags) && user.study_tags.length > 0 ? `<p><span class="text-slate-400 font-bold">学習タグ:</span> ${user.study_tags.map((t) => `<span class="inline-block bg-white border border-slate-200 px-2 py-0.5 rounded mr-1">${escapeHtml(t)}</span>`).join('')}</p>` : ''}
     </div>
 
+    <!-- 2. 単語帳一覧 -->
     <div class="space-y-2">
       <h4 class="font-extrabold text-slate-900">📚 作成した単語帳一覧（非公開含む全 ${decksList.length}件）</h4>
       ${decksList.length === 0
@@ -381,12 +383,13 @@ export async function openUserDetailModal(userId, { onRefresh, onOpenDirectNotif
                 ` : ''}
               </div>
             </div>
-            <div id="modal-deck-cards-${escapeHtml(d.id)}" class="hidden bg-slate-50 rounded-xl p-3 border border-slate-200 space-y-2 max-h-72 overflow-y-auto"></div>
+            <div id="modal-deck-cards-${escapeHtml(d.id)}" class="hidden bg-slate-50 rounded-xl p-3 border border-slate-200 space-y-2 max-h-96 overflow-y-auto"></div>
           </div>
         `).join('')
       }
     </div>
 
+    <!-- 3. クラス＆フォルダ -->
     <div class="grid grid-cols-1 gap-3">
       <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
         <h4 class="font-extrabold text-slate-900">🏫 作成クラス（${classesList.length}件）</h4>
@@ -437,6 +440,7 @@ export async function openUserDetailModal(userId, { onRefresh, onOpenDirectNotif
       </div>
     </div>
 
+    <!-- 4. 直近の学習ログ -->
     <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
       <h4 class="font-extrabold text-slate-900">🕒 直近の学習履歴（最新20件）</h4>
       ${logsList.length === 0
@@ -444,7 +448,12 @@ export async function openUserDetailModal(userId, { onRefresh, onOpenDirectNotif
         : `<div class="space-y-1 max-h-40 overflow-y-auto">
             ${logsList.map((l) => {
               const c = l.cards || {};
-              const label = c.front_text || c.front || c.question || c.term || '(削除済カード)';
+              const contentObj = (c.content && typeof c.content === 'object') ? c.content : null;
+              const label =
+                contentObj?.front ||
+                contentObj?.text ||
+                contentObj?.a ||
+                c.front_text || c.front || c.question || c.term || '(削除済カード)';
               return `
                 <div class="flex items-center justify-between bg-white px-2.5 py-1.5 rounded border border-slate-200/80 text-[11px]">
                   <span class="truncate flex-1 pr-2">${l.is_correct ? '⭕' : '❌'} ${escapeHtml(label)}</span>
@@ -540,7 +549,6 @@ export async function openUserDetailModal(userId, { onRefresh, onOpenDirectNotif
         return;
       }
 
-      // HTMLエンティティ（' など）を普通の文字に戻すヘルパー
       const decodeHtmlEntities = (str) => {
         if (!str) return '';
         const txt = document.createElement('textarea');
@@ -558,6 +566,19 @@ export async function openUserDetailModal(userId, { onRefresh, onOpenDirectNotif
         return '';
       };
 
+      const renderClozeText = (rawText) => {
+        const escaped = escapeHtml(decodeHtmlEntities(rawText));
+        return escaped.replace(/\{\{(.+?)\}\}/g, (_, ans) =>
+          `<span class="inline-block px-1.5 py-0.5 mx-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-300 font-extrabold">${ans}</span>`
+        );
+      };
+
+      const CARD_TYPE_META = {
+        basic:     { label: '一問一答', cls: 'bg-indigo-50 text-indigo-700' },
+        cloze:     { label: '穴埋め',   cls: 'bg-amber-50 text-amber-800' },
+        three_way: { label: '3面カード', cls: 'bg-emerald-50 text-emerald-700' }
+      };
+
       const IGNORE_KEYS = new Set(['id', 'deck_id', 'user_id', 'created_at', 'updated_at', 'position', 'order_index', 'sort_order', 'card_type', 'tags', 'tag']);
 
       box.innerHTML = `
@@ -566,7 +587,6 @@ export async function openUserDetailModal(userId, { onRefresh, onOpenDirectNotif
         </div>
         <div class="space-y-2">
         ${cards.map((c, i) => {
-          // content が JSON文字列 または オブジェクトの場合に展開して探す
           let contentObj = null;
           if (c.content && typeof c.content === 'object') {
             contentObj = c.content;
@@ -574,48 +594,55 @@ export async function openUserDetailModal(userId, { onRefresh, onOpenDirectNotif
             try { contentObj = JSON.parse(c.content); } catch (_) {}
           }
 
-          // content の中を優先しつつ、なければルート(c)からも探す
-          const frontVal = pickField(contentObj, ['front', 'front_text', 'question', 'term', 'word', 'prompt', 'side1'])
-                        || pickField(c, ['front_text', 'front', 'question', 'term', 'word', 'prompt', 'side1']);
-          const backVal  = pickField(contentObj, ['back', 'back_text', 'answer', 'meaning', 'definition', 'side2'])
-                        || pickField(c, ['back_text', 'back', 'answer', 'meaning', 'definition', 'side2']);
-          const thirdVal = pickField(contentObj, ['third', 'third_text', 'sub_text', 'explanation', 'note', 'memo', 'side3'])
-                        || pickField(c, ['third_text', 'third', 'sub_text', 'explanation', 'note', 'memo', 'side3']);
-
-          const frontImg = pickField(contentObj, ['front_image_url', 'front_image', 'image_url', 'front_img'])
-                        || pickField(c, ['front_image_url', 'front_image', 'image_url', 'front_img']);
-          const backImg  = pickField(contentObj, ['back_image_url', 'back_image', 'back_img'])
-                        || pickField(c, ['back_image_url', 'back_image', 'back_img']);
-
+          const cardType = c.card_type ? String(c.card_type) : '';
+          const typeMeta = CARD_TYPE_META[cardType] || { label: cardType || 'カード', cls: 'bg-slate-100 text-slate-700' };
           const pageVal = pickField(c, ['page_number', 'page', 'page_num']);
           const qNumVal = pickField(c, ['question_number', 'q_number', 'number', 'no']);
-          const cardType = c.card_type ? String(c.card_type) : '';
           const tagsArr = Array.isArray(c.tags) ? c.tags : (c.tag ? [c.tag] : []);
-          const hasKnownContent = Boolean(frontVal || backVal || thirdVal || frontImg || backImg);
 
-          const fallbackDump = !hasKnownContent
-            ? Object.entries(c)
-                .filter(([k, v]) => !IGNORE_KEYS.has(k) && v !== null && v !== '')
-                .map(([k, v]) => `<div><span class="font-mono text-[10px] text-indigo-600 font-bold">${escapeHtml(k)}:</span> <span class="text-slate-800">${escapeHtml(typeof v === 'object' ? JSON.stringify(v) : String(v))}</span></div>`)
-                .join('')
-            : '';
+          let bodyHtml = '';
 
-          return `
-            <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs text-xs space-y-2">
-              <div class="flex flex-wrap items-center justify-between gap-1.5">
-                <div class="flex items-center gap-1.5">
-                  <span class="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-extrabold text-[10px]">#${i + 1}</span>
-                  ${cardType ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">${escapeHtml(cardType)}</span>` : ''}
-                  ${tagsArr.map((t) => `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">${escapeHtml(t)}</span>`).join('')}
-                </div>
-                ${(pageVal || qNumVal) ? `
-                  <span class="text-[10px] font-bold text-slate-400">
-                    ${pageVal ? `P.${escapeHtml(pageVal)} ` : ''}${qNumVal ? `No.${escapeHtml(qNumVal)}` : ''}
-                  </span>
-                ` : ''}
+          if (cardType === 'cloze' && contentObj && (contentObj.text || contentObj.image)) {
+            const clozeImg = contentObj.image ? String(contentObj.image) : '';
+            bodyHtml = `
+              <div class="bg-slate-50 border border-slate-100 p-2.5 rounded-lg">
+                <span class="text-[10px] font-extrabold text-amber-600 block mb-1">穴埋め本文（黄色が解答箇所）</span>
+                <p class="whitespace-pre-wrap break-words text-slate-900 font-medium leading-relaxed">${renderClozeText(contentObj.text || '')}</p>
+                ${clozeImg ? `<a href="${escapeHtml(clozeImg)}" target="_blank" rel="noopener"><img src="${escapeHtml(clozeImg)}" class="mt-2 max-h-28 rounded-lg border border-slate-200"></a>` : ''}
               </div>
+            `;
+          } else if (cardType === 'three_way' && contentObj && (contentObj.a || contentObj.b || contentObj.c || contentObj.aImage || contentObj.bImage || contentObj.cImage)) {
+            const labels = contentObj.labels || {};
+            const sides = [
+              { key: 'a', label: decodeHtmlEntities(labels.a || 'A面'), val: contentObj.a, img: contentObj.aImage, boxCls: 'bg-slate-50 border-slate-100', lblCls: 'text-slate-500' },
+              { key: 'b', label: decodeHtmlEntities(labels.b || 'B面'), val: contentObj.b, img: contentObj.bImage, boxCls: 'bg-indigo-50/40 border-indigo-100/80', lblCls: 'text-indigo-500' },
+              { key: 'c', label: decodeHtmlEntities(labels.c || 'C面'), val: contentObj.c, img: contentObj.cImage, boxCls: 'bg-emerald-50/40 border-emerald-100/80', lblCls: 'text-emerald-600' }
+            ];
+            bodyHtml = `
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+                ${sides.map((s) => `
+                  <div class="${s.boxCls} border p-2.5 rounded-lg">
+                    <span class="text-[10px] font-extrabold ${s.lblCls} block mb-1">${escapeHtml(s.label)}</span>
+                    <p class="whitespace-pre-wrap break-words text-slate-900 font-medium leading-relaxed">${escapeHtml(decodeHtmlEntities(s.val || '（なし）'))}</p>
+                    ${s.img ? `<a href="${escapeHtml(String(s.img))}" target="_blank" rel="noopener"><img src="${escapeHtml(String(s.img))}" class="mt-2 max-h-24 rounded-lg border border-slate-200"></a>` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            `;
+          } else {
+            const frontVal = pickField(contentObj, ['front', 'front_text', 'question', 'term', 'word', 'prompt', 'side1'])
+                          || pickField(c, ['front_text', 'front', 'question', 'term', 'word', 'prompt', 'side1']);
+            const backVal  = pickField(contentObj, ['back', 'back_text', 'answer', 'meaning', 'definition', 'side2'])
+                          || pickField(c, ['back_text', 'back', 'answer', 'meaning', 'definition', 'side2']);
+            const thirdVal = pickField(contentObj, ['third', 'third_text', 'sub_text', 'explanation', 'note', 'memo', 'side3'])
+                          || pickField(c, ['third_text', 'third', 'sub_text', 'explanation', 'note', 'memo', 'side3']);
+            const frontImg = pickField(contentObj, ['front_image_url', 'front_image', 'image_url', 'front_img'])
+                          || pickField(c, ['front_image_url', 'front_image', 'image_url', 'front_img']);
+            const backImg  = pickField(contentObj, ['back_image_url', 'back_image', 'back_img'])
+                          || pickField(c, ['back_image_url', 'back_image', 'back_img']);
 
-              ${hasKnownContent ? `
+            if (frontVal || backVal || thirdVal || frontImg || backImg) {
+              bodyHtml = `
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div class="bg-slate-50 border border-slate-100 p-2.5 rounded-lg">
                     <span class="text-[10px] font-extrabold text-slate-400 block mb-1">表面（問題）</span>
@@ -634,11 +661,31 @@ export async function openUserDetailModal(userId, { onRefresh, onOpenDirectNotif
                     <p class="whitespace-pre-wrap break-words text-slate-800 leading-relaxed">${escapeHtml(thirdVal)}</p>
                   </div>
                 ` : ''}
-              ` : `
-                <div class="bg-slate-50 p-2.5 rounded-lg space-y-1">
-                  ${fallbackDump || '<span class="text-slate-400">（空のレコード）</span>'}
+              `;
+            } else {
+              const fallbackDump = Object.entries(c)
+                .filter(([k, v]) => !IGNORE_KEYS.has(k) && v !== null && v !== '')
+                .map(([k, v]) => `<div><span class="font-mono text-[10px] text-indigo-600 font-bold">${escapeHtml(k)}:</span> <span class="text-slate-800">${escapeHtml(typeof v === 'object' ? JSON.stringify(v) : String(v))}</span></div>`)
+                .join('');
+              bodyHtml = `<div class="bg-slate-50 p-2.5 rounded-lg space-y-1">${fallbackDump || '<span class="text-slate-400">（空のレコード）</span>'}</div>`;
+            }
+          }
+
+          return `
+            <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs text-xs space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5">
+                  <span class="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-extrabold text-[10px]">#${i + 1}</span>
+                  <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${typeMeta.cls}">${escapeHtml(typeMeta.label)}</span>
+                  ${tagsArr.map((t) => `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">${escapeHtml(t)}</span>`).join('')}
                 </div>
-              `}
+                ${(pageVal || qNumVal) ? `
+                  <span class="text-[10px] font-bold text-slate-400">
+                    ${pageVal ? `P.${escapeHtml(pageVal)} ` : ''}${qNumVal ? `No.${escapeHtml(qNumVal)}` : ''}
+                  </span>
+                ` : ''}
+              </div>
+              ${bodyHtml}
             </div>
           `;
         }).join('')}
