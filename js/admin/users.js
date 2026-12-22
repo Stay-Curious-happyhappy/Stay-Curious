@@ -540,29 +540,59 @@ export async function openUserDetailModal(userId, { onRefresh, onOpenDirectNotif
         return;
       }
 
+      // HTMLエンティティ（' など）を普通の文字に戻すヘルパー
+      const decodeHtmlEntities = (str) => {
+        if (!str) return '';
+        const txt = document.createElement('textarea');
+        txt.innerHTML = String(str);
+        return txt.value;
+      };
+
       const pickField = (obj, keys) => {
+        if (!obj || typeof obj !== 'object') return '';
         for (const k of keys) {
           if (obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== '') {
-            return String(obj[k]);
+            return decodeHtmlEntities(String(obj[k]));
           }
         }
         return '';
       };
-      const IGNORE_KEYS = new Set(['id', 'deck_id', 'user_id', 'created_at', 'updated_at', 'position', 'order_index', 'sort_order']);
+
+      const IGNORE_KEYS = new Set(['id', 'deck_id', 'user_id', 'created_at', 'updated_at', 'position', 'order_index', 'sort_order', 'card_type', 'tags', 'tag']);
 
       box.innerHTML = `
-        <p class="text-[11px] font-extrabold text-slate-700">収録カード全 ${cards.length} 枚</p>
+        <div class="flex items-center justify-between border-b border-slate-200 pb-1.5 mb-2">
+          <p class="text-[11px] font-extrabold text-slate-700">収録カード全 ${cards.length} 枚</p>
+        </div>
+        <div class="space-y-2">
         ${cards.map((c, i) => {
-          const frontVal = pickField(c, ['front_text', 'front', 'question', 'term', 'word', 'prompt', 'side1']);
-          const backVal = pickField(c, ['back_text', 'back', 'answer', 'meaning', 'definition', 'side2']);
-          const thirdVal = pickField(c, ['third_text', 'third', 'sub_text', 'explanation', 'note', 'memo', 'side3']);
-          const frontImg = pickField(c, ['front_image_url', 'front_image', 'image_url', 'front_img']);
-          const backImg = pickField(c, ['back_image_url', 'back_image', 'back_img']);
+          // content が JSON文字列 または オブジェクトの場合に展開して探す
+          let contentObj = null;
+          if (c.content && typeof c.content === 'object') {
+            contentObj = c.content;
+          } else if (typeof c.content === 'string') {
+            try { contentObj = JSON.parse(c.content); } catch (_) {}
+          }
+
+          // content の中を優先しつつ、なければルート(c)からも探す
+          const frontVal = pickField(contentObj, ['front', 'front_text', 'question', 'term', 'word', 'prompt', 'side1'])
+                        || pickField(c, ['front_text', 'front', 'question', 'term', 'word', 'prompt', 'side1']);
+          const backVal  = pickField(contentObj, ['back', 'back_text', 'answer', 'meaning', 'definition', 'side2'])
+                        || pickField(c, ['back_text', 'back', 'answer', 'meaning', 'definition', 'side2']);
+          const thirdVal = pickField(contentObj, ['third', 'third_text', 'sub_text', 'explanation', 'note', 'memo', 'side3'])
+                        || pickField(c, ['third_text', 'third', 'sub_text', 'explanation', 'note', 'memo', 'side3']);
+
+          const frontImg = pickField(contentObj, ['front_image_url', 'front_image', 'image_url', 'front_img'])
+                        || pickField(c, ['front_image_url', 'front_image', 'image_url', 'front_img']);
+          const backImg  = pickField(contentObj, ['back_image_url', 'back_image', 'back_img'])
+                        || pickField(c, ['back_image_url', 'back_image', 'back_img']);
+
           const pageVal = pickField(c, ['page_number', 'page', 'page_num']);
           const qNumVal = pickField(c, ['question_number', 'q_number', 'number', 'no']);
-          const tagsRaw = c.tags || c.tag;
-          const tagsStr = Array.isArray(tagsRaw) ? tagsRaw.join(', ') : (tagsRaw ? String(tagsRaw) : '');
+          const cardType = c.card_type ? String(c.card_type) : '';
+          const tagsArr = Array.isArray(c.tags) ? c.tags : (c.tag ? [c.tag] : []);
           const hasKnownContent = Boolean(frontVal || backVal || thirdVal || frontImg || backImg);
+
           const fallbackDump = !hasKnownContent
             ? Object.entries(c)
                 .filter(([k, v]) => !IGNORE_KEYS.has(k) && v !== null && v !== '')
@@ -571,42 +601,48 @@ export async function openUserDetailModal(userId, { onRefresh, onOpenDirectNotif
             : '';
 
           return `
-            <div class="bg-white p-2.5 rounded-lg border border-slate-200 text-[11px] space-y-1.5">
-              <div class="flex flex-wrap items-center justify-between gap-1 text-[10px] text-slate-400">
-                <span class="font-extrabold text-slate-600">#${i + 1}</span>
-                <span>
-                  ${pageVal ? `P.${escapeHtml(pageVal)} ` : ''}
-                  ${qNumVal ? `No.${escapeHtml(qNumVal)} ` : ''}
-                  ${tagsStr ? `[${escapeHtml(tagsStr)}]` : ''}
-                </span>
+            <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs text-xs space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5">
+                  <span class="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-extrabold text-[10px]">#${i + 1}</span>
+                  ${cardType ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">${escapeHtml(cardType)}</span>` : ''}
+                  ${tagsArr.map((t) => `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">${escapeHtml(t)}</span>`).join('')}
+                </div>
+                ${(pageVal || qNumVal) ? `
+                  <span class="text-[10px] font-bold text-slate-400">
+                    ${pageVal ? `P.${escapeHtml(pageVal)} ` : ''}${qNumVal ? `No.${escapeHtml(qNumVal)}` : ''}
+                  </span>
+                ` : ''}
               </div>
+
               ${hasKnownContent ? `
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div class="bg-slate-50 p-2 rounded">
-                    <span class="text-[10px] font-bold text-slate-400 block">表面</span>
-                    <p class="whitespace-pre-wrap break-words text-slate-800">${escapeHtml(frontVal || '（テキストなし）')}</p>
-                    ${frontImg ? `<a href="${escapeHtml(frontImg)}" target="_blank" rel="noopener"><img src="${escapeHtml(frontImg)}" class="mt-1.5 max-h-24 rounded border border-slate-200"></a>` : ''}
+                  <div class="bg-slate-50 border border-slate-100 p-2.5 rounded-lg">
+                    <span class="text-[10px] font-extrabold text-slate-400 block mb-1">表面（問題）</span>
+                    <p class="whitespace-pre-wrap break-words text-slate-900 font-medium leading-relaxed">${escapeHtml(frontVal || '（テキストなし）')}</p>
+                    ${frontImg ? `<a href="${escapeHtml(frontImg)}" target="_blank" rel="noopener"><img src="${escapeHtml(frontImg)}" class="mt-2 max-h-24 rounded-lg border border-slate-200"></a>` : ''}
                   </div>
-                  <div class="bg-slate-50 p-2 rounded">
-                    <span class="text-[10px] font-bold text-slate-400 block">裏面</span>
-                    <p class="whitespace-pre-wrap break-words text-slate-800">${escapeHtml(backVal || '（テキストなし）')}</p>
-                    ${backImg ? `<a href="${escapeHtml(backImg)}" target="_blank" rel="noopener"><img src="${escapeHtml(backImg)}" class="mt-1.5 max-h-24 rounded border border-slate-200"></a>` : ''}
+                  <div class="bg-indigo-50/40 border border-indigo-100/80 p-2.5 rounded-lg">
+                    <span class="text-[10px] font-extrabold text-indigo-500 block mb-1">裏面（答え）</span>
+                    <p class="whitespace-pre-wrap break-words text-slate-900 font-bold leading-relaxed">${escapeHtml(backVal || '（テキストなし）')}</p>
+                    ${backImg ? `<a href="${escapeHtml(backImg)}" target="_blank" rel="noopener"><img src="${escapeHtml(backImg)}" class="mt-2 max-h-24 rounded-lg border border-slate-200"></a>` : ''}
                   </div>
                 </div>
                 ${thirdVal ? `
-                  <div class="bg-indigo-50/60 p-2 rounded">
-                    <span class="text-[10px] font-bold text-indigo-500 block">補足 / 3面</span>
-                    <p class="whitespace-pre-wrap break-words text-slate-800">${escapeHtml(thirdVal)}</p>
+                  <div class="bg-amber-50/50 border border-amber-100 p-2.5 rounded-lg">
+                    <span class="text-[10px] font-extrabold text-amber-600 block mb-1">補足 / 3面</span>
+                    <p class="whitespace-pre-wrap break-words text-slate-800 leading-relaxed">${escapeHtml(thirdVal)}</p>
                   </div>
                 ` : ''}
               ` : `
-                <div class="bg-slate-50 p-2 rounded space-y-1">
+                <div class="bg-slate-50 p-2.5 rounded-lg space-y-1">
                   ${fallbackDump || '<span class="text-slate-400">（空のレコード）</span>'}
                 </div>
               `}
             </div>
           `;
         }).join('')}
+        </div>
       `;
     });
   });
