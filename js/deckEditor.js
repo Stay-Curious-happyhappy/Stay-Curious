@@ -18,7 +18,6 @@ import { trackRecentAccess } from './recentTracker.js';
 import { parseTagsInput, collectUniqueTags } from './studyOptions.js';
 
 const DRAFT_STORAGE_PREFIX = 'sc_deck_edit_draft_';
-
 let draftCards = [];
 let deletedCardIds = [];
 let draggingIndex = null;
@@ -131,13 +130,31 @@ function createTempId() {
   return 'new_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
 }
 
-function buildDefaultContent(cardType) {
+/**
+ * セット内の最新の3面カードからラベル名を取得して引き継ぐ
+ */
+function getLatestThreeWayLabels() {
+  for (let i = draftCards.length - 1; i >= 0; i--) {
+    const lb = draftCards[i]?.content?.labels;
+    if (lb && (lb.a || lb.b || lb.c)) {
+      return {
+        a: lb.a || '要素A',
+        b: lb.b || '要素B',
+        c: lb.c || '要素C'
+      };
+    }
+  }
+  return { a: '要素A', b: '要素B', c: '要素C' };
+}
+
+function buildDefaultContent(cardType, inheritedLabels = null) {
   if (cardType === 'basic') return { front: '', back: '', frontImage: null, backImage: null, font: 'sans' };
   if (cardType === 'three_way') {
+    const lb = inheritedLabels || getLatestThreeWayLabels();
     return {
       a: '', b: '', c: '',
       aImage: null, bImage: null, cImage: null,
-      labels: { a: '要素A', b: '要素B', c: '要素C' },
+      labels: { a: lb.a || '要素A', b: lb.b || '要素B', c: lb.c || '要素C' },
       font: 'sans'
     };
   }
@@ -193,6 +210,7 @@ function hasCardImage(card) {
 function syncDraftFromDom() {
   const listEl = document.getElementById('deck-editor-cards-list');
   if (!listEl) return;
+
   draftCards.forEach((card, idx) => {
     const itemEl = listEl.querySelector(`[data-editor-idx="${idx}"]`);
     if (!itemEl) return;
@@ -202,8 +220,8 @@ function syncDraftFromDom() {
     const pageEl = document.getElementById(`ed-page-${uid}`);
     const qNumEl = document.getElementById(`ed-qnum-${uid}`);
     const tagsEl = document.getElementById(`ed-tags-${uid}`);
-
     const font = fontEl?.value || card.content?.font || 'sans';
+
     if (pageEl) card.page_number = pageEl.value !== '' ? parseInt(pageEl.value, 10) : null;
     if (qNumEl) card.question_number = qNumEl.value.trim() || null;
     if (tagsEl) card.tags = parseTagsInput(tagsEl.value);
@@ -312,17 +330,16 @@ function renderCardEditorFields(card, showDetails, detailsToggleBtnHtml = '') {
       </div>
     `;
   }
+
   if (card.card_type === 'three_way') {
     const lb = c.labels || {};
     return `
       <div class="space-y-1.5">
-        ${showDetails ? `
-          <div class="grid grid-cols-3 gap-1.5">
-            <input type="text" id="ed-3way-la-${uid}" value="${escapeHtml(lb.a || '要素A')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] bg-white" placeholder="項目名A">
-            <input type="text" id="ed-3way-lb-${uid}" value="${escapeHtml(lb.b || '要素B')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] bg-white" placeholder="項目名B">
-            <input type="text" id="ed-3way-lc-${uid}" value="${escapeHtml(lb.c || '要素C')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] bg-white" placeholder="項目名C">
-          </div>
-        ` : ''}
+        <div class="grid grid-cols-3 gap-1.5">
+          <input type="text" id="ed-3way-la-${uid}" value="${escapeHtml(lb.a || '要素A')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] font-bold text-slate-700 bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400" placeholder="項目名A" title="変更すると同じセット内の3面カードに反映されます">
+          <input type="text" id="ed-3way-lb-${uid}" value="${escapeHtml(lb.b || '要素B')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] font-bold text-slate-700 bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400" placeholder="項目名B" title="変更すると同じセット内の3面カードに反映されます">
+          <input type="text" id="ed-3way-lc-${uid}" value="${escapeHtml(lb.c || '要素C')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] font-bold text-slate-700 bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400" placeholder="項目名C" title="変更すると同じセット内の3面カードに反映されます">
+        </div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-1.5">
           <div>
             ${renderRichEditorHtml({ id: `ed-3way-a-${uid}`, initialHtml: c.a || '', placeholder: lb.a || '要素A', minHeightClass: 'min-h-[36px]' })}
@@ -340,6 +357,7 @@ function renderCardEditorFields(card, showDetails, detailsToggleBtnHtml = '') {
       </div>
     `;
   }
+
   if (card.card_type === 'order') {
     const itemsText = Array.isArray(c.items) ? c.items.join('\n') : '';
     return `
@@ -355,6 +373,7 @@ function renderCardEditorFields(card, showDetails, detailsToggleBtnHtml = '') {
       </div>
     `;
   }
+
   if (card.card_type === 'multi_element') {
     const ansText = Array.isArray(c.answers) ? c.answers.join('\n') : '';
     return `
@@ -370,6 +389,7 @@ function renderCardEditorFields(card, showDetails, detailsToggleBtnHtml = '') {
       </div>
     `;
   }
+
   if (card.card_type === 'cloze') {
     return `
       <div>
@@ -378,6 +398,7 @@ function renderCardEditorFields(card, showDetails, detailsToggleBtnHtml = '') {
       </div>
     `;
   }
+
   return '';
 }
 
@@ -429,7 +450,7 @@ function renderEditorCardsList() {
                     ? 'bg-indigo-600 text-white border-indigo-600'
                     : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-indigo-400'
                 }">
-                ${hasTag ? '✓ ' : '+ '}${escapeHtml(t)}
+                ${hasTag ? '✓' : '+'}${escapeHtml(t)}
               </button>
             `;
           }).join('')}
@@ -500,7 +521,6 @@ function renderEditorCardsList() {
         ${!isCollapsed ? `
           <div class="px-2.5 py-2 space-y-2">
             ${renderCardEditorFields(card, showDetails, detailsToggleBtnHtml)}
-
             ${showDetails ? `
               <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-slate-100">
                 <div>
@@ -548,6 +568,7 @@ function bindDragAndDropEvents(listEl) {
         row.setAttribute('draggable', 'true');
       });
     }
+
     row.addEventListener('dragstart', (e) => {
       draggingIndex = idx;
       row.classList.add('opacity-50', 'border-indigo-500');
@@ -556,6 +577,7 @@ function bindDragAndDropEvents(listEl) {
         e.dataTransfer.setData('text/plain', String(idx));
       }
     });
+
     row.addEventListener('dragend', () => {
       row.removeAttribute('draggable');
       row.classList.remove('opacity-50', 'border-indigo-500');
@@ -564,14 +586,17 @@ function bindDragAndDropEvents(listEl) {
       });
       draggingIndex = null;
     });
+
     row.addEventListener('dragover', (e) => {
       e.preventDefault();
       if (draggingIndex === null || draggingIndex === idx) return;
       row.classList.add('ring-2', 'ring-indigo-500');
     });
+
     row.addEventListener('dragleave', () => {
       row.classList.remove('ring-2', 'ring-indigo-500');
     });
+
     row.addEventListener('drop', (e) => {
       e.preventDefault();
       row.classList.remove('ring-2', 'ring-indigo-500');
@@ -623,12 +648,15 @@ async function saveAllEdits() {
   const textbookInput = document.getElementById('deck-editor-textbook-input');
   const newTitle = titleInput?.value.trim() || '';
   const newTextbook = textbookInput?.value.trim() || null;
+
   if (!newTitle) {
     alert('単語帳のタイトルを入力してください。');
     titleInput?.focus();
     return;
   }
+
   syncDraftFromDom();
+
   for (let i = 0; i < draftCards.length; i++) {
     const errMsg = validateCardBeforeSave(draftCards[i], i + 1);
     if (errMsg) {
@@ -636,11 +664,13 @@ async function saveAllEdits() {
       return;
     }
   }
+
   const saveBtns = document.querySelectorAll('.deck-editor-save-btn');
   saveBtns.forEach(b => {
     b.disabled = true;
     b.textContent = '保存中...';
   });
+
   try {
     const deckId = state.currentDeck.id;
     const cardsPayload = draftCards.map(card => ({
@@ -651,6 +681,7 @@ async function saveAllEdits() {
       question_number: card.question_number ?? null,
       tags: Array.isArray(card.tags) ? card.tags : []
     }));
+
     const { error } = await supabaseClient.rpc('save_deck_edits_batch', {
       p_deck_id: deckId,
       p_title: newTitle,
@@ -659,6 +690,7 @@ async function saveAllEdits() {
       p_cards: cardsPayload
     });
     if (error) throw error;
+
     clearDeckEditDraft(deckId);
     trackRecentAccess('decks', deckId);
     invalidateGlobalSearchCache();
@@ -682,11 +714,13 @@ async function deleteCurrentDeck() {
   if (!state.currentDeck || !state.isDeckOwner) return;
   const title = state.currentDeck.title || 'この単語帳';
   if (!confirm(`「${title}」を完全に削除しますか？\n含まれるカードや学習履歴も削除され、元に戻せません。`)) return;
+
   const delBtn = document.getElementById('deck-editor-delete-deck-btn');
   if (delBtn) {
     delBtn.disabled = true;
     delBtn.textContent = '削除中...';
   }
+
   const deckId = state.currentDeck.id;
   try {
     await Promise.all([
@@ -697,6 +731,7 @@ async function deleteCurrentDeck() {
     ]);
     const { error } = await supabaseClient.from('decks').delete().eq('id', deckId);
     if (error) throw error;
+
     clearDeckEditDraft(deckId);
     state.currentDeck = null;
     invalidateGlobalSearchCache();
@@ -738,6 +773,7 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
   if (!deck || !state.isDeckOwner) return;
   ensureCompactEditorStyles();
   bindBeforeUnloadGuard();
+
   onSavedCallback = onSaved;
   onCancelCallback = onCancel;
   state.isEditingDeck = true;
@@ -746,6 +782,7 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
 
   const savedDraft = loadDraftFromSession(deck.id);
   const hasRestoredDraft = Boolean(savedDraft && Array.isArray(savedDraft.draftCards));
+
   if (hasRestoredDraft) {
     deletedCardIds = Array.isArray(savedDraft.deletedCardIds) ? savedDraft.deletedCardIds : [];
     draftCards = savedDraft.draftCards.map((c) => ({
@@ -774,8 +811,8 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
   document.getElementById('deck-view-mode-container')?.classList.add('hidden');
   const editContainer = document.getElementById('deck-edit-mode-container');
   if (!editContainer) return;
-  editContainer.classList.remove('hidden');
 
+  editContainer.classList.remove('hidden');
   editContainer.innerHTML = `
     <!-- 編集モード 上部固定ヘッダー＋共通リッチテキストツールバー -->
     <div class="sticky top-14 z-20 bg-white/95 backdrop-blur-xs rounded-2xl shadow-md border-2 border-indigo-200 overflow-hidden">
@@ -800,7 +837,6 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
           </button>
         </div>
       </div>
-
       <!-- 画面上部固定の共通装飾ツールバー -->
       <div id="deck-editor-shared-toolbar" class="px-3.5 py-1.5 bg-slate-50 flex flex-wrap items-center gap-1 text-xs">
         <span class="text-[10px] font-bold text-slate-400 mr-1 hidden sm:inline">選択文字を装飾:</span>
@@ -929,11 +965,12 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
       saveDraftToSession(deck.id);
     } else if (action === 'insert-below') {
       const prevType = card.card_type || 'basic';
+      const inheritedLabels = card.content?.labels || null;
       draftCards.splice(idx + 1, 0, {
         id: null,
         _uid: createTempId(),
         card_type: prevType,
-        content: buildDefaultContent(prevType),
+        content: buildDefaultContent(prevType, inheritedLabels),
         page_number: card.page_number ?? null,
         question_number: null,
         tags: [...(card.tags || [])]
@@ -972,6 +1009,28 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
     saveDraftToSession(deck.id);
   });
 
+  // 3面カードのラベル名を変更したら、セット内の他の3面カードにも一括反映
+  listEl?.addEventListener('input', (e) => {
+    const input = e.target;
+    if (!input || !input.id) return;
+    const match = input.id.match(/^ed-3way-l([abc])-(.+)$/);
+    if (!match) return;
+    const [, key, changedUid] = match;
+    const newVal = input.value;
+
+    draftCards.forEach((c) => {
+      if (c.card_type !== 'three_way') return;
+      c.content = c.content || {};
+      c.content.labels = c.content.labels || { a: '要素A', b: '要素B', c: '要素C' };
+      c.content.labels[key] = newVal;
+
+      if (c._uid !== changedUid) {
+        const otherInput = document.getElementById(`ed-3way-l${key}-${c._uid}`);
+        if (otherInput) otherInput.value = newVal;
+      }
+    });
+  });
+
   editContainer.querySelectorAll('.deck-editor-add-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       syncDraftFromDom();
@@ -996,7 +1055,9 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
   editContainer.querySelectorAll('.deck-editor-save-btn').forEach((btn) => {
     btn.addEventListener('click', saveAllEdits);
   });
+
   document.getElementById('deck-editor-delete-deck-btn')?.addEventListener('click', deleteCurrentDeck);
+
   document.getElementById('deck-editor-cancel-btn')?.addEventListener('click', () => {
     if (!confirm('編集中の内容を破棄して閲覧モードに戻りますか？')) return;
     clearDeckEditDraft(deck.id);
@@ -1013,12 +1074,14 @@ export function exitDeckEditMode(skipPushState = false) {
   isEditModeDirty = false;
   expandedDetailsUids.clear();
   collapsedCardUids.clear();
+
   const editContainer = document.getElementById('deck-edit-mode-container');
   if (editContainer) {
     editContainer.classList.add('hidden');
     editContainer.innerHTML = '';
   }
   document.getElementById('deck-view-mode-container')?.classList.remove('hidden');
+
   if (!skipPushState && state.currentDeck) {
     updateUrlParams({ deck: state.currentDeck.id });
   }
