@@ -503,13 +503,13 @@ export function initFolderEvents() {
     const trimmed = newTitle.trim();
     if (!trimmed) return alert('フォルダ名を入力してください');
     const newDesc = prompt('フォルダの説明（任意）:', state.currentFolder.description || '');
+    const finalDesc = newDesc !== null ? (newDesc.trim() || null) : state.currentFolder.description;
 
-    const { data: updated, error } = await supabaseClient
-      .from('folders')
-      .update({ title: trimmed, description: newDesc !== null ? (newDesc.trim() || null) : state.currentFolder.description })
-      .eq('id', state.currentFolder.id)
-      .select()
-      .single();
+    const { data: updated, error } = await supabaseClient.rpc('update_folder_info', {
+      p_folder_id: state.currentFolder.id,
+      p_title: trimmed,
+      p_description: finalDesc
+    });
 
     if (error) alert(`更新エラー: ${error.message}`);
     else if (updated) {
