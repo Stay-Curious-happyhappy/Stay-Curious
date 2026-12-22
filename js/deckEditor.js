@@ -30,6 +30,102 @@ let isBeforeUnloadBound = false;
 let expandedDetailsUids = new Set(); // 「ページ・問題番号・タグ・フォント」を展開中のUID
 let collapsedCardUids = new Set();   // カード自体を1行に折りたたんでいるUID
 
+// セット全体の3面カード用デフォルト要素名
+let deckDefaultThreeWayLabels = { a: '要素A', b: '要素B', c: '要素C' };
+
+function getLatestThreeWayLabels() {
+  return {
+    a: deckDefaultThreeWayLabels.a || '要素A',
+    b: deckDefaultThreeWayLabels.b || '要素B',
+    c: deckDefaultThreeWayLabels.c || '要素C'
+  };
+}
+
+function renderThreeWayDefaultBar() {
+  const bar = document.getElementById('deck-editor-3way-defaults-bar');
+  if (!bar) return;
+  const hasThreeWay = draftCards.some((c) => c.card_type === 'three_way');
+  if (!hasThreeWay) {
+    bar.classList.add('hidden');
+    return;
+  }
+  bar.classList.remove('hidden');
+  const la = document.getElementById('deck-editor-default-la');
+  const lb = document.getElementById('deck-editor-default-lb');
+  const lc = document.getElementById('deck-editor-default-lc');
+  if (la && document.activeElement !== la) la.value = deckDefaultThreeWayLabels.a;
+  if (lb && document.activeElement !== lb) lb.value = deckDefaultThreeWayLabels.b;
+  if (lc && document.activeElement !== lc) lc.value = deckDefaultThreeWayLabels.c;
+}
+
+/**
+ * セット内で初めての3面カードを作るときに、3つの要素名を先に設定するモーダル
+ * （設定後はタイトル下の一括変更欄や各カードのラベル欄からいつでも変更可能）
+ */
+function promptInitialThreeWayLabels() {
+  return new Promise((resolve) => {
+    const existing = document.getElementById('sc-3way-init-modal');
+    if (existing) existing.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'sc-3way-init-modal';
+    modal.className = 'fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4';
+    modal.innerHTML = `
+      <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-5 space-y-4">
+        <div class="space-y-1">
+          <h3 class="text-base font-extrabold text-slate-900">🃏 3面カードの要素名を設定</h3>
+          <p class="text-xs text-slate-500">最初に3つの要素名を決めておくと、以降の3面カードにも自動で引き継がれます。（あとから個別にも一括にも変更できます）</p>
+        </div>
+        <div class="space-y-2.5">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-0.5">要素Aの名前</label>
+            <input type="text" id="sc-3way-init-a" value="" placeholder="例: 白文 / 英語 / 単語"
+              class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-0.5">要素Bの名前</label>
+            <input type="text" id="sc-3way-init-b" value="" placeholder="例: 書き下し文 / 発音 / 読み"
+              class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-0.5">要素Cの名前</label>
+            <input type="text" id="sc-3way-init-c" value="" placeholder="例: 現代語訳 / 日本語訳 / 意味"
+              class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" id="sc-3way-init-cancel"
+            class="px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-700">
+            キャンセル
+          </button>
+          <button type="button" id="sc-3way-init-ok"
+            class="px-4 py-2 rounded-xl text-xs font-extrabold bg-teal-600 hover:bg-teal-700 text-white shadow-sm">
+            この要素名で作成
+          </button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const inputA = modal.querySelector('#sc-3way-init-a');
+    inputA?.focus();
+
+    const cleanup = (result) => {
+      modal.remove();
+      resolve(result);
+    };
+
+    modal.querySelector('#sc-3way-init-cancel')?.addEventListener('click', () => cleanup(null));
+    modal.querySelector('#sc-3way-init-ok')?.addEventListener('click', () => {
+      cleanup({
+        a: modal.querySelector('#sc-3way-init-a')?.value.trim() || '要素A',
+        b: modal.querySelector('#sc-3way-init-b')?.value.trim() || '要素B',
+        c: modal.querySelector('#sc-3way-init-c')?.value.trim() || '要素C'
+      });
+    });
+  });
+}
+
 function handleBeforeUnload(e) {
   if (!state.isEditingDeck || !isEditModeDirty) return;
   e.preventDefault();
@@ -85,6 +181,7 @@ function saveDraftToSession(deckId) {
         textbook,
         draftCards,
         deletedCardIds,
+        defaultThreeWayLabels: deckDefaultThreeWayLabels,
         savedAt: Date.now()
       })
     );
@@ -128,23 +225,6 @@ export function confirmLeaveDeckEditMode() {
 
 function createTempId() {
   return 'new_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-}
-
-/**
- * セット内の最新の3面カードからラベル名を取得して引き継ぐ
- */
-function getLatestThreeWayLabels() {
-  for (let i = draftCards.length - 1; i >= 0; i--) {
-    const lb = draftCards[i]?.content?.labels;
-    if (lb && (lb.a || lb.b || lb.c)) {
-      return {
-        a: lb.a || '要素A',
-        b: lb.b || '要素B',
-        c: lb.c || '要素C'
-      };
-    }
-  }
-  return { a: '要素A', b: '要素B', c: '要素C' };
 }
 
 function buildDefaultContent(cardType, inheritedLabels = null) {
@@ -336,9 +416,9 @@ function renderCardEditorFields(card, showDetails, detailsToggleBtnHtml = '') {
     return `
       <div class="space-y-1.5">
         <div class="grid grid-cols-3 gap-1.5">
-          <input type="text" id="ed-3way-la-${uid}" value="${escapeHtml(lb.a || '要素A')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] font-bold text-slate-700 bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400" placeholder="項目名A" title="変更すると同じセット内の3面カードに反映されます">
-          <input type="text" id="ed-3way-lb-${uid}" value="${escapeHtml(lb.b || '要素B')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] font-bold text-slate-700 bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400" placeholder="項目名B" title="変更すると同じセット内の3面カードに反映されます">
-          <input type="text" id="ed-3way-lc-${uid}" value="${escapeHtml(lb.c || '要素C')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] font-bold text-slate-700 bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-400" placeholder="項目名C" title="変更すると同じセット内の3面カードに反映されます">
+          <input type="text" id="ed-3way-la-${uid}" value="${escapeHtml(lb.a || '要素A')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] font-bold text-slate-700 bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-teal-500" placeholder="項目名A" title="このカードだけの要素名（全体は変わりません）">
+          <input type="text" id="ed-3way-lb-${uid}" value="${escapeHtml(lb.b || '要素B')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] font-bold text-slate-700 bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-teal-500" placeholder="項目名B" title="このカードだけの要素名（全体は変わりません）">
+          <input type="text" id="ed-3way-lc-${uid}" value="${escapeHtml(lb.c || '要素C')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] font-bold text-slate-700 bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-teal-500" placeholder="項目名C" title="このカードだけの要素名（全体は変わりません）">
         </div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-1.5">
           <div>
@@ -415,6 +495,7 @@ function renderEditorCardsList() {
         <p class="text-xs text-slate-400">下の「＋ 一問一答」などからカードを作成できます。</p>
       </div>
     `;
+    renderThreeWayDefaultBar();
     return;
   }
 
@@ -556,6 +637,7 @@ function renderEditorCardsList() {
   bindRichEditors(listEl);
   bindImagePickers(listEl);
   bindDragAndDropEvents(listEl);
+  renderThreeWayDefaultBar();
 }
 
 function bindDragAndDropEvents(listEl) {
@@ -801,6 +883,24 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
     isEditModeDirty = false;
   }
 
+  // デフォルトの3面カード要素名を復元
+  if (hasRestoredDraft && savedDraft.defaultThreeWayLabels) {
+    deckDefaultThreeWayLabels = {
+      a: savedDraft.defaultThreeWayLabels.a || '要素A',
+      b: savedDraft.defaultThreeWayLabels.b || '要素B',
+      c: savedDraft.defaultThreeWayLabels.c || '要素C'
+    };
+  } else {
+    const first3 = draftCards.find((c) => c.card_type === 'three_way' && c.content?.labels);
+    deckDefaultThreeWayLabels = first3
+      ? {
+          a: first3.content.labels.a || '要素A',
+          b: first3.content.labels.b || '要素B',
+          c: first3.content.labels.c || '要素C'
+        }
+      : { a: '要素A', b: '要素B', c: '要素C' };
+  }
+
   const initialTitle = hasRestoredDraft && typeof savedDraft.title === 'string' ? savedDraft.title : (deck.title || '');
   const initialTextbook = hasRestoredDraft && typeof savedDraft.textbook === 'string' ? savedDraft.textbook : (deck.textbook_name || '');
 
@@ -854,7 +954,7 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
     </div>
 
     <!-- タイトル・教科書名の編集（コンパクト） -->
-    <div class="bg-white p-3.5 rounded-2xl shadow-2xs border border-slate-200/80">
+    <div class="bg-white p-3.5 rounded-2xl shadow-2xs border border-slate-200/80 space-y-3">
       <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
         <div class="md:col-span-5">
           <label class="block text-[11px] font-bold text-slate-500 mb-0.5">タイトル <span class="text-rose-500">*</span></label>
@@ -874,6 +974,23 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
             🗑 この単語帳を削除
           </button>
         </div>
+      </div>
+
+      <!-- 3面カードのデフォルト要素名 ＆ 一括変更欄（3面カードがあるときだけ表示） -->
+      <div id="deck-editor-3way-defaults-bar" class="hidden pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-2">
+        <span class="text-[11px] font-extrabold text-teal-700 mr-1 shrink-0">🃏 3面カードの要素名:</span>
+        <div class="grid grid-cols-3 gap-1.5 flex-1 min-w-[240px]">
+          <input type="text" id="deck-editor-default-la" value="${escapeHtml(deckDefaultThreeWayLabels.a)}"
+            class="w-full border border-teal-200 rounded-lg px-2 py-1 text-xs font-bold bg-teal-50/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500" placeholder="要素A">
+          <input type="text" id="deck-editor-default-lb" value="${escapeHtml(deckDefaultThreeWayLabels.b)}"
+            class="w-full border border-teal-200 rounded-lg px-2 py-1 text-xs font-bold bg-teal-50/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500" placeholder="要素B">
+          <input type="text" id="deck-editor-default-lc" value="${escapeHtml(deckDefaultThreeWayLabels.c)}"
+            class="w-full border border-teal-200 rounded-lg px-2 py-1 text-xs font-bold bg-teal-50/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-500" placeholder="要素C">
+        </div>
+        <button type="button" id="deck-editor-apply-3way-labels-btn"
+          class="px-3 py-1.5 rounded-lg text-[11px] font-extrabold bg-teal-600 hover:bg-teal-700 text-white shadow-2xs transition shrink-0">
+          全3面カードに一括適用
+        </button>
       </div>
     </div>
 
@@ -897,6 +1014,32 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
   `;
 
   renderEditorCardsList();
+
+  // タイトル下の「要素名」入力変更時はデフォルト値のみ更新（既存カードは変えない）
+  ['a', 'b', 'c'].forEach((k) => {
+    document.getElementById(`deck-editor-default-l${k}`)?.addEventListener('input', (e) => {
+      deckDefaultThreeWayLabels[k] = e.target.value.trim() || `要素${k.toUpperCase()}`;
+    });
+  });
+
+  // 「全3面カードに一括適用」ボタン
+  document.getElementById('deck-editor-apply-3way-labels-btn')?.addEventListener('click', () => {
+    const newLabels = {
+      a: document.getElementById('deck-editor-default-la')?.value.trim() || '要素A',
+      b: document.getElementById('deck-editor-default-lb')?.value.trim() || '要素B',
+      c: document.getElementById('deck-editor-default-lc')?.value.trim() || '要素C'
+    };
+    deckDefaultThreeWayLabels = { ...newLabels };
+
+    syncDraftFromDom();
+    draftCards.forEach((c) => {
+      if (c.card_type !== 'three_way') return;
+      c.content = c.content || {};
+      c.content.labels = { ...newLabels };
+    });
+    renderEditorCardsList();
+    saveDraftToSession(deck.id);
+  });
 
   // 共通ツールバーのイベント（mousedownでフォーカスを奪わない）
   editContainer.querySelectorAll('.shared-fmt-btn').forEach(btn => {
@@ -965,12 +1108,11 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
       saveDraftToSession(deck.id);
     } else if (action === 'insert-below') {
       const prevType = card.card_type || 'basic';
-      const inheritedLabels = card.content?.labels || null;
       draftCards.splice(idx + 1, 0, {
         id: null,
         _uid: createTempId(),
         card_type: prevType,
-        content: buildDefaultContent(prevType, inheritedLabels),
+        content: buildDefaultContent(prevType, card.content?.labels || null),
         page_number: card.page_number ?? null,
         question_number: null,
         tags: [...(card.tags || [])]
@@ -997,50 +1139,53 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
     }
   });
 
-  listEl?.addEventListener('change', (e) => {
+  listEl?.addEventListener('change', async (e) => {
     const sel = e.target.closest('select[data-action="change-type"]');
     if (!sel) return;
     const idx = Number(sel.dataset.idx);
     const newType = sel.value;
     syncDraftFromDom();
+
+    let inheritedLabels = null;
+    if (newType === 'three_way') {
+      const hasOtherThreeWay = draftCards.some((c, i) => i !== idx && c.card_type === 'three_way');
+      if (!hasOtherThreeWay) {
+        const picked = await promptInitialThreeWayLabels();
+        if (picked) {
+          deckDefaultThreeWayLabels = { ...picked };
+          inheritedLabels = picked;
+        }
+      }
+    }
+
     draftCards[idx].card_type = newType;
-    draftCards[idx].content = buildDefaultContent(newType);
+    draftCards[idx].content = buildDefaultContent(newType, inheritedLabels);
     renderEditorCardsList();
     saveDraftToSession(deck.id);
   });
 
-  // 3面カードのラベル名を変更したら、セット内の他の3面カードにも一括反映
-  listEl?.addEventListener('input', (e) => {
-    const input = e.target;
-    if (!input || !input.id) return;
-    const match = input.id.match(/^ed-3way-l([abc])-(.+)$/);
-    if (!match) return;
-    const [, key, changedUid] = match;
-    const newVal = input.value;
-
-    draftCards.forEach((c) => {
-      if (c.card_type !== 'three_way') return;
-      c.content = c.content || {};
-      c.content.labels = c.content.labels || { a: '要素A', b: '要素B', c: '要素C' };
-      c.content.labels[key] = newVal;
-
-      if (c._uid !== changedUid) {
-        const otherInput = document.getElementById(`ed-3way-l${key}-${c._uid}`);
-        if (otherInput) otherInput.value = newVal;
-      }
-    });
-  });
-
   editContainer.querySelectorAll('.deck-editor-add-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       syncDraftFromDom();
       const type = btn.dataset.addCardType || 'basic';
+
+      let inheritedLabels = null;
+      if (type === 'three_way') {
+        const hasExistingThreeWay = draftCards.some((c) => c.card_type === 'three_way');
+        if (!hasExistingThreeWay) {
+          const picked = await promptInitialThreeWayLabels();
+          if (!picked) return; // キャンセル時は追加しない
+          deckDefaultThreeWayLabels = { ...picked };
+          inheritedLabels = picked;
+        }
+      }
+
       const lastCard = draftCards[draftCards.length - 1];
       draftCards.push({
         id: null,
         _uid: createTempId(),
         card_type: type,
-        content: buildDefaultContent(type),
+        content: buildDefaultContent(type, inheritedLabels),
         page_number: null,
         question_number: null,
         tags: lastCard?.tags ? [...lastCard.tags] : []
