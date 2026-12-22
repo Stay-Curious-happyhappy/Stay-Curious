@@ -678,7 +678,6 @@ export function initDeckDetailEvents() {
     const labelsPanel = document.getElementById(`edit-3way-labels-panel-${cardId}`);
     if (!panel || !btn) return;
     const isHidden = panel.classList.toggle('hidden');
-    if (labelsPanel) labelsPanel.classList.toggle('hidden', isHidden);
     btn.textContent = isHidden ? '↓' : '↑';
     btn.title = isHidden ? '詳細を開く（ページ・問題番号・タグ・フォント）' : '詳細を閉じる';
     btn.className = isHidden
@@ -733,7 +732,7 @@ export function initDeckDetailEvents() {
       const lb = card.content.labels || {};
       fieldsHtml = `
         <div class="space-y-1.5">
-          <div id="edit-3way-labels-panel-${cardId}" class="hidden grid grid-cols-3 gap-1.5">
+          <div id="edit-3way-labels-panel-${cardId}" class="grid grid-cols-3 gap-1.5">
             <input type="text" id="edit-3way-label-a-${cardId}" value="${escapeHtml(lb.a || '要素A')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] bg-white" placeholder="項目名A">
             <input type="text" id="edit-3way-label-b-${cardId}" value="${escapeHtml(lb.b || '要素B')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] bg-white" placeholder="項目名B">
             <input type="text" id="edit-3way-label-c-${cardId}" value="${escapeHtml(lb.c || '要素C')}" class="w-full border border-slate-300 rounded px-2 py-0.5 text-[11px] bg-white" placeholder="項目名C">
