@@ -8,7 +8,7 @@ import { openCreatorPage } from './creator.js';
 import { loadMyClasses, openClassPage, joinClassByCode } from './classes.js';
 import { loadMyFolders, openFolderPage } from './folders.js';
 import { uploadAvatarImage } from './imageUpload.js';
-import { AVATAR_EMOJIS, AVATAR_COLORS, getAvatarStyle, evaluateAchievements } from './achievements.js';
+import { AVATAR_EMOJIS, AVATAR_COLORS, getAvatarStyle, evaluateAllBadgesWithDates } from './achievements.js';
 import { startNotificationService } from './notifications.js';
 
 const INACTIVE_DAYS_LIMIT = 45;
@@ -229,13 +229,16 @@ export async function loadCurrentUserProfile(useCacheFirst = false) {
     pendingTermsAgreed = sessionStorage.getItem(PENDING_TERMS_AGREED_KEY) || '';
     if (pendingTermsAgreed) sessionStorage.removeItem(PENDING_TERMS_AGREED_KEY);
   } catch {}
+
   const metaName = state.currentUser.user_metadata?.full_name || state.currentUser.user_metadata?.display_name || '';
   const fallbackName = pendingSignupName || metaName || (state.currentUser.email ? state.currentUser.email.split('@')[0] : 'ユーザー');
+
   const { data } = await supabaseClient
     .from('profiles')
     .select('display_name, avatar_emoji, avatar_color, avatar_url, banner_color, status_tag, bio, goal_title, goal_date, study_tags, external_url, pinned_badges, daily_goal, last_verified_login_at, terms_agreed_at')
     .eq('id', state.currentUser.id)
     .maybeSingle();
+
   if (data && data.display_name) {
     const resolvedAgreedAt = pendingTermsAgreed || data.terms_agreed_at || null;
     currentUserProfileData = {
@@ -285,6 +288,7 @@ export async function loadCurrentUserProfile(useCacheFirst = false) {
       ...currentUserProfileData
     }]);
   }
+
   state.profileCache[state.currentUser.id] = currentUserProfileData.display_name;
   writeCachedProfile(state.currentUser.id, currentUserProfileData);
   applyHeaderProfileUI(currentUserProfileData);
@@ -350,12 +354,15 @@ async function refreshAccountSecurityUI() {
   document.getElementById('account-new-pw2').value = '';
   document.getElementById('delete-account-confirm-input').value = '';
   pendingNewEmailForChange = '';
+
   const statusText = document.getElementById('google-link-status-text');
   const toggleBtn = document.getElementById('toggle-google-link-btn');
   if (!statusText || !toggleBtn) return;
+
   const { data } = await supabaseClient.auth.getUserIdentities();
   const identities = data?.identities || state.currentUser.identities || [];
   const googleIdentity = identities.find(id => id.provider === 'google');
+
   if (googleIdentity) {
     const gEmail = googleIdentity.identity_data?.email || '';
     statusText.textContent = `✓ 連携済み${gEmail ? `（${gEmail}）` : ''}`;
@@ -455,6 +462,7 @@ export function initAuthEvents() {
     if (pw1.length < 6) return showAuthFeedback('パスワードは6文字以上で入力してください。');
     if (pw1 !== pw2) return showAuthFeedback('確認用パスワードが一致していません。もう一度ご確認ください。');
     if (!agreed) return showAuthFeedback('利用規約およびプライバシーポリシーに同意のうえ、チェックを入れてください。');
+
     capturePendingDeepLinkIfNeeded();
     const btn = document.getElementById('signup-submit-btn');
     btn.disabled = true;
@@ -606,12 +614,12 @@ export function initAuthEvents() {
   modalAgreeCheckbox?.addEventListener('change', () => {
     if (acceptTermsBtn) acceptTermsBtn.disabled = !modalAgreeCheckbox.checked;
   });
+
   acceptTermsBtn?.addEventListener('click', async () => {
     if (!state.currentUser || !modalAgreeCheckbox?.checked) return;
     acceptTermsBtn.disabled = true;
     acceptTermsBtn.textContent = '保存中...';
     const nowIso = new Date().toISOString();
-
     const safeDisplayName =
       currentUserProfileData.display_name ||
       state.currentUser.user_metadata?.full_name ||
@@ -628,7 +636,6 @@ export function initAuthEvents() {
         }],
         { onConflict: 'id' }
       );
-
     if (error) {
       console.error('利用規約同意の保存エラー:', error);
       alert(`同意情報の保存に失敗しました。通信環境をご確認のうえ、もう一度お試しください。\n(${error.message})`);
@@ -636,7 +643,6 @@ export function initAuthEvents() {
       acceptTermsBtn.textContent = '同意してはじめる';
       return;
     }
-
     currentUserProfileData.display_name = safeDisplayName;
     currentUserProfileData.terms_agreed_at = nowIso;
     writeCachedProfile(state.currentUser.id, currentUserProfileData);
@@ -646,6 +652,7 @@ export function initAuthEvents() {
     document.getElementById('user-status')?.classList.remove('hidden');
     await handleInitialRouting();
   });
+
   document.getElementById('decline-terms-btn')?.addEventListener('click', async () => {
     document.getElementById('terms-consent-modal')?.classList.add('hidden');
     try { localStorage.removeItem(PROFILE_CACHE_STORAGE_KEY); } catch {}
@@ -729,6 +736,7 @@ export function initAuthEvents() {
     }
     const prevBioEl = document.getElementById('prof-preview-bio');
     if (prevBioEl) prevBioEl.textContent = bioVal || '自己紹介文がここに表示されます';
+
     document.querySelectorAll('.prof-emoji-btn').forEach(btn => {
       const active = btn.dataset.emoji === draftEmoji && !draftAvatarUrl;
       btn.className = `prof-emoji-btn text-xl p-1.5 rounded-xl border transition ${active ? 'bg-indigo-50 border-indigo-500 ring-2 ring-indigo-200' : 'bg-white border-slate-200 hover:bg-slate-50'}`;
@@ -778,60 +786,80 @@ export function initAuthEvents() {
     updateProfilePreview();
   });
 
-  // ピン留めバッジピッカーの描画
+  // ピン留めバッジピッカーの描画（1,000行上限回避＋全174種バッジ完全判定）
   const renderPinnedBadgePicker = async () => {
     const pickerEl = document.getElementById('prof-pinned-badges-picker');
     if (!pickerEl || !state.currentUser) return;
-    const [{ data: logs }, { data: decks }, { data: classShared }] = await Promise.all([
-      supabaseClient.from('learning_logs').select('reviewed_at').eq('user_id', state.currentUser.id).limit(25000),
-      supabaseClient.from('decks').select('id, visibility').eq('user_id', state.currentUser.id),
-      supabaseClient.from('class_decks').select('deck_id').eq('added_by', state.currentUser.id)
-    ]);
-    const safeLogs = logs || [];
-    const activeDates = new Set(safeLogs.filter(l => l.reviewed_at).map(l => getLocalDateStr(new Date(l.reviewed_at))));
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-    let streak = 0;
-    let cursor = activeDates.has(getLocalDateStr(today))
-      ? new Date(today)
-      : activeDates.has(getLocalDateStr(yesterday))
-        ? new Date(yesterday)
-        : null;
-    if (cursor) {
-      while (activeDates.has(getLocalDateStr(cursor))) {
-        streak++;
-        cursor.setDate(cursor.getDate() - 1);
+    const uid = state.currentUser.id;
+
+    // Supabaseの1,000行上限を回避して全学習ログをページネーション取得
+    const fetchAllLogs = async () => {
+      const pageSize = 1000;
+      let allRows = [];
+      for (let from = 0; from < 25000; from += pageSize) {
+        const { data, error } = await supabaseClient
+          .from('learning_logs')
+          .select('card_id, is_correct, reviewed_at, response_time_ms, cards(deck_id, decks(title))')
+          .eq('user_id', uid)
+          .order('reviewed_at', { ascending: true })
+          .range(from, from + pageSize - 1);
+        if (error || !data || data.length === 0) break;
+        allRows = allRows.concat(data);
+        if (data.length < pageSize) break;
       }
-    }
-    const safeDecks = decks || [];
-    const deckIds = safeDecks.map(d => d.id);
-    let cardsCount = 0;
-    if (deckIds.length > 0) {
-      const { count } = await supabaseClient.from('cards').select('*', { count: 'exact', head: true }).in('deck_id', deckIds);
-      cardsCount = count || 0;
-    }
-    const sharedSet = new Set([
-      ...safeDecks.filter(d => d.visibility === 'public').map(d => d.id),
-      ...(classShared || []).map(r => r.deck_id)
+      return allRows;
+    };
+
+    const [
+      logsAsc,
+      { data: myDecksRows },
+      { data: foldersRows },
+      { data: ownedClassesRows },
+      { data: joinedClassesRows },
+      { data: savedDecksRows }
+    ] = await Promise.all([
+      fetchAllLogs(),
+      supabaseClient.from('decks').select('id, visibility, created_at').eq('user_id', uid).order('created_at', { ascending: true }),
+      supabaseClient.from('folders').select('id, created_at').eq('user_id', uid).order('created_at', { ascending: true }),
+      supabaseClient.from('classes').select('id, created_at').eq('owner_id', uid).order('created_at', { ascending: true }),
+      supabaseClient.from('class_members').select('class_id, joined_at, classes(owner_id, created_at)').eq('user_id', uid),
+      supabaseClient.from('saved_decks').select('deck_id, created_at').eq('user_id', uid).order('created_at', { ascending: true })
     ]);
-    const evaluated = evaluateAchievements({
-      streak,
-      solved: safeLogs.length,
-      decks: deckIds.length,
-      cards: cardsCount,
-      shared: sharedSet.size
-    }).filter(b => b.level > 0);
+
+    const myDecksList = myDecksRows || [];
+    let myCardsAsc = [];
+    if (myDecksList.length > 0) {
+      const { data: cardsRows } = await supabaseClient
+        .from('cards')
+        .select('id, created_at')
+        .in('deck_id', myDecksList.map(d => d.id))
+        .order('created_at', { ascending: true });
+      myCardsAsc = cardsRows || [];
+    }
+
+    const joinedOtherClasses = (joinedClassesRows || []).filter(r => r.classes?.owner_id !== uid);
+    const evaluated = evaluateAllBadgesWithDates({
+      userId: uid,
+      logsAsc,
+      myDecksAsc: myDecksList,
+      myCardsAsc,
+      foldersAsc: foldersRows || [],
+      ownedClassesAsc: ownedClassesRows || [],
+      joinedClassesAsc: joinedOtherClasses,
+      savedDecksAsc: savedDecksRows || [],
+      dailyGoal: Number(currentUserProfileData.daily_goal) || 20
+    }).filter(b => b.isUnlocked);
+
     if (evaluated.length === 0) {
       pickerEl.innerHTML = '<span class="text-xs text-slate-400">まだ獲得したバッジがありません（学習を進めると解放されます）</span>';
       return;
     }
+
     const redraw = () => {
       pickerEl.innerHTML = evaluated.map(b => {
         const isSelected = draftPinnedBadges.includes(b.id);
-        const icon = b?.tierMeta?.icon || b?.tier?.icon || b?.icon || '🏅';
-        const title = b?.activeTitle || b?.title || b?.name || '実績バッジ';
+        const icon = b.emoji || '🏅';
+        const title = b.title || '実績バッジ';
         return `
           <button type="button" data-badge-id="${b.id}" class="prof-pin-badge-btn inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-xl border transition ${
             isSelected
@@ -1213,7 +1241,6 @@ export function initAuthSession() {
   if (fastSession) {
     handleAuthSessionChange('INITIAL_SESSION', fastSession);
   }
-
   // 2. 裏側でセッション整合性を確認
   supabaseClient.auth.getSession().then(({ data }) => {
     if (!fastSession || !data?.session) {
@@ -1222,7 +1249,6 @@ export function initAuthSession() {
       state.currentUser = data.session.user;
     }
   });
-
   // 3. ログイン・ログアウト・トークン更新の監視
   supabaseClient.auth.onAuthStateChange((event, session) => {
     if (event === 'INITIAL_SESSION') return;
