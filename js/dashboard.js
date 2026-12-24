@@ -132,7 +132,7 @@ export function initDashboardEvents() {
 
   document.getElementById('home-go-public-library-btn')?.addEventListener('click', () => {
     switchDashboardSubView('library', true, false, { libTab: 'sets' });
-    setLibrarySetFilter('public');
+    setLibrarySetFilter('featured');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
