@@ -72,7 +72,7 @@ async function fetchAllLearningLogsForCreator(userId) {
   for (let from = 0; from < 25000; from += pageSize) {
     const { data, error } = await supabaseClient
       .from('learning_logs')
-      .select('card_id, is_correct, reviewed_at, response_time_ms, cards(deck_id, decks(class_id, title))')
+      .select('card_id, is_correct, reviewed_at, response_time_ms, cards(deck_id, decks(title))')
       .eq('user_id', userId)
       .order('reviewed_at', { ascending: true })
       .range(from, from + pageSize - 1);
