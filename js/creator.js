@@ -2,7 +2,7 @@
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { updateUrlParams, showView, switchDashboardSubView, captureReturnContext, applyReturnButtonLabel } from './router.js';
-import { getAvatarStyle, evaluateAchievements, renderBadgeMedalSvg } from './achievements.js';
+import { getAvatarStyle, evaluateAllBadgesWithDates, renderBadgeMedalSvg } from './achievements.js';
 
 const BANNER_GRADIENTS = {
   indigo: 'from-indigo-500 via-purple-500 to-pink-500',
@@ -14,11 +14,13 @@ const BANNER_GRADIENTS = {
   slate: 'from-slate-700 via-slate-800 to-slate-900'
 };
 
-function getLocalDateStr(dateObj) {
-  const y = dateObj.getFullYear();
-  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-  const d = String(dateObj.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+// SVG内のID衝突（線の太り・表示崩れ）を防ぐスコープ付与ヘルパー
+let creatorSvgSeq = 0;
+function scopeCreatorSvgIds(html) {
+  const prefix = `csv_${++creatorSvgSeq}_`;
+  return String(html || '')
+    .replace(/\bid="([^"]+)"/g, (_, id) => `id="${prefix}${id}"`)
+    .replace(/\burl\(#([^)]+)\)/g, (_, id) => `url(#${prefix}${id})`);
 }
 
 // 獲得バッジ一覧の展開状態
@@ -43,21 +45,42 @@ window.toggleCreatorBadgesExpand = function(totalCount) {
 };
 
 function renderCompactCreatorBadgeCard(b) {
+  const svgHtml = scopeCreatorSvgIds(
+    renderBadgeMedalSvg({
+      id: b.id,
+      symbolKey: b.symbolKey,
+      rank: b.rank,
+      numberText: b.numberText,
+      isUnlocked: true,
+      sizeClass: 'w-14 h-14'
+    })
+  );
   return `
     <button type="button"
       onclick="window.openBadgeDetailModal && window.openBadgeDetailModal('${escapeHtml(b.id)}')"
       class="p-2 rounded-xl border border-indigo-200/80 bg-indigo-50/30 hover:bg-indigo-50/70 flex flex-col items-center text-center gap-1 hover:shadow-sm transition cursor-pointer">
-      ${renderBadgeMedalSvg({
-        id: b.id,
-        symbolKey: b.symbolKey,
-        rank: b.rank,
-        numberText: b.numberText,
-        isUnlocked: true,
-        sizeClass: 'w-14 h-14'
-      })}
+      ${svgHtml}
       <p class="text-[10px] font-bold text-slate-800 leading-tight line-clamp-2 w-full">${escapeHtml(b.title)}</p>
     </button>
   `;
+}
+
+// Supabaseの1,000行上限を回避して学習ログを全件取得
+async function fetchAllLearningLogsForCreator(userId) {
+  const pageSize = 1000;
+  let allRows = [];
+  for (let from = 0; from < 25000; from += pageSize) {
+    const { data, error } = await supabaseClient
+      .from('learning_logs')
+      .select('card_id, is_correct, reviewed_at, response_time_ms, cards(deck_id, decks(class_id, title))')
+      .eq('user_id', userId)
+      .order('reviewed_at', { ascending: true })
+      .range(from, from + pageSize - 1);
+    if (error || !data || data.length === 0) break;
+    allRows = allRows.concat(data);
+    if (data.length < pageSize) break;
+  }
+  return allRows;
 }
 
 export async function openCreatorPage(creatorId, skipPushState = false, isBackNav = false) {
@@ -105,7 +128,7 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
 
   const { data: prof } = await supabaseClient
     .from('profiles')
-    .select('display_name, avatar_emoji, avatar_color, avatar_url, banner_color, status_tag, bio, goal_title, goal_date, study_tags, external_url, pinned_badges')
+    .select('display_name, avatar_emoji, avatar_color, avatar_url, banner_color, status_tag, bio, goal_title, goal_date, study_tags, external_url, pinned_badges, daily_goal')
     .eq('id', creatorId)
     .maybeSingle();
 
@@ -213,79 +236,93 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
   if (statCardsEl) statCardsEl.textContent = `${totalCardsCount.toLocaleString()}枚`;
   if (statStarsEl) statStarsEl.textContent = `${totalStarsCount}`;
 
-  // 実績バッジ算出（例外が起きても単語帳一覧の描画を止めない）
+  // 実績バッジ算出（全174種完全判定＋例外が起きても単語帳一覧の描画を止めない）
   let unlockedBadges = [];
   try {
     if (isMe) {
-      const [{ data: logs }, { data: classShared }] = await Promise.all([
-        supabaseClient.from('learning_logs').select('reviewed_at').eq('user_id', creatorId).limit(25000),
-        supabaseClient.from('class_decks').select('deck_id').eq('added_by', creatorId)
-      ]);
-      const safeLogs = logs || [];
-      const activeDates = new Set(safeLogs.filter(l => l.reviewed_at).map(l => getLocalDateStr(new Date(l.reviewed_at))));
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const yesterday = new Date(today);
-      yesterday.setDate(yesterday.getDate() - 1);
-      let streak = 0;
-      let cursor = activeDates.has(getLocalDateStr(today))
-        ? new Date(today)
-        : activeDates.has(getLocalDateStr(yesterday))
-          ? new Date(yesterday)
-          : null;
-      if (cursor) {
-        while (activeDates.has(getLocalDateStr(cursor))) {
-          streak++;
-          cursor.setDate(cursor.getDate() - 1);
-        }
-      }
-      const sharedSet = new Set([
-        ...safeDecks.filter(d => d.visibility === 'public').map(d => d.id),
-        ...(classShared || []).map(r => r.deck_id)
+      const [
+        logsAsc,
+        { data: foldersRows },
+        { data: ownedClassesRows },
+        { data: joinedClassesRows },
+        { data: savedDecksRows }
+      ] = await Promise.all([
+        fetchAllLearningLogsForCreator(creatorId),
+        supabaseClient.from('folders').select('id, created_at').eq('user_id', creatorId).order('created_at', { ascending: true }),
+        supabaseClient.from('classes').select('id, created_at').eq('owner_id', creatorId).order('created_at', { ascending: true }),
+        supabaseClient.from('class_members').select('class_id, joined_at, classes(owner_id, created_at)').eq('user_id', creatorId),
+        supabaseClient.from('saved_decks').select('deck_id, created_at').eq('user_id', creatorId).order('created_at', { ascending: true })
       ]);
 
-      unlockedBadges = (evaluateAchievements({
-        streak,
-        solved: safeLogs.length,
-        decks: safeDecks.length,
-        cards: totalCardsCount,
-        shared: sharedSet.size
-      }) || []).filter(e => e.isUnlocked || e.level > 0);
+      let myCardsAsc = [];
+      if (deckIds.length > 0) {
+        const { data: cardsRows } = await supabaseClient
+          .from('cards')
+          .select('id, created_at')
+          .in('deck_id', deckIds)
+          .order('created_at', { ascending: true });
+        myCardsAsc = cardsRows || [];
+      }
+
+      const myDecksAsc = [...safeDecks].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+      const joinedOtherClasses = (joinedClassesRows || []).filter(r => r.classes?.owner_id !== creatorId);
+
+      unlockedBadges = evaluateAllBadgesWithDates({
+        userId: creatorId,
+        logsAsc,
+        myDecksAsc,
+        myCardsAsc,
+        foldersAsc: foldersRows || [],
+        ownedClassesAsc: ownedClassesRows || [],
+        joinedClassesAsc: joinedOtherClasses,
+        savedDecksAsc: savedDecksRows || [],
+        dailyGoal: Number(prof?.daily_goal) || 20
+      }).filter(b => b.isUnlocked);
     } else {
-      unlockedBadges = (evaluateAchievements({
-        streak: 0,
-        solved: 0,
-        decks: safeDecks.length,
-        cards: totalCardsCount,
-        shared: safeDecks.length
-      }) || []).filter(e => e.isUnlocked || e.level > 0);
+      const myDecksAsc = [...safeDecks].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+      unlockedBadges = evaluateAllBadgesWithDates({
+        userId: creatorId,
+        logsAsc: [],
+        myDecksAsc,
+        myCardsAsc: [],
+        foldersAsc: [],
+        ownedClassesAsc: [],
+        joinedClassesAsc: [],
+        savedDecksAsc: [],
+        dailyGoal: 20
+      }).filter(b => b.isUnlocked);
     }
   } catch (badgeErr) {
     console.warn('Badge evaluation skipped:', badgeErr);
   }
 
-  // ピン留めお気に入りバッジの表示（大きめSVG＋タップで拡大）
+  // ピン留めお気に入りバッジの表示（大きめSVG＋タップで拡大＋IDスコープ適用）
   const pinnedIds = Array.isArray(prof?.pinned_badges) ? prof.pinned_badges : [];
   const pinnedObjects = pinnedIds
     .map(id => unlockedBadges.find(b => b.id === id))
     .filter(Boolean);
   if (pinnedBoxEl && pinnedListEl && pinnedObjects.length > 0) {
     pinnedListEl.className = 'flex flex-wrap gap-3';
-    pinnedListEl.innerHTML = pinnedObjects.map(b => `
-      <button type="button"
-        onclick="window.openBadgeDetailModal && window.openBadgeDetailModal('${escapeHtml(b.id)}')"
-        class="inline-flex flex-col items-center gap-1.5 p-3 rounded-2xl border border-amber-200 bg-amber-50/70 hover:bg-amber-50 hover:shadow-md transition cursor-pointer">
-        ${renderBadgeMedalSvg({
+    pinnedListEl.innerHTML = pinnedObjects.map(b => {
+      const svgHtml = scopeCreatorSvgIds(
+        renderBadgeMedalSvg({
           id: b.id,
           symbolKey: b.symbolKey,
           rank: b.rank,
           numberText: b.numberText,
           isUnlocked: true,
           sizeClass: 'w-20 h-20 sm:w-24 sm:h-24'
-        })}
-        <span class="text-xs font-extrabold text-slate-800 max-w-[120px] truncate">${escapeHtml(b.title)}</span>
-      </button>
-    `).join('');
+        })
+      );
+      return `
+        <button type="button"
+          onclick="window.openBadgeDetailModal && window.openBadgeDetailModal('${escapeHtml(b.id)}')"
+          class="inline-flex flex-col items-center gap-1.5 p-3 rounded-2xl border border-amber-200 bg-amber-50/70 hover:bg-amber-50 hover:shadow-md transition cursor-pointer">
+          ${svgHtml}
+          <span class="text-xs font-extrabold text-slate-800 max-w-[120px] truncate">${escapeHtml(b.title)}</span>
+        </button>
+      `;
+    }).join('');
     pinnedBoxEl.classList.remove('hidden');
   }
 
