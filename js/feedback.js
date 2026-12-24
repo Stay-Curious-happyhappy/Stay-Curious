@@ -1,6 +1,6 @@
 /**
  * js/feedback.js
- * Stay Curious! ユーザー向けフィードバック・機能リクエスト投票・不適切通報モジュール
+ * Stay Curious! ユーザー向けフィードバック・機能リクエスト投票・不適切通報・運営お知らせモジュール
  */
 const CANDIDATE_FILES = ['./auth.js', './supabaseClient.js', './config.js', './state.js', './utils.js'];
 
@@ -33,7 +33,16 @@ const STATUS_META = {
   closed:      { label: 'クローズ',       badgeClass: 'bg-gray-100 text-gray-500' }
 };
 
+const ANNOUNCEMENT_META = {
+  info:        { label: '📢 お知らせ', badgeClass: 'bg-slate-100 text-slate-700' },
+  planned:     { label: '🗓 対応予定', badgeClass: 'bg-indigo-100 text-indigo-700' },
+  release:     { label: '✨ アプデ',   badgeClass: 'bg-emerald-100 text-emerald-700' },
+  maintenance: { label: '🛠 メンテ',   badgeClass: 'bg-amber-100 text-amber-800' }
+};
+
 const state = {
+  announcements: [],
+  showAllAnnouncements: false,
   publicRequests: [],
   myFeedbacks: [],
   myVotes: new Set(),
@@ -59,7 +68,7 @@ function collectDeviceInfo() {
   const lang = navigator.language || '';
   const screenRes = `${window.screen?.width || 0}x${window.screen?.height || 0}`;
   const viewport = `${window.innerWidth}x${window.innerHeight}`;
-  return `Viewport:${viewport} / Screen:${screenRes} / Lang:${lang} / UA:${ua}`;
+  return `Viewport:${viewport}/Screen:${screenRes} / Lang:${lang}/UA:${ua}`;
 }
 
 // ==========================================================================
@@ -129,6 +138,7 @@ function ensureFeedbackModal() {
     </div>
   `;
   document.body.insertAdjacentHTML('beforeend', modalHtml);
+
   const modal = document.getElementById('sc-feedback-modal');
   const closeModal = () => {
     modal.classList.add('hidden');
@@ -223,7 +233,6 @@ async function handleFeedbackSubmit(e) {
     };
     const { error } = await supabase.from('feedbacks').insert(payload);
     if (error) throw error;
-
     const modal = document.getElementById('sc-feedback-modal');
     modal.classList.add('hidden');
     modal.classList.remove('flex');
@@ -244,13 +253,27 @@ async function handleFeedbackSubmit(e) {
 export async function refreshFeedbackView() {
   const container = document.getElementById('sc-feedback-view-container');
   if (!container) return;
-
   container.innerHTML = `<div class="py-12 text-center text-sm text-slate-400">読み込み中...</div>`;
-
   try {
     const supabase = await resolveSupabase();
     const { data: userData } = await supabase.auth.getUser();
     const user = userData?.user || null;
+
+    // 運営からのお知らせ（テーブル未作成でも全体が落ちないように個別で取得）
+    let announcementsData = [];
+    try {
+      const { data: annData, error: annErr } = await supabase
+        .from('admin_announcements')
+        .select('id, title, body, category, is_pinned, created_at')
+        .eq('is_active', true)
+        .order('is_pinned', { ascending: false })
+        .order('created_at', { ascending: false });
+      if (!annErr && Array.isArray(annData)) {
+        announcementsData = annData;
+      }
+    } catch (_) {
+      announcementsData = [];
+    }
 
     const { data: pubData, error: pubErr } = await supabase
       .from('feedbacks')
@@ -283,27 +306,69 @@ export async function refreshFeedbackView() {
       }
     });
 
+    state.announcements = announcementsData;
     state.publicRequests = (pubData || []).map((item) => ({
       ...item,
       voteCount: voteCounts[item.id] || 0
     }));
     state.myVotes = myVotes;
     state.myFeedbacks = myData;
-
     renderFeedbackView(container);
   } catch (err) {
     console.error('Failed to load feedback board:', err);
     container.innerHTML = `<div class="p-6 rounded-2xl bg-rose-50 text-rose-700 text-sm">読み込みに失敗しました: ${escapeHtml(err.message)}</div>`;
   }
 }
-
 window.refreshFeedbackView = refreshFeedbackView;
+
+function renderAnnouncementsSectionHtml() {
+  if (!state.announcements || state.announcements.length === 0) return '';
+
+  const visibleItems = state.showAllAnnouncements
+    ? state.announcements
+    : state.announcements.slice(0, 3);
+  const hasMore = state.announcements.length > 3;
+
+  const listHtml = visibleItems.map((item) => {
+    const meta = ANNOUNCEMENT_META[item.category] || ANNOUNCEMENT_META.info;
+    const dateStr = new Date(item.created_at).toLocaleDateString('ja-JP');
+    return `
+      <div class="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5">
+        <div class="flex flex-wrap items-center gap-1.5 mb-1">
+          ${item.is_pinned ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-900 text-white">📌 固定</span>' : ''}
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${meta.badgeClass}">${meta.label}</span>
+          <span class="text-[11px] text-slate-400 tabular-nums">${dateStr}</span>
+        </div>
+        <h4 class="text-sm font-extrabold text-slate-900 break-words">${escapeHtml(item.title)}</h4>
+        <p class="text-xs text-slate-600 mt-1 whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(item.body)}</p>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <section class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <h3 class="text-sm font-extrabold text-slate-900">🦉 運営からのお知らせ</h3>
+          <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${state.announcements.length}件</span>
+        </div>
+        ${hasMore ? `
+          <button type="button" id="sc-toggle-announcements-btn" class="text-xs font-bold text-indigo-600 hover:underline">
+            ${state.showAllAnnouncements ? '▲ 折りたたむ' : `すべて見る（${state.announcements.length}件）`}
+          </button>
+        ` : ''}
+      </div>
+      <div class="space-y-2.5">
+        ${listHtml}
+      </div>
+    </section>
+  `;
+}
 
 function renderRequestCardHtml(item, { isResolved = false } = {}) {
   const voted = state.myVotes.has(item.id);
   const st = STATUS_META[item.status] || STATUS_META.open;
   const dateStr = new Date(item.created_at).toLocaleDateString('ja-JP');
-
   const leftColumnHtml = isResolved
     ? `
       <div class="shrink-0 flex flex-col items-center justify-center w-14 py-2 rounded-xl border border-emerald-200 bg-emerald-50/80 text-emerald-700">
@@ -330,7 +395,6 @@ function renderRequestCardHtml(item, { isResolved = false } = {}) {
         : 'bg-white border-slate-200/80 hover:border-indigo-200'
     }">
       ${leftColumnHtml}
-
       <div class="min-w-0 flex-1">
         <div class="flex flex-wrap items-center gap-2 mb-1">
           <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${st.badgeClass}">${st.label}</span>
@@ -356,11 +420,9 @@ function renderFeedbackView(container) {
     return new Date(b.created_at) - new Date(a.created_at);
   };
 
-  // 解決済み（status === 'resolved'）を投票ボードから除外し、別一覧に分離
   const activeRequests = state.publicRequests
     .filter((item) => item.status !== 'resolved')
     .sort(sortFn);
-
   const resolvedRequests = state.publicRequests
     .filter((item) => item.status === 'resolved')
     .sort(sortFn);
@@ -370,7 +432,6 @@ function renderFeedbackView(container) {
     : activeRequests.map((item) => renderRequestCardHtml(item, { isResolved: false })).join('');
 
   const resolvedCardsHtml = resolvedRequests.map((item) => renderRequestCardHtml(item, { isResolved: true })).join('');
-
   const resolvedSectionHtml = resolvedRequests.length === 0
     ? ''
     : `
@@ -379,7 +440,6 @@ function renderFeedbackView(container) {
           class="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/80 text-emerald-800 text-xs font-extrabold transition">
           <span>${state.showResolvedList ? '▲ 解決済みを隠す' : `✅ 解決済みを表示する（${resolvedRequests.length}件）`}</span>
         </button>
-
         <div id="sc-resolved-requests-list" class="${state.showResolvedList ? '' : 'hidden'} mt-3 space-y-2.5">
           <div class="flex items-center gap-2 px-1">
             <span class="text-xs font-extrabold text-emerald-700">🎉 実装・解決済みのリクエスト一覧（${resolvedRequests.length}件）</span>
@@ -427,6 +487,8 @@ function renderFeedbackView(container) {
         </button>
       </div>
 
+      ${renderAnnouncementsSectionHtml()}
+
       <section class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
@@ -440,11 +502,9 @@ function renderFeedbackView(container) {
             </select>
           </div>
         </div>
-
         <div class="space-y-2.5">
           ${activeCardsHtml}
         </div>
-
         ${resolvedSectionHtml}
       </section>
 
@@ -460,17 +520,18 @@ function renderFeedbackView(container) {
   document.getElementById('sc-open-new-fb-btn')?.addEventListener('click', () => {
     window.openFeedbackModal({ category: 'feature' });
   });
-
+  document.getElementById('sc-toggle-announcements-btn')?.addEventListener('click', () => {
+    state.showAllAnnouncements = !state.showAllAnnouncements;
+    renderFeedbackView(container);
+  });
   document.getElementById('sc-fb-sort')?.addEventListener('change', (e) => {
     state.sortBy = e.target.value;
     renderFeedbackView(container);
   });
-
   document.getElementById('sc-toggle-resolved-btn')?.addEventListener('click', () => {
     state.showResolvedList = !state.showResolvedList;
     renderFeedbackView(container);
   });
-
   document.querySelectorAll('.sc-vote-btn').forEach((btn) => {
     btn.addEventListener('click', () => toggleVote(btn.dataset.voteId));
   });
@@ -485,7 +546,6 @@ async function toggleVote(feedbackId) {
       alert('投票するにはログインが必要です。');
       return;
     }
-
     const alreadyVoted = state.myVotes.has(feedbackId);
     if (alreadyVoted) {
       const { error } = await supabase
@@ -511,8 +571,6 @@ async function toggleVote(feedbackId) {
 // ==========================================================================
 function setupFeedbackModule() {
   ensureFeedbackModal();
-  // index.html側のボタンに nav-drawer-item や data-nav-target="feedback" が
-  // 付いていない場合でも、dashboard.js / router.js の正規ルートに合流させる
   const fbBtn = document.getElementById('drawer-feedback-btn');
   if (fbBtn && !fbBtn.classList.contains('nav-drawer-item')) {
     fbBtn.dataset.navTarget = 'feedback';
