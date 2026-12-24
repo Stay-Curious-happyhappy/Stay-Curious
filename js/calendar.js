@@ -11,7 +11,7 @@ let userRemindersMap = new Map(); // event_id -> reminder object
 let userClasses = [];
 let userDecks = [];
 let studyCountByDate = {}; // 'YYYY-MM-DD' -> solved count
-let deckProgressCache = new Map(); // deckId -> { totalCards, weakOrUnstudiedCount }
+let deckProgressCache = new Map(); // deckId -> { totalCards, unmastered }
 let activeCategoryFilter = 'all';
 
 const CATEGORY_META = {
@@ -95,20 +95,38 @@ function getFilteredEvents() {
 }
 
 /**
+ * Supabaseの1,000行上限を回避して直近180日分の学習ログを全件取得
+ */
+async function fetchAllRecentLearningLogs(userId, sinceIso) {
+  const pageSize = 1000;
+  let allRows = [];
+  for (let from = 0; from < 50000; from += pageSize) {
+    const { data, error } = await supabaseClient
+      .from('learning_logs')
+      .select('reviewed_at')
+      .eq('user_id', userId)
+      .gte('reviewed_at', sinceIso)
+      .order('reviewed_at', { ascending: true })
+      .range(from, from + pageSize - 1);
+    if (error || !data || data.length === 0) break;
+    allRows = allRows.concat(data);
+    if (data.length < pageSize) break;
+  }
+  return allRows;
+}
+
+/**
  * 紐づけ単語帳の進捗（全枚数・未習熟枚数）を取得して逆算ペースを計算
  */
 async function ensureLinkedDeckProgress(deckIds) {
   const uniqueIds = [...new Set((deckIds || []).filter(Boolean))].filter(id => !deckProgressCache.has(id));
   if (uniqueIds.length === 0 || !state.currentUser) return;
-
   const { data: cards } = await supabaseClient
     .from('cards')
     .select('id, deck_id')
     .in('deck_id', uniqueIds);
-
   const cardsList = cards || [];
   const cardIds = cardsList.map(c => c.id);
-
   let logsList = [];
   if (cardIds.length > 0) {
     const { data: logs } = await supabaseClient
@@ -119,12 +137,10 @@ async function ensureLinkedDeckProgress(deckIds) {
       .order('reviewed_at', { ascending: false });
     logsList = logs || [];
   }
-
   const latestByCard = new Map();
   logsList.forEach(l => {
     if (!latestByCard.has(l.card_id)) latestByCard.set(l.card_id, l.is_correct);
   });
-
   uniqueIds.forEach(dId => {
     const dCards = cardsList.filter(c => c.deck_id === dId);
     const totalCards = dCards.length;
@@ -146,17 +162,16 @@ export async function refreshCalendar(jumpToDateStr = null) {
       currentMonth = d.getMonth();
     }
   }
-
-  // 直近180日分の学習ログも取得し、カレンダーの日付セルに学習数を反映
+  // 直近180日分の学習ログも全件取得し、カレンダーの日付セルに学習数を反映
   const sinceDate = new Date();
   sinceDate.setDate(sinceDate.getDate() - 180);
 
-  const [evRes, remRes, clsRes, deckRes, logsRes] = await Promise.all([
+  const [evRes, remRes, clsRes, deckRes, logsRows] = await Promise.all([
     supabaseClient.from('calendar_events').select('*').order('start_date', { ascending: true }),
     supabaseClient.from('event_reminders').select('*').eq('user_id', state.currentUser.id),
     supabaseClient.from('class_members').select('class_id, classes(id, name)').eq('user_id', state.currentUser.id),
     supabaseClient.from('decks').select('id, title').eq('user_id', state.currentUser.id).order('created_at', { ascending: false }),
-    supabaseClient.from('learning_logs').select('reviewed_at').eq('user_id', state.currentUser.id).gte('reviewed_at', sinceDate.toISOString())
+    fetchAllRecentLearningLogs(state.currentUser.id, sinceDate.toISOString())
   ]);
 
   calendarEvents = evRes.data || [];
@@ -165,7 +180,7 @@ export async function refreshCalendar(jumpToDateStr = null) {
   userDecks = deckRes.data || [];
 
   const counts = {};
-  (logsRes.data || []).forEach(row => {
+  logsRows.forEach(row => {
     if (!row.reviewed_at) return;
     const dStr = getLocalDateStr(new Date(row.reviewed_at));
     counts[dStr] = (counts[dStr] || 0) + 1;
@@ -175,7 +190,6 @@ export async function refreshCalendar(jumpToDateStr = null) {
   deckProgressCache.clear();
   const linkedIds = calendarEvents.map(e => e.linked_deck_id).filter(Boolean);
   await ensureLinkedDeckProgress(linkedIds);
-
   renderUpcomingCountdown();
   renderCalendarGrid();
   renderSelectedDayEvents();
@@ -190,24 +204,20 @@ function renderUpcomingCountdown() {
   const todayStr = getLocalDateStr(new Date());
   const pinnedId = getPinnedHomeEventId();
   const futureEvents = calendarEvents.filter(e => e.end_date >= todayStr);
-
   const pinnedEv = pinnedId ? futureEvents.find(e => e.id === pinnedId) : null;
   const others = futureEvents
     .filter(e => e.id !== pinnedEv?.id && (e.category === 'exam' || e.category === 'mock_exam' || e.visibility !== 'private'))
     .slice(0, pinnedEv ? 2 : 3);
   const upcoming = pinnedEv ? [pinnedEv, ...others] : others;
-
   if (upcoming.length === 0) {
     box.innerHTML = `<p class="col-span-full text-xs text-slate-400 bg-white p-4 rounded-2xl border border-slate-200/80">直近の公開予定・テスト日程はまだ登録されていません。「＋ 予定を追加する」からテスト日を設定するとカウントダウンが表示されます。</p>`;
     return;
   }
-
   box.innerHTML = upcoming.map(ev => {
     const isPinned = ev.id === pinnedId;
     const diffDays = Math.ceil((new Date(`${ev.start_date}T00:00:00`) - new Date(`${todayStr}T00:00:00`)) / (1000 * 60 * 60 * 24));
     const badgeText = diffDays <= 0 ? '開催中・当日！' : `あと ${diffDays} 日`;
     const meta = CATEGORY_META[ev.category] || CATEGORY_META.personal;
-
     // 紐づけ単語帳がある場合の逆算ペースヒント
     let paceHintHtml = '';
     if (ev.linked_deck_id && deckProgressCache.has(ev.linked_deck_id)) {
@@ -218,11 +228,10 @@ function renderUpcomingCountdown() {
         } else {
           const daysLeft = Math.max(1, diffDays);
           const perDay = Math.ceil(prog.unmastered / daysLeft);
-          paceHintHtml = `<p class="text-[11px] font-bold text-indigo-600 mt-1 tabular-nums">🎯 残り${prog.unmastered}枚 → 1日${perDay}枚ペース</p>`;
+          paceHintHtml = `<p class="text-[11px] font-bold text-indigo-600 mt-1 tabular-nums">🎯 残り${prog.unmastered}枚→1日${perDay}枚ペース</p>`;
         }
       }
     }
-
     return `
       <div data-jump-date="${ev.start_date}" class="cursor-pointer bg-white hover:bg-indigo-50/40 active:scale-[0.99] border ${isPinned ? 'border-indigo-400 ring-2 ring-indigo-100' : 'border-slate-200/80'} rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 shadow-2xs transition">
         <div class="min-w-0 flex-1">
@@ -247,16 +256,13 @@ function renderCalendarGrid() {
   const titleEl = document.getElementById('calendar-month-label');
   const gridEl = document.getElementById('calendar-days-grid');
   if (!titleEl || !gridEl) return;
-
   titleEl.textContent = `${currentYear}年 ${currentMonth + 1}月`;
-
   const firstDay = new Date(currentYear, currentMonth, 1);
   const firstDayOfWeek = firstDay.getDay();
   const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
   const todayStr = getLocalDateStr(new Date());
   const pinnedId = getPinnedHomeEventId();
   const visibleEvents = getFilteredEvents();
-
   const totalSlots = Math.ceil((firstDayOfWeek + daysInMonth) / 7) * 7;
   const weeks = [];
   for (let slot = 0; slot < totalSlots; slot += 7) {
@@ -273,12 +279,10 @@ function renderCalendarGrid() {
     }
     weeks.push(weekDays);
   }
-
   const MAX_LANES = 3;
   const weeksHtml = weeks.map(week => {
     const weekStartStr = week[0].dateStr;
     const weekEndStr = week[6].dateStr;
-
     const weekEvents = visibleEvents
       .filter(ev => ev.start_date <= weekEndStr && ev.end_date >= weekStartStr)
       .sort((a, b) => {
@@ -287,11 +291,9 @@ function renderCalendarGrid() {
         const durB = new Date(b.end_date) - new Date(b.start_date);
         return durB - durA;
       });
-
     const lanes = [];
     const placedSegments = [];
     const overflowCountByCol = [0, 0, 0, 0, 0, 0, 0];
-
     weekEvents.forEach(ev => {
       let startCol = 0;
       let endCol = 6;
@@ -299,7 +301,6 @@ function renderCalendarGrid() {
         if (week[c].dateStr <= ev.start_date) startCol = c;
         if (week[c].dateStr <= ev.end_date) endCol = c;
       }
-
       let assignedLane = -1;
       for (let l = 0; l < lanes.length; l++) {
         if (lanes[l] < startCol) {
@@ -312,7 +313,6 @@ function renderCalendarGrid() {
         assignedLane = lanes.length;
         lanes.push(endCol);
       }
-
       if (assignedLane < MAX_LANES) {
         placedSegments.push({
           ev,
@@ -329,9 +329,7 @@ function renderCalendarGrid() {
         }
       }
     });
-
     const usedLanesCount = Math.min(lanes.length, MAX_LANES);
-
     // 1. 背景の7日分セル（クリック選択・日付バッジ・その日の学習数）
     const bgCellsHtml = week.map(day => {
       const isToday = day.dateStr === todayStr;
@@ -344,11 +342,9 @@ function renderCalendarGrid() {
           : day.weekday === 6
             ? 'text-indigo-600'
             : 'text-slate-700';
-
       const studyPill = solvedCnt > 0
         ? `<span class="text-[9px] sm:text-[10px] font-extrabold px-1 sm:px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70 tabular-nums leading-tight" title="この日の学習数: ${solvedCnt}問">${solvedCnt}<span class="hidden sm:inline">問</span></span>`
         : '';
-
       return `
         <button type="button" data-cal-date="${day.dateStr}"
           class="cal-day-cell min-h-[84px] sm:min-h-[96px] md:min-h-[110px] p-1 sm:p-1.5 border-r last:border-r-0 border-slate-100 text-left flex flex-col justify-between transition focus:outline-none ${
@@ -370,18 +366,15 @@ function renderCalendarGrid() {
         </button>
       `;
     }).join('');
-
     // 2. 前面のスパンバーレイヤー（複数日を1本の帯として連結描画）
     const barsHtml = placedSegments.map(seg => {
       const { ev, startCol, span, lane, continuesLeft, continuesRight } = seg;
       const meta = CATEGORY_META[ev.category] || CATEGORY_META.personal;
       const isPinned = ev.id === pinnedId;
       const isMultiDay = ev.start_date !== ev.end_date;
-
       const leftPct = (startCol / 7) * 100;
       const widthPct = (span / 7) * 100;
       const topPx = 28 + lane * 21;
-
       // 左右の余白分(3px)を width から引くことで、日付枠を超えないようにする
       const gapL = continuesLeft ? 0 : 3;
       const gapR = continuesRight ? 0 : 3;
@@ -389,12 +382,10 @@ function renderCalendarGrid() {
       const widthStyle = (gapL + gapR) > 0
         ? `calc(${widthPct}% - ${gapL + gapR}px)`
         : `${widthPct}%`;
-
       const radiusCls = `${continuesLeft ? 'rounded-l-none' : 'rounded-l-md'} ${continuesRight ? 'rounded-r-none' : 'rounded-r-md'}`;
       const barStyleCls = isMultiDay
         ? `${meta.bar} shadow-2xs`
         : `${meta.badge} border`;
-
       return `
         <div data-bar-date="${ev.start_date < weekStartStr ? weekStartStr : ev.start_date}"
           style="left: ${leftStyle}; width: ${widthStyle}; top: ${topPx}px;"
@@ -404,9 +395,7 @@ function renderCalendarGrid() {
         </div>
       `;
     }).join('');
-
     const extraMinHeight = usedLanesCount >= 3 ? 'min-h-[104px] md:min-h-[114px]' : '';
-
     return `
       <div class="relative ${extraMinHeight}">
         <div class="grid grid-cols-7">${bgCellsHtml}</div>
@@ -414,7 +403,6 @@ function renderCalendarGrid() {
       </div>
     `;
   }).join('');
-
   gridEl.innerHTML = weeksHtml;
 }
 
@@ -425,14 +413,12 @@ function renderSelectedDayEvents() {
   const headerEl = document.getElementById('calendar-selected-date-label');
   const listEl = document.getElementById('calendar-selected-events-list');
   if (!headerEl || !listEl) return;
-
   const dObj = new Date(`${selectedDateStr}T00:00:00`);
   const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
   const solvedCnt = studyCountByDate[selectedDateStr] || 0;
   const formattedLabel = !isNaN(dObj)
     ? `${dObj.getFullYear()}年${dObj.getMonth() + 1}月${dObj.getDate()}日（${dayNames[dObj.getDay()]}）`
     : selectedDateStr;
-
   headerEl.innerHTML = `
     <span class="inline-flex flex-wrap items-center gap-2">
       <span>${formattedLabel} の予定</span>
@@ -441,11 +427,9 @@ function renderSelectedDayEvents() {
         : ''}
     </span>
   `;
-
   const dayEvents = getFilteredEvents().filter(e => e.start_date <= selectedDateStr && e.end_date >= selectedDateStr);
   const pinnedId = getPinnedHomeEventId();
   const todayStr = getLocalDateStr(new Date());
-
   if (dayEvents.length === 0) {
     listEl.innerHTML = `
       <div class="py-7 text-center space-y-2 bg-slate-50/60 rounded-2xl border border-dashed border-slate-200">
@@ -458,14 +442,12 @@ function renderSelectedDayEvents() {
     `;
     return;
   }
-
   listEl.innerHTML = dayEvents.map(ev => {
     const cat = CATEGORY_META[ev.category] || CATEGORY_META.personal;
     const vis = VISIBILITY_META[ev.visibility] || VISIBILITY_META.private;
     const isOwner = ev.creator_id === state.currentUser?.id;
     const reminder = userRemindersMap.get(ev.id);
     const isPinned = ev.id === pinnedId;
-
     // 紐づけ単語帳の対策ガイド＆逆算ペース
     let linkedDeckBoxHtml = '';
     if (ev.linked_deck_id) {
@@ -482,7 +464,6 @@ function renderSelectedDayEvents() {
           paceText = `未習得 ${prog.unmastered}/${prog.totalCards}枚 を直前チェック！`;
         }
       }
-
       linkedDeckBoxHtml = `
         <div class="mt-2.5 p-3 rounded-xl bg-indigo-50/80 border border-indigo-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div class="space-y-0.5 min-w-0">
@@ -496,7 +477,6 @@ function renderSelectedDayEvents() {
         </div>
       `;
     }
-
     return `
       <div class="p-4 rounded-2xl border ${isPinned ? 'border-indigo-300 bg-indigo-50/20' : 'border-slate-200 bg-white'} space-y-2.5 shadow-2xs">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -548,38 +528,31 @@ function renderSelectedDayEvents() {
 function openEventModal(defaultDate = selectedDateStr, editEventObj = null) {
   const modal = document.getElementById('calendar-event-modal');
   if (!modal) return;
-
   const modalTitle = document.getElementById('cal-ev-modal-title');
   const saveBtn = document.getElementById('save-cal-event-btn');
   const editIdInput = document.getElementById('cal-ev-edit-id');
   const pinCheckbox = document.getElementById('cal-ev-pin-home');
-
   const classSel = document.getElementById('cal-ev-class-id');
   classSel.innerHTML = userClasses.length > 0
     ? userClasses.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')
     : `<option value="">参加中のクラスがありません</option>`;
-
   const deckSel = document.getElementById('cal-ev-linked-deck');
   deckSel.innerHTML = `<option value="">紐づけない</option>` +
     userDecks.map(d => `<option value="${d.id}">${escapeHtml(d.title)}</option>`).join('');
-
   if (editEventObj) {
     if (modalTitle) modalTitle.textContent = '✏️ 予定を編集';
     if (saveBtn) saveBtn.textContent = '変更を保存する';
     if (editIdInput) editIdInput.value = editEventObj.id;
-
     document.getElementById('cal-ev-title').value = editEventObj.title || '';
     document.getElementById('cal-ev-desc').value = editEventObj.description || '';
     document.getElementById('cal-ev-category').value = editEventObj.category || 'personal';
     document.getElementById('cal-ev-visibility').value = editEventObj.visibility || 'private';
     document.getElementById('cal-ev-class-wrap').classList.toggle('hidden', editEventObj.visibility !== 'class');
     if (editEventObj.class_id) classSel.value = editEventObj.class_id;
-
     document.getElementById('cal-ev-start-date').value = editEventObj.start_date;
     document.getElementById('cal-ev-end-date').value = editEventObj.end_date || editEventObj.start_date;
     document.getElementById('cal-ev-start-time').value = editEventObj.start_time ? editEventObj.start_time.slice(0, 5) : '';
     deckSel.value = editEventObj.linked_deck_id || '';
-
     const rem = userRemindersMap.get(editEventObj.id);
     document.getElementById('cal-ev-remind').value = rem ? String(rem.remind_before_minutes) : 'none';
     if (pinCheckbox) pinCheckbox.checked = getPinnedHomeEventId() === editEventObj.id;
@@ -587,7 +560,6 @@ function openEventModal(defaultDate = selectedDateStr, editEventObj = null) {
     if (modalTitle) modalTitle.textContent = '📅 新しい予定を登録';
     if (saveBtn) saveBtn.textContent = '予定を登録する';
     if (editIdInput) editIdInput.value = '';
-
     document.getElementById('cal-ev-title').value = '';
     document.getElementById('cal-ev-desc').value = '';
     document.getElementById('cal-ev-category').value = 'personal';
@@ -596,12 +568,10 @@ function openEventModal(defaultDate = selectedDateStr, editEventObj = null) {
     document.getElementById('cal-ev-start-date').value = defaultDate;
     document.getElementById('cal-ev-end-date').value = defaultDate;
     document.getElementById('cal-ev-start-time').value = '';
-
     const prefs = getNotificationPrefs();
     document.getElementById('cal-ev-remind').value = String(prefs.defaultRemindMinutes);
     if (pinCheckbox) pinCheckbox.checked = false;
   }
-
   modal.classList.remove('hidden');
 }
 
@@ -621,7 +591,6 @@ async function broadcastNewSharedEvent(eventRow) {
     targetUserIds = (data || []).map(r => r.id).filter(id => id !== state.currentUser.id);
   }
   if (targetUserIds.length === 0) return;
-
   const isPublic = eventRow.visibility === 'public';
   const rows = targetUserIds.map(uid => ({
     user_id: uid,
@@ -644,13 +613,11 @@ export function initCalendarEvents(handlers = {}) {
     if (currentMonth < 0) { currentMonth = 11; currentYear--; }
     renderCalendarGrid();
   });
-
   document.getElementById('cal-next-month-btn')?.addEventListener('click', () => {
     currentMonth++;
     if (currentMonth > 11) { currentMonth = 0; currentYear++; }
     renderCalendarGrid();
   });
-
   document.getElementById('cal-today-btn')?.addEventListener('click', () => {
     const now = new Date();
     currentYear = now.getFullYear();
@@ -659,19 +626,15 @@ export function initCalendarEvents(handlers = {}) {
     renderCalendarGrid();
     renderSelectedDayEvents();
   });
-
   document.getElementById('open-add-event-modal-btn')?.addEventListener('click', () => {
     openEventModal(selectedDateStr, null);
   });
-
   document.getElementById('cal-quick-add-selected-btn')?.addEventListener('click', () => {
     openEventModal(selectedDateStr, null);
   });
-
   document.getElementById('close-cal-event-modal-btn')?.addEventListener('click', () => {
     document.getElementById('calendar-event-modal')?.classList.add('hidden');
   });
-
   document.querySelectorAll('.cal-cat-filter-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       activeCategoryFilter = btn.dataset.calCatFilter || 'all';
@@ -685,18 +648,15 @@ export function initCalendarEvents(handlers = {}) {
       renderSelectedDayEvents();
     });
   });
-
   document.getElementById('cal-ev-visibility')?.addEventListener('change', (e) => {
     document.getElementById('cal-ev-class-wrap')?.classList.toggle('hidden', e.target.value !== 'class');
   });
-
   document.getElementById('cal-ev-start-date')?.addEventListener('change', (e) => {
     const endInput = document.getElementById('cal-ev-end-date');
     if (endInput && endInput.value < e.target.value) {
       endInput.value = e.target.value;
     }
   });
-
   document.getElementById('save-cal-event-btn')?.addEventListener('click', async () => {
     if (!state.currentUser) return;
     const editId = document.getElementById('cal-ev-edit-id')?.value || '';
@@ -711,14 +671,12 @@ export function initCalendarEvents(handlers = {}) {
     const remindVal = document.getElementById('cal-ev-remind').value;
     const linkedDeckId = document.getElementById('cal-ev-linked-deck').value || null;
     const pinToHome = Boolean(document.getElementById('cal-ev-pin-home')?.checked);
-
     if (!title || !startDate) {
       return alert('タイトルと開始日を入力してください。');
     }
     if (visibility === 'class' && !classId) {
       return alert('公開先のクラスを選択してください。');
     }
-
     const payload = {
       title,
       description: description || null,
@@ -731,7 +689,6 @@ export function initCalendarEvents(handlers = {}) {
       is_all_day: !startTime,
       linked_deck_id: linkedDeckId
     };
-
     let savedEvent = null;
     if (editId) {
       const { data, error } = await supabaseClient
@@ -751,13 +708,11 @@ export function initCalendarEvents(handlers = {}) {
       if (error) return alert(`予定の保存に失敗しました: ${error.message}`);
       savedEvent = data;
     }
-
     if (pinToHome) {
       setPinnedHomeEventId(savedEvent.id);
     } else if (getPinnedHomeEventId() === savedEvent.id) {
       setPinnedHomeEventId(null);
     }
-
     const existingRem = userRemindersMap.get(savedEvent.id);
     if (remindVal === 'none') {
       if (existingRem) {
@@ -777,17 +732,14 @@ export function initCalendarEvents(handlers = {}) {
         await supabaseClient.from('event_reminders').insert(remindPayload);
       }
     }
-
     if (!editId && (visibility === 'public' || visibility === 'class')) {
       await broadcastNewSharedEvent(savedEvent);
     }
-
     document.getElementById('calendar-event-modal').classList.add('hidden');
     showToastNotification(editId ? '✏️ 予定を更新しました！' : '📅 予定をカレンダーに登録しました！');
     await refreshCalendar(savedEvent.start_date);
     await checkDueReminders();
   });
-
   document.getElementById('calendar-days-grid')?.addEventListener('click', (e) => {
     const bar = e.target.closest('.cal-span-bar');
     if (bar && bar.dataset.barDate) {
@@ -802,13 +754,11 @@ export function initCalendarEvents(handlers = {}) {
     renderCalendarGrid();
     renderSelectedDayEvents();
   });
-
   document.getElementById('calendar-upcoming-banner')?.addEventListener('click', (e) => {
     const card = e.target.closest('[data-jump-date]');
     if (!card) return;
     refreshCalendar(card.dataset.jumpDate);
   });
-
   document.getElementById('calendar-selected-events-list')?.addEventListener('click', async (e) => {
     const pinBtn = e.target.closest('[data-toggle-pin]');
     if (pinBtn) {
@@ -825,14 +775,12 @@ export function initCalendarEvents(handlers = {}) {
       renderSelectedDayEvents();
       return;
     }
-
     const editBtn = e.target.closest('[data-edit-event]');
     if (editBtn) {
       const ev = calendarEvents.find(x => x.id === editBtn.dataset.editEvent);
       if (ev) openEventModal(ev.start_date, ev);
       return;
     }
-
     const delBtn = e.target.closest('[data-delete-event]');
     if (delBtn) {
       const targetId = delBtn.dataset.deleteEvent;
@@ -842,7 +790,6 @@ export function initCalendarEvents(handlers = {}) {
       await refreshCalendar();
       return;
     }
-
     const remBtn = e.target.closest('[data-toggle-remind]');
     if (remBtn) {
       const eventId = remBtn.dataset.toggleRemind;
@@ -866,7 +813,6 @@ export function initCalendarEvents(handlers = {}) {
       await checkDueReminders();
       return;
     }
-
     const deckBtn = e.target.closest('[data-open-linked-deck]');
     if (deckBtn && handlers.openDeck) {
       await handlers.openDeck(deckBtn.dataset.openLinkedDeck);
