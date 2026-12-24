@@ -82,15 +82,41 @@ function computeSlowCorrectCards(timings = [], answeredCount = 0) {
     .sort((a, b) => b.timeMs - a.timeMs);
 }
 
+// 正解・不正解カウンター表示の更新（ポップアニメーション付き）
+export function updateStudyScoreCounters(lastResult = null) {
+  const stats = state.studySessionStats || { correctCount: 0, wrongCards: [] };
+  const correctCount = stats.correctCount || 0;
+  const wrongCount = Array.isArray(stats.wrongCards) ? stats.wrongCards.length : 0;
+
+  const wrongEl = document.getElementById('study-wrong-count');
+  const correctEl = document.getElementById('study-correct-count');
+  const wrongPill = document.getElementById('study-wrong-pill');
+  const correctPill = document.getElementById('study-correct-pill');
+
+  if (wrongEl) wrongEl.textContent = wrongCount;
+  if (correctEl) correctEl.textContent = correctCount;
+
+  const pop = (el) => {
+    if (!el) return;
+    el.classList.remove('scale-110');
+    void el.offsetWidth; // リフローさせて連続でもアニメーション再生
+    el.classList.add('scale-110');
+    setTimeout(() => el.classList.remove('scale-110'), 160);
+  };
+
+  if (lastResult === true) pop(correctPill);
+  if (lastResult === false) pop(wrongPill);
+}
+
 function finishStudySessionEarlyByTimeout() {
   stopAllStudyTimers();
   cleanupFlashcardGestures();
   if (window.Scratchpad) window.Scratchpad.reset('study');
-
   const container = document.getElementById('study-card-container');
   const total = state.studyQueue.length;
   const stats = state.studySessionStats;
   updateStudyProgressUI(state.currentStudyIndex, total, 'bg-amber-500');
+  updateStudyScoreCounters();
   container.classList.remove('overflow-hidden');
   container.classList.add('overflow-y-auto');
   renderStudyResultScreen(
@@ -259,6 +285,7 @@ export function startQuizSession(cardsList, config = {}) {
 
   document.body.classList.add('is-studying-mode');
   syncLiveStudySettingsUI();
+  updateStudyScoreCounters();
   showView('study');
   startWholeSessionTimer({ onWholeTimeout: finishStudySessionEarlyByTimeout });
   renderCurrentQuestion();
@@ -317,6 +344,7 @@ function undoLastFlashcard() {
   }
   state.lastUndoDirection = last.wasCorrect ? 'right' : 'left';
   state.currentStudyIndex = Math.max(0, state.currentStudyIndex - 1);
+  updateStudyScoreCounters();
   renderCurrentQuestion();
 }
 
@@ -342,8 +370,8 @@ export function renderCurrentQuestion() {
   if (state.currentStudyIndex >= total) {
     stopAllStudyTimers();
     if (window.Scratchpad) window.Scratchpad.reset('study');
-
     updateStudyProgressUI(total, total, 'bg-emerald-500');
+    updateStudyScoreCounters();
     container.classList.remove('overflow-hidden');
     container.classList.add('overflow-y-auto');
     const stats = state.studySessionStats;
@@ -393,6 +421,7 @@ export function renderCurrentQuestion() {
   container.classList.remove('overflow-y-auto');
   container.classList.add('overflow-hidden');
   updateStudyProgressUI(state.currentStudyIndex, total, 'bg-indigo-500');
+  updateStudyScoreCounters();
 
   const card = state.studyQueue[state.currentStudyIndex];
   const fontClass = getFontClass(card.content?.font);
@@ -485,6 +514,7 @@ export function renderCurrentQuestion() {
       stopQuestionTimerOnly();
       const elapsedMs = consumeQuestionResponseTimeMs();
       state.studySessionStats.correctCount++;
+      updateStudyScoreCounters(true);
       recordSessionQuestionTiming(card, true, elapsedMs);
       state.studyHistory.push({ card, wasCorrect: true, timeMs: elapsedMs || 0 });
       recordLearningLog(card.id, true, elapsedMs).catch(err => console.error(err));
@@ -496,6 +526,7 @@ export function renderCurrentQuestion() {
       stopQuestionTimerOnly();
       const elapsedMs = consumeQuestionResponseTimeMs();
       state.studySessionStats.wrongCards.push(card);
+      updateStudyScoreCounters(false);
       recordSessionQuestionTiming(card, false, elapsedMs);
       state.studyHistory.push({ card, wasCorrect: false, timeMs: elapsedMs || 0 });
       recordLearningLog(card.id, false, elapsedMs).catch(err => console.error(err));
@@ -530,7 +561,6 @@ export function renderCurrentQuestion() {
     document.getElementById('judge-correct-btn').addEventListener('click', () => {
       gestureCtrl.swipeRight();
     });
-
     const undoBtn = document.getElementById('flashcard-undo-btn');
     if (undoBtn) {
       undoBtn.addEventListener('click', () => {
@@ -605,8 +635,10 @@ export function renderCurrentQuestion() {
       const isCorrect = !forceFail && userAnswers.length === shuffled.length && userAnswers.every((val, i) => val === card.content.items[i]);
       if (isCorrect) state.studySessionStats.correctCount++;
       else state.studySessionStats.wrongCards.push(card);
+      updateStudyScoreCounters(isCorrect);
       recordSessionQuestionTiming(card, isCorrect, elapsedMs);
       recordLearningLog(card.id, isCorrect, elapsedMs).catch(err => console.error(err));
+
       const resultBox = document.getElementById('order-result-box');
       resultBox.classList.remove('hidden');
       resultBox.className = `mt-4 p-3.5 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
@@ -628,6 +660,7 @@ export function renderCurrentQuestion() {
       state.currentStudyIndex++;
       renderCurrentQuestion();
     });
+
     startPerQuestionTimer({ onQuestionTimeout: () => finishOrder(true) });
   } else if (card.card_type === 'multi_element') {
     const count = card.content.answers.length;
@@ -670,8 +703,10 @@ export function renderCurrentQuestion() {
       const isCorrect = matchedAll && remainingAnswers.length === 0;
       if (isCorrect) state.studySessionStats.correctCount++;
       else state.studySessionStats.wrongCards.push(card);
+      updateStudyScoreCounters(isCorrect);
       recordSessionQuestionTiming(card, isCorrect, elapsedMs);
       recordLearningLog(card.id, isCorrect, elapsedMs).catch(err => console.error(err));
+
       document.querySelectorAll('.multi-answer-input').forEach(el => { el.disabled = true; });
       const resultBox = document.getElementById('multi-result-box');
       resultBox.classList.remove('hidden');
@@ -690,6 +725,7 @@ export function renderCurrentQuestion() {
       state.currentStudyIndex++;
       renderCurrentQuestion();
     });
+
     startPerQuestionTimer({ onQuestionTimeout: () => finishMulti(true) });
   } else if (card.card_type === 'cloze') {
     const rawText = card.content.text;
@@ -723,8 +759,10 @@ export function renderCurrentQuestion() {
       const isCorrect = !forceFail && inputs.every((el, idx) => normalize(el.value) === normalize(answers[idx]));
       if (isCorrect) state.studySessionStats.correctCount++;
       else state.studySessionStats.wrongCards.push(card);
+      updateStudyScoreCounters(isCorrect);
       recordSessionQuestionTiming(card, isCorrect, elapsedMs);
       recordLearningLog(card.id, isCorrect, elapsedMs).catch(err => console.error(err));
+
       inputs.forEach((el, idx) => {
         el.disabled = true;
         const ok = normalize(el.value) === normalize(answers[idx]);
@@ -747,6 +785,7 @@ export function renderCurrentQuestion() {
       state.currentStudyIndex++;
       renderCurrentQuestion();
     });
+
     startPerQuestionTimer({ onQuestionTimeout: () => finishCloze(true) });
   }
 }
@@ -782,11 +821,9 @@ export async function exitStudyToOrigin() {
   cleanupFlashcardGestures();
   stopAllStudyTimers();
   if (window.Scratchpad) window.Scratchpad.reset('study');
-
   document.body.classList.remove('is-studying-mode');
   const popover = document.getElementById('study-settings-popover');
   if (popover) popover.classList.add('hidden');
-
   if (state.studyContext === 'folder' && state.currentFolder) {
     updateUrlParams({ folder: state.currentFolder.id });
     showView('folder');
@@ -823,7 +860,7 @@ export function initStudyEvents() {
       title: '学習設定',
       onStart: ({ scope, selectedCards, rangeSummary }) => {
         const baseLabel = getScopeLabel(scope, 'deck');
-        const modeLabel = rangeSummary ? `${baseLabel} (${rangeSummary})` : baseLabel;
+        const modeLabel = rangeSummary ? `${baseLabel}(${rangeSummary})` : baseLabel;
         startQuizSession(selectedCards, {
           isWeakMode: scope === 'weak',
           scope,
@@ -885,6 +922,5 @@ export function initStudyEvents() {
     state.studyOptions.reverse = e.target.checked;
     handleLiveStudyOptionChange(state.studyScope);
   });
-
   document.getElementById('exit-study-btn').addEventListener('click', exitStudyToOrigin);
 }
