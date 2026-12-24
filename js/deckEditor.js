@@ -290,22 +290,18 @@ function hasCardImage(card) {
 function syncDraftFromDom() {
   const listEl = document.getElementById('deck-editor-cards-list');
   if (!listEl) return;
-
   draftCards.forEach((card, idx) => {
     const itemEl = listEl.querySelector(`[data-editor-idx="${idx}"]`);
     if (!itemEl) return;
     const uid = card._uid;
-
     const fontEl = document.getElementById(`ed-font-${uid}`);
     const pageEl = document.getElementById(`ed-page-${uid}`);
     const qNumEl = document.getElementById(`ed-qnum-${uid}`);
     const tagsEl = document.getElementById(`ed-tags-${uid}`);
     const font = fontEl?.value || card.content?.font || 'sans';
-
     if (pageEl) card.page_number = pageEl.value !== '' ? parseInt(pageEl.value, 10) : null;
     if (qNumEl) card.question_number = qNumEl.value.trim() || null;
     if (tagsEl) card.tags = parseTagsInput(tagsEl.value);
-
     if (card.card_type === 'basic') {
       const frontEl = document.getElementById(`ed-front-${uid}`);
       const backEl = document.getElementById(`ed-back-${uid}`);
@@ -316,8 +312,8 @@ function syncDraftFromDom() {
           ...card.content,
           front: frontObj.html,
           back: backObj.html,
-          frontImage: document.getElementById(`ed-front-img-${uid}`) ? (getPickedImageUrl(`ed-front-img-${uid}`) || null) : card.content?.frontImage || null,
-          backImage: document.getElementById(`ed-back-img-${uid}`) ? (getPickedImageUrl(`ed-back-img-${uid}`) || null) : card.content?.backImage || null,
+          frontImage: document.getElementById(`ed-front-img-${uid}-url`) ? (getPickedImageUrl(`ed-front-img-${uid}`) || null) : card.content?.frontImage || null,
+          backImage: document.getElementById(`ed-back-img-${uid}-url`) ? (getPickedImageUrl(`ed-back-img-${uid}`) || null) : card.content?.backImage || null,
           font
         };
       }
@@ -332,9 +328,9 @@ function syncDraftFromDom() {
           a: aObj.html,
           b: bObj.html,
           c: cObj.html,
-          aImage: document.getElementById(`ed-3way-a-img-${uid}`) ? (getPickedImageUrl(`ed-3way-a-img-${uid}`) || null) : card.content?.aImage || null,
-          bImage: document.getElementById(`ed-3way-b-img-${uid}`) ? (getPickedImageUrl(`ed-3way-b-img-${uid}`) || null) : card.content?.bImage || null,
-          cImage: document.getElementById(`ed-3way-c-img-${uid}`) ? (getPickedImageUrl(`ed-3way-c-img-${uid}`) || null) : card.content?.cImage || null,
+          aImage: document.getElementById(`ed-3way-a-img-${uid}-url`) ? (getPickedImageUrl(`ed-3way-a-img-${uid}`) || null) : card.content?.aImage || null,
+          bImage: document.getElementById(`ed-3way-b-img-${uid}-url`) ? (getPickedImageUrl(`ed-3way-b-img-${uid}`) || null) : card.content?.bImage || null,
+          cImage: document.getElementById(`ed-3way-c-img-${uid}-url`) ? (getPickedImageUrl(`ed-3way-c-img-${uid}`) || null) : card.content?.cImage || null,
           labels: {
             a: document.getElementById(`ed-3way-la-${uid}`)?.value.trim() || card.content?.labels?.a || '要素A',
             b: document.getElementById(`ed-3way-lb-${uid}`)?.value.trim() || card.content?.labels?.b || '要素B',
@@ -352,7 +348,7 @@ function syncDraftFromDom() {
           ...card.content,
           prompt: promptObj.html,
           items: rawLines.split('\n').map(s => s.trim()),
-          image: document.getElementById(`ed-img-${uid}`) ? (getPickedImageUrl(`ed-img-${uid}`) || null) : card.content?.image || null,
+          image: document.getElementById(`ed-img-${uid}-url`) ? (getPickedImageUrl(`ed-img-${uid}`) || null) : card.content?.image || null,
           font
         };
       }
@@ -365,7 +361,7 @@ function syncDraftFromDom() {
           ...card.content,
           prompt: promptObj.html,
           answers: rawLines.split('\n').map(s => s.trim()),
-          image: document.getElementById(`ed-img-${uid}`) ? (getPickedImageUrl(`ed-img-${uid}`) || null) : card.content?.image || null,
+          image: document.getElementById(`ed-img-${uid}-url`) ? (getPickedImageUrl(`ed-img-${uid}`) || null) : card.content?.image || null,
           font
         };
       }
@@ -376,7 +372,7 @@ function syncDraftFromDom() {
         card.content = {
           ...card.content,
           text: clozeObj.html,
-          image: document.getElementById(`ed-img-${uid}`) ? (getPickedImageUrl(`ed-img-${uid}`) || null) : card.content?.image || null,
+          image: document.getElementById(`ed-img-${uid}-url`) ? (getPickedImageUrl(`ed-img-${uid}`) || null) : card.content?.image || null,
           font
         };
       }
