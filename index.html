@@ -1069,11 +1069,28 @@
               全問学習
             </span>
           </div>
-          <!-- 中央：問題数表示 -->
-          <div class="text-center">
-            <span id="study-progress" class="text-sm sm:text-base font-extrabold text-slate-800 tabular-nums tracking-tight">
+          <!-- 中央：不正解 / 問題数 / 正解（縦幅ゼロでスッキリ配置） -->
+          <div class="flex items-center justify-center gap-1.5 sm:gap-2.5">
+            <!-- 左側：不正解 -->
+            <div id="study-wrong-pill"
+                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200/80 text-rose-700 transition-transform duration-150 shrink-0"
+                 title="不正解">
+              <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+              <span id="study-wrong-count" class="text-xs sm:text-sm font-extrabold tabular-nums">0</span>
+            </div>
+
+            <!-- 問題数 -->
+            <span id="study-progress" class="text-xs sm:text-base font-extrabold text-slate-800 tabular-nums tracking-tight shrink-0">
               1 / 10
             </span>
+
+            <!-- 右側：正解 -->
+            <div id="study-correct-pill"
+                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-700 transition-transform duration-150 shrink-0"
+                 title="正解">
+              <span id="study-correct-count" class="text-xs sm:text-sm font-extrabold tabular-nums">0</span>
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            </div>
           </div>
           <!-- 右：学習設定ボタン -->
           <div class="flex justify-end relative">
@@ -1125,25 +1142,7 @@
         </div>
       </header>
       
-      <div class="shrink-0 w-full max-w-5xl mx-auto px-3 sm:px-6 pt-2.5">
-        <div class="flex items-center justify-between gap-3">
-          <!-- 左側：不正解 -->
-          <div id="study-wrong-pill"
-               class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-50 border border-rose-200/80 text-rose-700 transition-transform duration-150">
-            <span class="w-2 h-2 rounded-full bg-rose-500"></span>
-            <span class="text-[11px] font-bold tracking-wide">不正解</span>
-            <span id="study-wrong-count" class="text-sm font-extrabold tabular-nums">0</span>
-          </div>
-
-          <!-- 右側：正解 -->
-          <div id="study-correct-pill"
-               class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-700 transition-transform duration-150">
-            <span id="study-correct-count" class="text-sm font-extrabold tabular-nums">0</span>
-            <span class="text-[11px] font-bold tracking-wide">正解</span>
-            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-          </div>
-        </div>
-      </div>
+      
       <!-- メインカード領域 -->
       <main id="study-card-container" class="flex-1 min-h-0 w-full max-w-5xl mx-auto px-3 sm:px-6 py-2.5 sm:py-4 flex flex-col justify-between overflow-hidden">
       </main>
