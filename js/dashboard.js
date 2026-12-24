@@ -963,11 +963,40 @@ export async function loadLearningStats() {
     }
   }
 
+  // 週の連続記録（継続記録の「始まりの学習日」を起点に7日区切りでカウント）
+  const sortedDates = [...activeDatesSet].sort();
+  let streakWeeks = 0;
+
+  if (sortedDates.length > 0) {
+    const toDateObj = (dStr) => {
+      const [y, m, d] = dStr.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    };
+    const diffDays = (a, b) => Math.round((a - b) / (1000 * 60 * 60 * 24));
+
+    const latestDate = toDateObj(sortedDates[sortedDates.length - 1]);
+    if (diffDays(today, latestDate) <= 6) {
+      let startIdx = sortedDates.length - 1;
+      for (let i = sortedDates.length - 2; i >= 0; i--) {
+        const cur = toDateObj(sortedDates[i + 1]);
+        const prev = toDateObj(sortedDates[i]);
+        if (diffDays(cur, prev) <= 7) {
+          startIdx = i;
+        } else {
+          break;
+        }
+      }
+      const startDate = toDateObj(sortedDates[startIdx]);
+      const elapsedDays = diffDays(today, startDate);
+      streakWeeks = Math.floor(elapsedDays / 7) + 1;
+    }
+  }
+
   const statStreakEl = document.getElementById('stat-streak-days');
   const statWeeksEl = document.getElementById('stat-streak-weeks');
   if (statStreakEl) statStreakEl.textContent = streakDays;
-  if (statWeeksEl) statWeeksEl.textContent = `（${Math.floor(streakDays / 7)}週連続）`;
-
+  if (statWeeksEl) statWeeksEl.textContent = `（${streakWeeks}週連続）`;
+  
   const homeStreakEl = document.getElementById('home-streak-days');
   if (homeStreakEl) homeStreakEl.textContent = streakDays;
 
