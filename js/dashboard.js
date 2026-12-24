@@ -963,32 +963,36 @@ export async function loadLearningStats() {
     }
   }
 
-  // 週の連続記録（継続記録の「始まりの学習日」を起点に7日区切りでカウント）
-  const sortedDates = [...activeDatesSet].sort();
+  // 週の連続記録（Quizlet方式：日曜〜土曜の1週間に1回以上学習していれば継続）
+  const getWeekStartStr = (dateObj) => {
+    const d = new Date(dateObj);
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - d.getDay()); // 日=0, 月=1, ..., 土=6
+    return getLocalDateStr(d);
+  };
+
+  const activeWeeksSet = new Set();
+  activeDatesSet.forEach((dStr) => {
+    const [y, m, d] = dStr.split('-').map(Number);
+    activeWeeksSet.add(getWeekStartStr(new Date(y, m - 1, d)));
+  });
+
+  const currentWeekStart = new Date(today);
+  currentWeekStart.setDate(currentWeekStart.getDate() - currentWeekStart.getDay());
+  const lastWeekStart = new Date(currentWeekStart);
+  lastWeekStart.setDate(lastWeekStart.getDate() - 7);
+
   let streakWeeks = 0;
-
-  if (sortedDates.length > 0) {
-    const toDateObj = (dStr) => {
-      const [y, m, d] = dStr.split('-').map(Number);
-      return new Date(y, m - 1, d);
-    };
-    const diffDays = (a, b) => Math.round((a - b) / (1000 * 60 * 60 * 24));
-
-    const latestDate = toDateObj(sortedDates[sortedDates.length - 1]);
-    if (diffDays(today, latestDate) <= 6) {
-      let startIdx = sortedDates.length - 1;
-      for (let i = sortedDates.length - 2; i >= 0; i--) {
-        const cur = toDateObj(sortedDates[i + 1]);
-        const prev = toDateObj(sortedDates[i]);
-        if (diffDays(cur, prev) <= 7) {
-          startIdx = i;
-        } else {
-          break;
-        }
-      }
-      const startDate = toDateObj(sortedDates[startIdx]);
-      const elapsedDays = diffDays(today, startDate);
-      streakWeeks = Math.floor(elapsedDays / 7) + 1;
+  let weekCursor = null;
+  if (activeWeeksSet.has(getLocalDateStr(currentWeekStart))) {
+    weekCursor = new Date(currentWeekStart);
+  } else if (activeWeeksSet.has(getLocalDateStr(lastWeekStart))) {
+    weekCursor = new Date(lastWeekStart);
+  }
+  if (weekCursor) {
+    while (activeWeeksSet.has(getLocalDateStr(weekCursor))) {
+      streakWeeks++;
+      weekCursor.setDate(weekCursor.getDate() - 7);
     }
   }
 
@@ -996,6 +1000,7 @@ export async function loadLearningStats() {
   const statWeeksEl = document.getElementById('stat-streak-weeks');
   if (statStreakEl) statStreakEl.textContent = streakDays;
   if (statWeeksEl) statWeeksEl.textContent = `（${streakWeeks}週連続）`;
+  
   
   const homeStreakEl = document.getElementById('home-streak-days');
   if (homeStreakEl) homeStreakEl.textContent = streakDays;
