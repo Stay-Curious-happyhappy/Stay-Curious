@@ -833,7 +833,7 @@ async function deleteCurrentDeck() {
 function applySharedFormatCommand(cmd, value = null) {
   const active = document.activeElement;
   if (!active || !active.isContentEditable) {
-    showToast('装飾したいテキストを選択（または入力欄をタップ）してからボタンを押してください。''warning');
+    showToast('装飾したいテキストを選択（または入力欄をタップ）してからボタンを押してください。', 'warning');
     return;
   }
   if (cmd === 'foreColor' || cmd === 'hiliteColor') {
