@@ -1,10 +1,16 @@
 /**
  * js/icons/content.js
+ * コンテンツ種別・人物・ラベル
  */
 export const CONTENT_ICONS = {
-  deck:          { emoji: '📚', svg: '' },
-  folder:        { emoji: '📁', svg: '' },
-  class:         { emoji: '🏫', svg: '' },
-  star:          { emoji: '⭐', svg: '' },
-  defaultAvatar: { emoji: '🦉', svg: '' }
+  deckCard:   { emoji: '🃏', svg: '' },
+  folder:     { emoji: '📁', svg: '' },
+  folderOpen: { emoji: '📂', svg: '' },
+  class:      { emoji: '🏫', svg: '' },
+  note:       { emoji: '📝', svg: '' },
+  bookOpen:   { emoji: '📖', svg: '' },
+  personal:   { emoji: '📘', svg: '' },
+  pin:        { emoji: '📌', svg: '' },
+  user:       { emoji: '👤', svg: '' },
+  users:      { emoji: '👥', svg: '' }
 };
