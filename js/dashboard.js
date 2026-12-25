@@ -280,7 +280,7 @@ export function initDashboardEvents() {
     const descEl = document.getElementById('quick-folder-desc');
     const title = titleEl.value.trim();
     const desc = descEl.value.trim();
-    if (!title) return alert('フォルダ名を入力してください');
+    if (!title) return showToast('フォルダ名を入力してください', 'warning');
     if (!state.currentUser) return;
     const { data: created, error } = await supabaseClient
       .from('folders')
@@ -304,7 +304,7 @@ export function initDashboardEvents() {
     const descEl = document.getElementById('quick-class-desc');
     const name = nameEl.value.trim();
     const desc = descEl.value.trim();
-    if (!name) return alert('クラス名を入力してください');
+    if (!name) return showToast('クラス名を入力してください', 'warning');
     if (!state.currentUser) return;
     const { data: created, error } = await supabaseClient
       .from('classes')
