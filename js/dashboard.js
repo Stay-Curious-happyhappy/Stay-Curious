@@ -256,7 +256,7 @@ export function initDashboardEvents() {
     const textbookInput = document.getElementById('textbook-name');
     const title = titleInput.value.trim();
     const textbookName = textbookInput.value.trim();
-    if (!title) return alert('セットタイトルを入力してください');
+    if (!title) return showToast('セットタイトルを入力してください', 'warning');
     if (!state.currentUser) return;
     const { data: createdDeck, error } = await supabaseClient
       .from('decks')
