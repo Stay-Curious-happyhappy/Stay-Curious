@@ -20,10 +20,10 @@ const BANNER_GRADIENTS = {
 // SVG内のID衝突（線の太り・表示崩れ）を防ぐスコープ付与ヘルパー
 let creatorSvgSeq = 0;
 function scopeCreatorSvgIds(html) {
-  const prefix = `csv_${++creatorSvgSeq}__`;
+  const prefix = `csv_${++creatorSvgSeq}_`;
   return String(html || '')
     .replace(/\bid="([^"]+)"/g, (_, id) => `id="${prefix}${id}"`)
-    .replace(/\burl$#({[^{)}]+)$/g, (_, id) => `url(#${prefix}${id})`);
+    .replace(/\burl\(#([^)]+)\)/g, (_, id) => `url(#${prefix}${id})`);
 }
 
 // 獲得バッジ一覧の展開状態
@@ -220,7 +220,7 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
     }
     safeDecks = decks || [];
   } else {
-    // 他人のプロフィール：RPC関数を使って外側（メタデータ）を全取得
+    // 他人のプロフィール：RPCで外側（メタデータ＋is_unlocked）を全件取得
     const { data: decks, error } = await supabaseClient
       .rpc('get_creator_overview_decks', { p_creator_id: creatorId });
     if (error) {
@@ -389,7 +389,12 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
   listEl.innerHTML = safeDecks.map(deck => {
     const isPublic = deck.visibility === 'public';
     const isCodeLocked = deck.visibility === 'link';
-    const accentCls = isPublic ? 'sc-item-card-public' : isCodeLocked ? 'sc-item-card-deck border-amber-300/80 bg-amber-50/10' : 'sc-item-card-deck opacity-85 bg-slate-50/60';
+    const isUnlocked = Boolean(isMe || isPublic || (isCodeLocked && deck.is_unlocked));
+    const accentCls = isPublic
+      ? 'sc-item-card-public'
+      : isCodeLocked
+        ? 'sc-item-card-deck border-amber-300/80 bg-amber-50/10'
+        : 'sc-item-card-deck opacity-85 bg-slate-50/60';
 
     const visBadge = isMe
       ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${
@@ -402,17 +407,19 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
       : isPublic
         ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80">🌐 全体公開</span>`
         : isCodeLocked
-          ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80">🔑 コード限定</span>`
+          ? (isUnlocked
+              ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80">🔓 認証済み</span>`
+              : `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80">🔑 コード限定</span>`)
           : `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200/80">🔒 非公開</span>`;
 
-    const actionLabel = isMe || isPublic
+    const actionLabel = isUnlocked
       ? '開く →'
       : isCodeLocked
         ? '🔑 コード入力 →'
         : '🔒 閲覧不可';
 
     return `
-      <div onclick="window.handleProfileDeckClick('${deck.id}', '${deck.visibility || 'private'}', ${isMe})"
+      <div onclick="window.handleProfileDeckClick('${deck.id}', '${deck.visibility || 'private'}', ${isMe}, ${isUnlocked})"
         class="sc-item-card ${accentCls} cursor-pointer">
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2">
@@ -426,7 +433,7 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
         </div>
         <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
           <span class="text-[11px] font-semibold text-slate-400">単語帳セット</span>
-          <span class="sc-card-arrow text-xs font-extrabold ${isMe || isPublic ? 'text-indigo-600' : isCodeLocked ? 'text-amber-600' : 'text-slate-400'}">${actionLabel}</span>
+          <span class="sc-card-arrow text-xs font-extrabold ${isUnlocked ? 'text-indigo-600' : isCodeLocked ? 'text-amber-600' : 'text-slate-400'}">${actionLabel}</span>
         </div>
       </div>
     `;
@@ -443,7 +450,7 @@ export function initCreatorEvents() {
   });
 
   // プロフィール上でのセットタップ時ハンドラー
-  window.handleProfileDeckClick = async (deckId, visibility, isOwner) => {
+  window.handleProfileDeckClick = async (deckId, visibility, isOwner, isUnlocked = false) => {
     if (isOwner || visibility === 'public') {
       window.openDeck(deckId);
       return;
@@ -452,8 +459,13 @@ export function initCreatorEvents() {
       alert('🔒 この単語帳は非公開のため、閲覧権限がありません。');
       return;
     }
+    // すでに一度コードで認証済みなら、コード変更後でもそのまま開く
+    if (isUnlocked) {
+      window.openDeck(deckId);
+      return;
+    }
 
-    // コード（合言葉）限定アクセス
+    // 未認証の場合のみコード入力
     const inputCode = prompt('🔑 この単語帳を開くには、アクセスコード（合言葉・パスワード）を入力してください：');
     if (inputCode === null) return;
     const trimmed = inputCode.trim();
