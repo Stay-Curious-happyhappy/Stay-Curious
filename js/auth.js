@@ -638,7 +638,7 @@ export function initAuthEvents() {
       );
     if (error) {
       console.error('利用規約同意の保存エラー:', error);
-      alert(`同意情報の保存に失敗しました。通信環境をご確認のうえ、もう一度お試しください。\n(${error.message})`);
+      showToast(`同意情報の保存に失敗しました。通信環境をご確認のうえ、もう一度お試しください。\n(${error.message})`, 'error');
       acceptTermsBtn.disabled = false;
       acceptTermsBtn.textContent = '同意してはじめる';
       return;
@@ -879,7 +879,7 @@ export function initAuthEvents() {
             draftPinnedBadges = draftPinnedBadges.filter(x => x !== id);
           } else {
             if (draftPinnedBadges.length >= 3) {
-              alert('ピン留めできるバッジは最大3つまでです。');
+              alert('ピン留めできるバッジは最大3つまでです。', 'warning');
               return;
             }
             draftPinnedBadges.push(id);
@@ -963,7 +963,7 @@ export function initAuthEvents() {
   document.getElementById('save-profile-modal-btn')?.addEventListener('click', async () => {
     if (!state.currentUser) return;
     const trimmedName = document.getElementById('prof-input-name')?.value.trim() || '';
-    if (!trimmedName) return alert('ユーザー名を入力してください');
+    if (!trimmedName) return alert('ユーザー名を入力してください', 'warning');
     const statusTag = document.getElementById('prof-input-tag')?.value.trim() || '';
     const goalTitle = document.getElementById('prof-input-goal-title')?.value.trim() || '';
     const goalDateRaw = document.getElementById('prof-input-goal-date')?.value.trim() || '';
@@ -995,7 +995,7 @@ export function initAuthEvents() {
     };
     const { error } = await supabaseClient.from('profiles').upsert([payload]);
     if (error) {
-      alert(`プロフィールの更新に失敗しました: ${error.message}`);
+      alert(`プロフィールの更新に失敗しました: ${error.message}`, 'error');
       return;
     }
     currentUserProfileData = { ...currentUserProfileData, ...payload };
@@ -1120,7 +1120,7 @@ export function initAuthEvents() {
     await supabaseClient.auth.signOut();
     profModal?.classList.add('hidden');
     updateUrlParams({}, true);
-    alert('アカウントとすべてのデータを完全に削除しました。ご利用ありがとうございました。');
+    alert('アカウントとすべてのデータを完全に削除しました。ご利用ありがとうございました。', 'success');
   });
 }
 
