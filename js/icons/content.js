@@ -27,14 +27,14 @@ export const CONTENT_ICONS = {
 </svg>
 ` },
   note:       { emoji: '📝', svg: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M16 3H6C4.89543 3 4 3.89543 4 5V19C4 20.1046 4.89543 21 6 21H16C17.1046 21 18 20.1046 18 19V5C18 3.89543 17.1046 3 16 3Z" fill="#F8FAFC" stroke-width="1.3" stroke="#64748B"/>
-<path d="M7 8.00078L8.3 9.30078L10.8 6.80078" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" stroke="#4E6E5D"/>
-<path d="M12.5 8H15" stroke-width="1.3" stroke-linecap="round" stroke="#94A3B8"/>
-<path d="M7 12.5008L8.3 13.8008L10.8 11.3008" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" stroke="#4E6E5D"/>
-<path d="M12.5 12.5H15" stroke-width="1.3" stroke-linecap="round" stroke="#94A3B8"/>
-<path d="M7 17H11.5" stroke-width="1.3" stroke-linecap="round" stroke="#94A3B8"/>
-<path d="M21.4389 11.3048L20.292 10.5018C19.9301 10.2484 19.4313 10.3364 19.1779 10.6983L14.9334 16.76C14.68 17.1219 14.7679 17.6208 15.1299 17.8742L16.2767 18.6772C16.6386 18.9306 17.1374 18.8427 17.3908 18.4807L21.6353 12.419C21.8887 12.0571 21.8008 11.5583 21.4389 11.3048Z" fill="#E6CCB2" stroke-width="1.1" stroke="#7F5539"/>
-<path d="M14.4766 17.418L14.2713 20.3262L16.934 19.1387L14.4766 17.418Z" fill="#7F5539"/>
+<path d="M16 3H6C4.89543 3 4 3.89543 4 5V19C4 20.1046 4.89543 21 6 21H16C17.1046 21 18 20.1046 18 19V5C18 3.89543 17.1046 3 16 3Z" fill="white" stroke-width="1.5" stroke="#1E293B"/>
+<path d="M7 8.00078L8.3 9.30078L10.8 6.80078" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke="#E04D4A"/>
+<path d="M12.5 8H15" stroke-width="1.4" stroke-linecap="round" stroke="#64748B"/>
+<path d="M7 12.5008L8.3 13.8008L10.8 11.3008" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke="#E04D4A"/>
+<path d="M12.5 12.5H15" stroke-width="1.4" stroke-linecap="round" stroke="#64748B"/>
+<path d="M7 17H11.5" stroke-width="1.4" stroke-linecap="round" stroke="#64748B"/>
+<path d="M21.4393 11.3032L20.2924 10.5002C19.9305 10.2468 19.4317 10.3348 19.1783 10.6967L14.9338 16.7584C14.6804 17.1203 14.7683 17.6192 15.1303 17.8726L16.2771 18.6756C16.639 18.929 17.1378 18.8411 17.3912 18.4791L21.6357 12.4174C21.8891 12.0555 21.8012 11.5567 21.4393 11.3032Z" fill="#FDE047" stroke-width="1.3" stroke="#1E293B"/>
+<path d="M14.4748 17.418L14.2695 20.3262L16.9322 19.1387L14.4748 17.418Z" fill="#1E293B"/>
 </svg>
 ` },
   bookOpen:   { emoji: '📖', svg: '' },
