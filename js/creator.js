@@ -1,6 +1,6 @@
 /**
  * js/creator.js
- * Stay Curious! クリエイター（他ユーザー）プロフィール・獲得バッジ・作成セット一覧
+ * Stay Curious! クリエイター（他ユーザー）プロフィール・獲得バッジ・セット/フォルダ/クラス一覧
  */
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
@@ -15,6 +15,15 @@ const BANNER_GRADIENTS = {
   sky: 'from-sky-500 via-blue-500 to-indigo-500',
   violet: 'from-violet-600 via-indigo-600 to-blue-500',
   slate: 'from-slate-700 via-slate-800 to-slate-900'
+};
+
+// タブ表示用のローカル状態
+let activeCreatorTab = 'decks'; // 'decks' | 'folders' | 'classes'
+let creatorItemsCache = {
+  isMe: false,
+  decks: [],
+  folders: [],
+  classes: []
 };
 
 // SVG内のID衝突（線の太り・表示崩れ）を防ぐスコープ付与ヘルパー
@@ -84,6 +93,216 @@ async function fetchAllLearningLogsForCreator(userId) {
   return allRows;
 }
 
+// セット／フォルダ／クラスの切り替えタブバーを #creator-decks-list の上に配置
+function ensureCreatorTabsBar(listEl) {
+  if (!listEl || !listEl.parentElement) return null;
+  let tabsBar = document.getElementById('creator-content-tabs');
+  if (!tabsBar) {
+    tabsBar = document.createElement('div');
+    tabsBar.id = 'creator-content-tabs';
+    tabsBar.className = 'flex items-center gap-2 mb-4 p-1 bg-slate-100 rounded-2xl w-fit max-w-full overflow-x-auto';
+    listEl.parentElement.insertBefore(tabsBar, listEl);
+  }
+  const { decks, folders, classes } = creatorItemsCache;
+  const tabs = [
+    { id: 'decks',   label: '📚 セット',   count: decks.length },
+    { id: 'folders', label: '📁 フォルダ', count: folders.length },
+    { id: 'classes', label: '🏫 クラス',   count: classes.length }
+  ];
+  tabsBar.innerHTML = tabs.map(t => {
+    const isActive = activeCreatorTab === t.id;
+    return `
+      <button type="button"
+        onclick="window.switchCreatorTab('${t.id}')"
+        class="px-4 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition flex items-center gap-1.5 ${
+          isActive
+            ? 'bg-white text-indigo-700 shadow-sm'
+            : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+        }">
+        <span>${t.label}</span>
+        <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+          isActive ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-200/80 text-slate-600'
+        }">${t.count}</span>
+      </button>
+    `;
+  }).join('');
+  return tabsBar;
+}
+
+function renderActiveCreatorTabList() {
+  const listEl = document.getElementById('creator-decks-list');
+  const summaryEl = document.getElementById('creator-page-summary');
+  if (!listEl) return;
+
+  ensureCreatorTabsBar(listEl);
+
+  const { isMe, decks, folders, classes } = creatorItemsCache;
+
+  // 📚 セット一覧
+  if (activeCreatorTab === 'decks') {
+    if (decks.length === 0) {
+      if (summaryEl) summaryEl.textContent = '単語帳はまだありません';
+      listEl.innerHTML = '<p class="col-span-full text-slate-500 text-sm bg-white p-4 rounded-xl border border-slate-200/80">このユーザーの単語帳はまだありません。</p>';
+      return;
+    }
+    if (summaryEl) summaryEl.textContent = `${decks.length}個の単語帳セット`;
+    listEl.innerHTML = decks.map(deck => {
+      const isPublic = deck.visibility === 'public';
+      const isCodeLocked = deck.visibility === 'link';
+      const isUnlocked = Boolean(isMe || isPublic || (isCodeLocked && deck.is_unlocked));
+      const accentCls = isPublic
+        ? 'sc-item-card-public'
+        : isCodeLocked
+          ? 'sc-item-card-deck border-amber-300/80 bg-amber-50/10'
+          : 'sc-item-card-deck opacity-85 bg-slate-50/60';
+
+      const visBadge = isMe
+        ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${
+            isPublic
+              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/80'
+              : isCodeLocked
+                ? 'bg-amber-50 text-amber-800 border border-amber-200/80'
+                : 'bg-slate-100 text-slate-700 border border-slate-200'
+          }">${isPublic ? '🌐 全体公開' : isCodeLocked ? '🔑 コード限定' : '🔒 非公開'}</span>`
+        : isPublic
+          ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80">🌐 全体公開</span>`
+          : isCodeLocked
+            ? (isUnlocked
+                ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80">🔓 認証済み</span>`
+                : `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80">🔑 コード限定</span>`)
+            : `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200/80">🔒 非公開</span>`;
+
+      const actionLabel = isUnlocked
+        ? '開く →'
+        : isCodeLocked
+          ? '🔑 コード入力 →'
+          : '🔒 閲覧不可';
+
+      return `
+        <div onclick="window.handleProfileDeckClick('${deck.id}', '${deck.visibility || 'private'}', ${isMe}, ${isUnlocked})"
+          class="sc-item-card ${accentCls} cursor-pointer">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              ${visBadge}
+              <span class="text-[11px] font-medium text-slate-400 tabular-nums">作成 ${new Date(deck.created_at).toLocaleDateString('ja-JP')}</span>
+            </div>
+            <div class="space-y-1">
+              <h3 class="sc-card-title text-[15px] font-extrabold line-clamp-1">${escapeHtml(deck.title)}</h3>
+              <p class="text-xs text-indigo-600/90 font-semibold line-clamp-1">${deck.textbook_name ? escapeHtml(deck.textbook_name) : '教科書未指定'}</p>
+            </div>
+          </div>
+          <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+            <span class="text-[11px] font-semibold text-slate-400">単語帳セット</span>
+            <span class="sc-card-arrow text-xs font-extrabold ${isUnlocked ? 'text-indigo-600' : isCodeLocked ? 'text-amber-600' : 'text-slate-400'}">${actionLabel}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+    return;
+  }
+
+  // 📁 フォルダ一覧
+  if (activeCreatorTab === 'folders') {
+    if (folders.length === 0) {
+      if (summaryEl) summaryEl.textContent = 'フォルダはまだありません';
+      listEl.innerHTML = '<p class="col-span-full text-slate-500 text-sm bg-white p-4 rounded-xl border border-slate-200/80">このユーザーのフォルダはまだありません。</p>';
+      return;
+    }
+    if (summaryEl) summaryEl.textContent = `${folders.length}個のフォルダ`;
+    listEl.innerHTML = folders.map(folder => {
+      const vis = folder.visibility || 'private';
+      const isPublic = vis === 'public';
+      const isCodeLocked = vis === 'link';
+      const isUnlocked = Boolean(isMe || isPublic || (isCodeLocked && folder.is_unlocked));
+      const count = folder.deck_count ?? (folder.folder_decks || []).length ?? 0;
+
+      const visBadge = isMe
+        ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${
+            isPublic
+              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/80'
+              : isCodeLocked
+                ? 'bg-amber-50 text-amber-800 border border-amber-200/80'
+                : 'bg-slate-100 text-slate-700 border border-slate-200'
+          }">${isPublic ? '🌐 全体公開' : isCodeLocked ? '🔑 コード限定' : '🔒 非公開'}</span>`
+        : isPublic
+          ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80">🌐 全体公開</span>`
+          : isCodeLocked
+            ? (isUnlocked
+                ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80">🔓 認証済み</span>`
+                : `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80">🔑 コード限定</span>`)
+            : `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200/80">🔒 非公開</span>`;
+
+      const actionLabel = isUnlocked
+        ? '開く →'
+        : isCodeLocked
+          ? '🔑 コード入力 →'
+          : '🔒 閲覧不可';
+
+      return `
+        <div onclick="window.handleProfileFolderClick('${folder.id}', '${vis}', ${isMe}, ${isUnlocked})"
+          class="sc-item-card sc-item-card-folder cursor-pointer ${!isUnlocked && !isCodeLocked ? 'opacity-85 bg-slate-50/60' : ''}">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              ${visBadge}
+              <span class="text-[11px] font-bold text-amber-800/80 tabular-nums">${count} セット</span>
+            </div>
+            <div class="space-y-1">
+              <h3 class="sc-card-title text-[15px] font-extrabold truncate">${escapeHtml(folder.title)}</h3>
+              <p class="text-xs text-slate-500 line-clamp-1">${folder.description ? escapeHtml(folder.description) : 'セットまとめフォルダ'}</p>
+            </div>
+          </div>
+          <div class="pt-3 border-t border-amber-100/80 flex items-center justify-between">
+            <span class="text-[11px] font-semibold text-amber-800/70">📁 フォルダ</span>
+            <span class="sc-card-arrow text-xs font-extrabold ${isUnlocked ? 'text-amber-700' : isCodeLocked ? 'text-amber-600' : 'text-slate-400'}">${actionLabel}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+    return;
+  }
+
+  // 🏫 クラス一覧
+  if (classes.length === 0) {
+    if (summaryEl) summaryEl.textContent = 'クラスはまだありません';
+    listEl.innerHTML = '<p class="col-span-full text-slate-500 text-sm bg-white p-4 rounded-xl border border-slate-200/80">このユーザーが作成したクラスはまだありません。</p>';
+    return;
+  }
+  if (summaryEl) summaryEl.textContent = `${classes.length}個のクラス`;
+  listEl.innerHTML = classes.map(cls => {
+    const isMember = Boolean(isMe || cls.is_member);
+    const memberCount = cls.member_count ?? 1;
+    const deckCount = cls.deck_count ?? 0;
+
+    const statusBadge = isMe
+      ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-teal-600 text-white">👑 管理者</span>`
+      : isMember
+        ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80">✅ 参加済み</span>`
+        : `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80">🔑 招待コード限定</span>`;
+
+    const actionLabel = isMember ? '入る →' : '🔑 コードで参加 →';
+
+    return `
+      <div onclick="window.handleProfileClassClick('${cls.id}', ${isMember})"
+        class="sc-item-card sc-item-card-class cursor-pointer">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            ${statusBadge}
+            <span class="text-[11px] font-bold text-teal-800/80 tabular-nums">${memberCount}人・${deckCount}セット</span>
+          </div>
+          <div class="space-y-1">
+            <h3 class="sc-card-title text-[15px] font-extrabold truncate">${escapeHtml(cls.name)}</h3>
+            <p class="text-xs text-slate-500 line-clamp-1">${cls.description ? escapeHtml(cls.description) : 'クラス共有スペース'}</p>
+          </div>
+        </div>
+        <div class="pt-3 border-t border-teal-100/80 flex items-center justify-between">
+          <span class="text-[11px] font-semibold text-teal-800/70">🏫 共有スペース</span>
+          <span class="sc-card-arrow text-xs font-extrabold ${isMember ? 'text-teal-700' : 'text-amber-600'}">${actionLabel}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
 export async function openCreatorPage(creatorId, skipPushState = false, isBackNav = false) {
   if (!isBackNav) {
     captureReturnContext({ type: 'creator', id: creatorId });
@@ -92,6 +311,7 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
   if (!skipPushState) updateUrlParams({ creator: creatorId });
   showView('creator');
   isCreatorBadgesExpanded = false;
+  activeCreatorTab = 'decks';
 
   const nameEl = document.getElementById('creator-page-name');
   const summaryEl = document.getElementById('creator-page-summary');
@@ -121,7 +341,7 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
   studyTagsBox?.classList.add('hidden');
   pinnedBoxEl?.classList.add('hidden');
 
-  if (listEl) listEl.innerHTML = '<p class="text-slate-500 text-sm">単語帳一覧を取得中...</p>';
+  if (listEl) listEl.innerHTML = '<p class="text-slate-500 text-sm">読み込み中...</p>';
 
   const isMe = state.currentUser && creatorId === state.currentUser.id;
   if (myActionsEl) myActionsEl.classList.toggle('hidden', !isMe);
@@ -206,29 +426,58 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
     studyTagsBox.classList.remove('hidden');
   }
 
-  // 単語帳一覧の取得
+  // セット・フォルダ・クラスを一括取得
   let safeDecks = [];
+  let safeFolders = [];
+  let safeClasses = [];
+
   if (isMe) {
-    const { data: decks, error } = await supabaseClient
-      .from('decks')
-      .select('*')
-      .eq('user_id', creatorId)
-      .order('created_at', { ascending: false });
-    if (error) {
-      if (listEl) listEl.innerHTML = `<p class="text-rose-500 text-sm">読み込みエラー: ${escapeHtml(error.message)}</p>`;
+    const [
+      { data: decks, error: deckErr },
+      { data: folders },
+      { data: classes }
+    ] = await Promise.all([
+      supabaseClient.from('decks').select('*').eq('user_id', creatorId).order('created_at', { ascending: false }),
+      supabaseClient.from('folders').select('*, folder_decks(deck_id)').eq('user_id', creatorId).order('created_at', { ascending: false }),
+      supabaseClient.from('classes').select('*, class_members(user_id), class_decks(deck_id)').eq('owner_id', creatorId).order('created_at', { ascending: false })
+    ]);
+    if (deckErr) {
+      if (listEl) listEl.innerHTML = `<p class="text-rose-500 text-sm">読み込みエラー: ${escapeHtml(deckErr.message)}</p>`;
       return;
     }
     safeDecks = decks || [];
+    safeFolders = folders || [];
+    safeClasses = (classes || []).map(c => ({
+      ...c,
+      member_count: (c.class_members || []).length || 1,
+      deck_count: (c.class_decks || []).length || 0,
+      is_member: true
+    }));
   } else {
-    // 他人のプロフィール：RPCで外側（メタデータ＋is_unlocked）を全件取得
-    const { data: decks, error } = await supabaseClient
-      .rpc('get_creator_overview_decks', { p_creator_id: creatorId });
-    if (error) {
-      if (listEl) listEl.innerHTML = `<p class="text-rose-500 text-sm">読み込みエラー: ${escapeHtml(error.message)}</p>`;
+    const [
+      { data: decks, error: deckErr },
+      { data: folders },
+      { data: classes }
+    ] = await Promise.all([
+      supabaseClient.rpc('get_creator_overview_decks', { p_creator_id: creatorId }),
+      supabaseClient.rpc('get_creator_overview_folders', { p_creator_id: creatorId }),
+      supabaseClient.rpc('get_creator_overview_classes', { p_creator_id: creatorId })
+    ]);
+    if (deckErr) {
+      if (listEl) listEl.innerHTML = `<p class="text-rose-500 text-sm">読み込みエラー: ${escapeHtml(deckErr.message)}</p>`;
       return;
     }
     safeDecks = decks || [];
+    safeFolders = folders || [];
+    safeClasses = classes || [];
   }
+
+  creatorItemsCache = {
+    isMe,
+    decks: safeDecks,
+    folders: safeFolders,
+    classes: safeClasses
+  };
 
   const deckIds = safeDecks.map(d => d.id);
   let totalCardsCount = 0;
@@ -256,14 +505,10 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
     if (isMe) {
       const [
         logsAsc,
-        { data: foldersRows },
-        { data: ownedClassesRows },
         { data: joinedClassesRows },
         { data: savedDecksRows }
       ] = await Promise.all([
         fetchAllLearningLogsForCreator(creatorId),
-        supabaseClient.from('folders').select('id, created_at').eq('user_id', creatorId).order('created_at', { ascending: true }),
-        supabaseClient.from('classes').select('id, created_at').eq('owner_id', creatorId).order('created_at', { ascending: true }),
         supabaseClient.from('class_members').select('class_id, joined_at, classes(owner_id, created_at)').eq('user_id', creatorId),
         supabaseClient.from('saved_decks').select('deck_id, created_at').eq('user_id', creatorId).order('created_at', { ascending: true })
       ]);
@@ -283,8 +528,8 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
         logsAsc,
         myDecksAsc,
         myCardsAsc,
-        foldersAsc: foldersRows || [],
-        ownedClassesAsc: ownedClassesRows || [],
+        foldersAsc: safeFolders,
+        ownedClassesAsc: safeClasses,
         joinedClassesAsc: joinedOtherClasses,
         savedDecksAsc: savedDecksRows || [],
         dailyGoal: Number(prof?.daily_goal) || 20
@@ -377,71 +622,18 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
     }
   }
 
-  // 作成したセット一覧の描画
-  if (!listEl) return;
-  if (safeDecks.length === 0) {
-    if (summaryEl) summaryEl.textContent = '単語帳はまだありません';
-    listEl.innerHTML = '<p class="text-slate-500 text-sm bg-white p-4 rounded-xl border border-slate-200/80">このユーザーの単語帳はまだありません。</p>';
-    return;
-  }
-  if (summaryEl) summaryEl.textContent = `${safeDecks.length}個の単語帳セット`;
-
-  listEl.innerHTML = safeDecks.map(deck => {
-    const isPublic = deck.visibility === 'public';
-    const isCodeLocked = deck.visibility === 'link';
-    const isUnlocked = Boolean(isMe || isPublic || (isCodeLocked && deck.is_unlocked));
-    const accentCls = isPublic
-      ? 'sc-item-card-public'
-      : isCodeLocked
-        ? 'sc-item-card-deck border-amber-300/80 bg-amber-50/10'
-        : 'sc-item-card-deck opacity-85 bg-slate-50/60';
-
-    const visBadge = isMe
-      ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${
-          isPublic
-            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/80'
-            : isCodeLocked
-              ? 'bg-amber-50 text-amber-800 border border-amber-200/80'
-              : 'bg-slate-100 text-slate-700 border border-slate-200'
-        }">${isPublic ? '🌐 全体公開' : isCodeLocked ? '🔑 コード限定' : '🔒 非公開'}</span>`
-      : isPublic
-        ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80">🌐 全体公開</span>`
-        : isCodeLocked
-          ? (isUnlocked
-              ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80">🔓 認証済み</span>`
-              : `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80">🔑 コード限定</span>`)
-          : `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200/80">🔒 非公開</span>`;
-
-    const actionLabel = isUnlocked
-      ? '開く →'
-      : isCodeLocked
-        ? '🔑 コード入力 →'
-        : '🔒 閲覧不可';
-
-    return `
-      <div onclick="window.handleProfileDeckClick('${deck.id}', '${deck.visibility || 'private'}', ${isMe}, ${isUnlocked})"
-        class="sc-item-card ${accentCls} cursor-pointer">
-        <div class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            ${visBadge}
-            <span class="text-[11px] font-medium text-slate-400 tabular-nums">作成 ${new Date(deck.created_at).toLocaleDateString('ja-JP')}</span>
-          </div>
-          <div class="space-y-1">
-            <h3 class="sc-card-title text-[15px] font-extrabold line-clamp-1">${escapeHtml(deck.title)}</h3>
-            <p class="text-xs text-indigo-600/90 font-semibold line-clamp-1">${deck.textbook_name ? escapeHtml(deck.textbook_name) : '教科書未指定'}</p>
-          </div>
-        </div>
-        <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
-          <span class="text-[11px] font-semibold text-slate-400">単語帳セット</span>
-          <span class="sc-card-arrow text-xs font-extrabold ${isUnlocked ? 'text-indigo-600' : isCodeLocked ? 'text-amber-600' : 'text-slate-400'}">${actionLabel}</span>
-        </div>
-      </div>
-    `;
-  }).join('');
+  // タブバー＆現在のタブの中身を描画
+  renderActiveCreatorTabList();
 }
 
 export function initCreatorEvents() {
   window.openCreatorPage = openCreatorPage;
+
+  window.switchCreatorTab = (tabId) => {
+    if (!['decks', 'folders', 'classes'].includes(tabId)) return;
+    activeCreatorTab = tabId;
+    renderActiveCreatorTabList();
+  };
 
   document.getElementById('creator-open-stats-btn')?.addEventListener('click', () => {
     switchDashboardSubView('stats', true);
@@ -449,9 +641,9 @@ export function initCreatorEvents() {
     if (window.refreshDashboard) window.refreshDashboard();
   });
 
-  // プロフィール上でのセットタップ時ハンドラー
+  // 📚 セットタップ時
   window.handleProfileDeckClick = async (deckId, visibility, isOwner, isUnlocked = false) => {
-    if (isOwner || visibility === 'public') {
+    if (isOwner || visibility === 'public' || isUnlocked) {
       window.openDeck(deckId);
       return;
     }
@@ -459,37 +651,65 @@ export function initCreatorEvents() {
       alert('🔒 この単語帳は非公開のため、閲覧権限がありません。');
       return;
     }
-    // すでに一度コードで認証済みなら、コード変更後でもそのまま開く
-    if (isUnlocked) {
-      window.openDeck(deckId);
-      return;
-    }
-
-    // 未認証の場合のみコード入力
     const inputCode = prompt('🔑 この単語帳を開くには、アクセスコード（合言葉・パスワード）を入力してください：');
     if (inputCode === null) return;
     const trimmed = inputCode.trim();
-    if (!trimmed) {
-      alert('コードを入力してください。');
-      return;
-    }
+    if (!trimmed) return alert('コードを入力してください。');
 
     try {
       const { data: ok, error } = await supabaseClient.rpc('verify_deck_access_code', {
         p_deck_id: deckId,
         p_input_code: trimmed
       });
-      if (error) {
-        alert('アクセスコード検証中にエラーが発生しました: ' + error.message);
-        return;
-      }
-      if (!ok) {
-        alert('❌ アクセスコードが違います。');
-        return;
-      }
+      if (error) return alert('アクセスコード検証中にエラーが発生しました: ' + error.message);
+      if (!ok) return alert('❌ アクセスコードが違います。');
       window.openDeck(deckId);
     } catch (err) {
       alert('エラーが発生しました: ' + (err.message || err));
+    }
+  };
+
+  // 📁 フォルダタップ時
+  window.handleProfileFolderClick = async (folderId, visibility, isOwner, isUnlocked = false) => {
+    if (isOwner || visibility === 'public' || isUnlocked) {
+      if (window.openFolderPage) window.openFolderPage(folderId);
+      return;
+    }
+    if (visibility === 'private') {
+      alert('🔒 このフォルダは非公開のため、閲覧権限がありません。');
+      return;
+    }
+    const inputCode = prompt('🔑 このフォルダを開くには、アクセスコード（合言葉・パスワード）を入力してください：');
+    if (inputCode === null) return;
+    const trimmed = inputCode.trim();
+    if (!trimmed) return alert('コードを入力してください。');
+
+    try {
+      const { data: ok, error } = await supabaseClient.rpc('verify_folder_access_code', {
+        p_folder_id: folderId,
+        p_input_code: trimmed
+      });
+      if (error) return alert('アクセスコード検証中にエラーが発生しました: ' + error.message);
+      if (!ok) return alert('❌ アクセスコードが違います。');
+      if (window.openFolderPage) window.openFolderPage(folderId);
+    } catch (err) {
+      alert('エラーが発生しました: ' + (err.message || err));
+    }
+  };
+
+  // 🏫 クラスタップ時
+  window.handleProfileClassClick = async (classId, isMember = false) => {
+    if (isMember) {
+      if (window.openClassPage) window.openClassPage(classId);
+      return;
+    }
+    const inputCode = prompt('🔑 このクラスに参加するには、招待コードを入力してください：');
+    if (inputCode === null) return;
+    const trimmed = inputCode.trim();
+    if (!trimmed) return alert('招待コードを入力してください。');
+
+    if (window.joinClassByCode) {
+      await window.joinClassByCode(trimmed);
     }
   };
 }
