@@ -264,7 +264,7 @@ export function initDashboardEvents() {
       .select()
       .single();
     if (error || !createdDeck) {
-      alert(`作成エラー: ${error ? error.message : 'データの取得に失敗しました'}`);
+      showToast(`作成エラー: ${error ? error.message : 'データの取得に失敗しました'}`, 'error');
       return;
     }
     titleInput.value = '';
@@ -288,7 +288,7 @@ export function initDashboardEvents() {
       .select()
       .single();
     if (error || !created) {
-      alert(`フォルダ作成エラー: ${error ? error.message : '作成に失敗しました'}`);
+      showToast(`フォルダ作成エラー: ${error ? error.message : '作成に失敗しました'}`, 'error');
       return;
     }
     titleEl.value = '';
@@ -312,7 +312,7 @@ export function initDashboardEvents() {
       .select()
       .single();
     if (error || !created) {
-      alert(`クラス作成エラー: ${error ? error.message : '作成に失敗しました'}`);
+      showToast(`クラス作成エラー: ${error ? error.message : '作成に失敗しました'}`, 'error');
       return;
     }
     await supabaseClient.from('class_members').insert([{ class_id: created.id, user_id: state.currentUser.id, role: 'owner' }]);
