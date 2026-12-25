@@ -121,7 +121,7 @@ export async function openClassPage(classId, skipPushState = false, isBackNav = 
   }
   const { data: cls, error } = await supabaseClient.from('classes').select('*').eq('id', classId).single();
   if (error || !cls) {
-    alert('クラスが見つからないか、参加メンバーではありません');
+    showToast('クラスが見つからないか、参加メンバーではありません', 'warning');
     updateUrlParams({}, true);
     showView('dashboard');
     return;
