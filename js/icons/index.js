@@ -43,3 +43,67 @@ export function renderIcon(name, className = 'w-4 h-4 inline-block align-text-bo
     .replace(/\s(width|height)="[^"]*"/gi, '')
     .replace('<svg', `<svg class="${className}"`);
 }
+
+/**
+ * 画面上の絵文字を、svgが登録されているものだけ自動でSVGに置換する
+ */
+let emojiToNameMap = null;
+
+function buildEmojiMap() {
+  if (emojiToNameMap) return emojiToNameMap;
+  emojiToNameMap = {};
+  Object.entries(ICON_DEFS).forEach(([name, def]) => {
+    if (def.emoji && (def.svg || '').trim().startsWith('<svg')) {
+      emojiToNameMap[def.emoji] = name;
+    }
+  });
+  return emojiToNameMap;
+}
+
+function replaceTextNodeEmojis(root) {
+  const map = buildEmojiMap();
+  const emojis = Object.keys(map);
+  if (emojis.length === 0) return;
+
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const tag = node.parentElement?.tagName;
+      if (!tag || ['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'SELECT', 'OPTION'].includes(tag)) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      return emojis.some(e => node.nodeValue.includes(e))
+        ? NodeFilter.FILTER_ACCEPT
+        : NodeFilter.FILTER_REJECT;
+    }
+  });
+
+  const targets = [];
+  while (walker.nextNode()) targets.push(walker.currentNode);
+
+  targets.forEach(node => {
+    let html = node.nodeValue
+      .replace(/&/g, '&')
+      .replace(/</g, '<')
+      .replace(/>/g, '>');
+
+    emojis.forEach(emoji => {
+      if (html.includes(emoji)) {
+        const iconHtml = renderIcon(map[emoji]);
+        html = html.split(emoji).join(iconHtml);
+      }
+    });
+
+    const span = document.createElement('span');
+    span.innerHTML = html;
+    node.replaceWith(...span.childNodes);
+  });
+}
+
+export function startAutoIconReplace() {
+  replaceTextNodeEmojis(document.body);
+
+  const observer = new MutationObserver(() => {
+    replaceTextNodeEmojis(document.body);
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+}
