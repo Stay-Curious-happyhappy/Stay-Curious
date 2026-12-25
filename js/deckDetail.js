@@ -738,14 +738,24 @@ export function initDeckDetailEvents() {
   };
 
   window.deleteCard = async function(cardId) {
-    if (!state.isDeckOwner || !confirm('このカードを削除しますか？')) return;
-    const { error } = await supabaseClient.from('cards').delete().eq('id', cardId);
-    if (error) alert(`削除エラー: ${error.message}`);
-    else if (state.currentDeck) {
-      invalidateGlobalSearchCache();
-      await loadCardsAndStats(state.currentDeck.id);
-    }
-  };
+  if (!state.isDeckOwner) return;
+
+  const ok = await showConfirm('このカードを削除しますか？', {
+    title: 'カードの削除',
+    okText: '削除する',
+    danger: true
+  });
+  if (!ok) return;
+
+  const { error } = await supabaseClient.from('cards').delete().eq('id', cardId);
+  if (error) {
+    showToast(`削除エラー: ${error.message}`, 'error');
+  } else if (state.currentDeck) {
+    invalidateGlobalSearchCache();
+    await loadCardsAndStats(state.currentDeck.id);
+    showToast('カードを削除しました', 'success');
+  }
+};
 
   window.toggleInlineEditTag = function(cardId, tag) {
     const input = document.getElementById(`edit-tags-${cardId}`);
