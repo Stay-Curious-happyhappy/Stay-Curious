@@ -19,7 +19,13 @@ export const CONTENT_ICONS = {
 <path d="M3 19.5008L4.8 11.2008C4.98 10.3808 5.71 9.80078 6.55 9.80078H20.3C21.25 9.80078 21.95 10.6808 21.75 11.6108L20.25 18.4108C20.08 19.1608 19.42 19.5008 18.65 19.5008H3Z" fill="#F5F3EC" fill-opacity="0.83" stroke-width="1.2" stroke-linejoin="round" stroke="#8C877C"/>
 </svg>
 ` },
-  class:      { emoji: '🏫', svg: '' },
+  class:      { emoji: '🏫', svg: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M15.5 11C16.8807 11 18 9.88071 18 8.5C18 7.11929 16.8807 6 15.5 6C14.1193 6 13 7.11929 13 8.5C13 9.88071 14.1193 11 15.5 11Z" fill="#CBD5E1" stroke-width="1.2" stroke="#64748B"/>
+<path d="M13 17.5C13 15.2909 14.567 13.5 16.5 13.5C18.433 13.5 20 15.2909 20 17.5" fill="#CBD5E1" stroke-width="1.2" stroke-linecap="round" stroke="#64748B"/>
+<path d="M9.5 11C11.1569 11 12.5 9.65685 12.5 8C12.5 6.34315 11.1569 5 9.5 5C7.84315 5 6.5 6.34315 6.5 8C6.5 9.65685 7.84315 11 9.5 11Z" fill="#E2E8F0" stroke-width="1.3" stroke="#475569"/>
+<path d="M4.5 18.5C4.5 15.7386 6.73858 13.5 9.5 13.5C12.2614 13.5 14.5 15.7386 14.5 18.5" fill="#E2E8F0" stroke-width="1.3" stroke-linecap="round" stroke="#475569"/>
+</svg>
+' },
   note:       { emoji: '📝', svg: '' },
   bookOpen:   { emoji: '📖', svg: '' },
   personal:   { emoji: '📘', svg: '' },
