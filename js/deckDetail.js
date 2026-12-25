@@ -354,13 +354,46 @@ function updateFilterChipUI() {
 
 function updateShareLinkBox(deck) {
   const box = document.getElementById('share-link-box');
+  if (!box) return;
+
   if (deck.visibility === 'link' || deck.visibility === 'public') {
     box.classList.remove('hidden');
     const shareUrl = new URL(window.location.href);
     shareUrl.search = `?share=${deck.share_id}`;
-    document.getElementById('share-url-input').value = shareUrl.toString();
+    const urlInput = document.getElementById('share-url-input');
+    if (urlInput) urlInput.value = shareUrl.toString();
   } else {
     box.classList.add('hidden');
+  }
+
+  // アクセスコード管理エリア（linkのときだけ表示）
+  let codeRow = document.getElementById('deck-access-code-row');
+  if (!codeRow) {
+    codeRow = document.createElement('div');
+    codeRow.id = 'deck-access-code-row';
+    codeRow.className = 'mt-2 pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs';
+    box.appendChild(codeRow);
+  }
+
+  if (deck.visibility === 'link' && state.isDeckOwner) {
+    const currentCode = deck.access_code || '';
+    codeRow.classList.remove('hidden');
+    codeRow.innerHTML = `
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span class="font-bold text-amber-800 shrink-0">🔑 現在のコード:</span>
+        <code class="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 font-mono font-bold truncate">${currentCode ? escapeHtml(currentCode) : '未設定'}</code>
+      </div>
+      <button type="button" id="edit-deck-access-code-btn"
+        class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-extrabold transition shrink-0">
+        ✎ コードを変更
+      </button>
+    `;
+    document.getElementById('edit-deck-access-code-btn')?.addEventListener('click', () => {
+      window.promptAndSaveDeckAccessCode();
+    });
+  } else {
+    codeRow.classList.add('hidden');
+    codeRow.innerHTML = '';
   }
 }
 
@@ -561,6 +594,35 @@ export function initDeckDetailEvents() {
   document.getElementById('enter-deck-edit-mode-btn')?.addEventListener('click', () => {
     enterEditModeFromDetail(false);
   });
+  // アクセスコードを入力して保存する共通関数
+  window.promptAndSaveDeckAccessCode = async function() {
+    if (!state.currentDeck || !state.isDeckOwner) return;
+    const currentCode = state.currentDeck.access_code || '';
+    const input = prompt(
+      '🔑 新しいアクセスコード（パスワード）を入力してください\n（例: 1234 / english2026）',
+      currentCode
+    );
+    if (input === null) return;
+    const nextCode = input.trim();
+    if (!nextCode) {
+      alert('コードを入力してください。');
+      return;
+    }
+
+    const { data, error } = await supabaseClient.rpc('update_deck_settings', {
+      p_deck_id: state.currentDeck.id,
+      p_visibility: 'link',
+      p_access_code: nextCode
+    });
+
+    if (error) {
+      alert(`コードの更新に失敗しました: ${error.message}`);
+    } else if (data) {
+      state.currentDeck = data;
+      updateShareLinkBox(data);
+      alert('✅ アクセスコードを更新しました！');
+    }
+  };
   window.openDeckTool = (tabId) => {
     if (tabId === 'edit' || tabId === 'add') {
       enterEditModeFromDetail(false);
