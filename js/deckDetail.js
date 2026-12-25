@@ -605,12 +605,35 @@ export function initDeckDetailEvents() {
   });
   document.getElementById('deck-visibility-select').addEventListener('change', async (e) => {
     if (!state.currentDeck || !state.isDeckOwner) return;
+    const nextVis = e.target.value;
+    let nextCode = null;
+
+    if (nextVis === 'link') {
+      const currentCode = state.currentDeck.access_code || '';
+      const input = prompt('🔑 アクセスコード（パスワード）を設定してください（例: 1234 / english2026）', currentCode);
+      if (input === null) {
+        // キャンセルされたら元の選択状態に戻す
+        e.target.value = state.currentDeck.visibility || 'private';
+        return;
+      }
+      nextCode = input.trim();
+      if (!nextCode) {
+        alert('コードを入力してください。');
+        e.target.value = state.currentDeck.visibility || 'private';
+        return;
+      }
+    }
+
     const { data, error } = await supabaseClient.rpc('update_deck_settings', {
       p_deck_id: state.currentDeck.id,
-      p_visibility: e.target.value
+      p_visibility: nextVis,
+      p_access_code: nextCode
     });
-    if (error) alert(`公開設定の更新に失敗しました: ${error.message}`);
-    else if (data) {
+
+    if (error) {
+      alert(`公開設定の更新に失敗しました: ${error.message}`);
+      e.target.value = state.currentDeck.visibility || 'private';
+    } else if (data) {
       state.currentDeck = data;
       updateShareLinkBox(data);
     }
