@@ -367,7 +367,7 @@ async function loadClassDecksAndMembers(classId) {
 
 export async function joinClassByCode(rawCode, skipPushState = false) {
   const code = (rawCode || '').trim().toUpperCase();
-  if (!code) return alert('招待コードを入力してください');
+  if (!code) return showToast('招待コードを入力してください', 'warning');
   if (!state.currentUser) return;
 
   const { data: res, error } = await supabaseClient.rpc('join_class_by_code', {
@@ -375,7 +375,7 @@ export async function joinClassByCode(rawCode, skipPushState = false) {
   });
 
   if (error || res?.error || !res?.id) {
-    alert(res?.error || `クラスへの参加に失敗しました: ${error?.message || ''}`);
+    showToast(res?.error || `クラスへの参加に失敗しました: ${error?.message || ''}`, 'error');
     updateUrlParams({}, true);
     showView('dashboard');
     return;
@@ -390,7 +390,7 @@ export function initClassEvents() {
     const descEl = document.getElementById('new-class-desc');
     const name = nameEl.value.trim();
     const desc = descEl.value.trim();
-    if (!name) return alert('クラス名を入力してください');
+    if (!name) return showToast('クラス名を入力してください', 'warning');
     if (!state.currentUser) return;
 
     const { data: created, error } = await supabaseClient
@@ -400,7 +400,7 @@ export function initClassEvents() {
       .single();
 
     if (error || !created) {
-      alert(`クラス作成エラー: ${error ? error.message : '作成に失敗しました'}`);
+      showToast(`クラス作成エラー: ${error ? error.message : '作成に失敗しました'}`, 'error');
       return;
     }
 
@@ -434,7 +434,7 @@ export function initClassEvents() {
   document.getElementById('class-add-deck-btn')?.addEventListener('click', async () => {
     if (!state.currentClass || !state.currentUser) return;
     const deckIds = [...selectedClassDeckIds];
-    if (deckIds.length === 0) return alert('追加するマイ単語帳を1つ以上選択してください');
+    if (deckIds.length === 0) return warning('追加するマイ単語帳を1つ以上選択してください', 'warning');
 
     const btn = document.getElementById('class-add-deck-btn');
     btn.disabled = true;
@@ -451,7 +451,7 @@ export function initClassEvents() {
       .upsert(rows, { onConflict: 'class_id,deck_id', ignoreDuplicates: true });
 
     if (error) {
-      alert(`共有エラー: ${error.message}`);
+      showToast(`共有エラー: ${error.message}`,'error');
       btn.disabled = false;
     } else {
       selectedClassDeckIds.clear();
@@ -497,7 +497,7 @@ export function initClassEvents() {
       }
     } catch (err) {
       console.error('Regenerate class code error:', err);
-      alert(`招待コードの更新に失敗しました: ${err.message || err}`);
+      showToast(`招待コードの更新に失敗しました: ${err.message || err}`, 'error');
       if (btn) btn.textContent = origText;
     } finally {
       if (btn) btn.disabled = false;
@@ -514,7 +514,7 @@ export function initClassEvents() {
     if (!state.currentClass) return;
     if (!confirm('このクラスを完全に削除しますか？（単語帳自体は削除されません）')) return;
     const { error } = await supabaseClient.from('classes').delete().eq('id', state.currentClass.id);
-    if (error) alert(`削除エラー: ${error.message}`);
+    if (error) showToast(`削除エラー: ${error.message}`, 'error');
     else {
       state.currentClass = null;
       switchDashboardSubView('library', true, false, { libTab: 'classes' });
