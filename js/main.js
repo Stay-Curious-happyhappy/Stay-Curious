@@ -14,7 +14,10 @@ import { initNotificationEvents, startNotificationService } from './notification
 import { initMaintenanceGuard, refreshMaintenanceRole } from './maintenance.js';
 import { initQrEvents } from './qrShare.js';
 import { startAutoIconReplace } from './icons/index.js';
+import { startAutoUIEnhance, showToast, showConfirm } from './ui.js';
+
 startAutoIconReplace();
+startAutoUIEnhance();
 
 registerRouteHandlers({
   openDeck,
@@ -42,6 +45,8 @@ window.openDeckByShareId = openDeckByShareId;
 window.refreshCalendar = refreshCalendar;
 window.startNotificationService = startNotificationService;
 window.refreshMaintenanceRole = refreshMaintenanceRole;
+window.showToast = showToast;
+window.showConfirm = showConfirm;
 
 // 1. 起動直後にメンテナンス状態をチェック＆監視開始
 initMaintenanceGuard();
