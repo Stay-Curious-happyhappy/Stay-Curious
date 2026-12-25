@@ -1,4 +1,7 @@
-// js/folders.js
+/**
+ * js/folders.js
+ * Stay Curious! フォルダ一覧・フォルダ詳細・公開設定（全体公開/コード限定/非公開）
+ */
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { fetchDisplayNames } from './auth.js';
@@ -29,20 +32,17 @@ export function renderLibraryFoldersList() {
   if (!listEl) return;
   const sortMode = document.getElementById('lib-folders-sort')?.value || 'recent';
   const keyword = (document.getElementById('library-search-input')?.value || '').trim().toLowerCase();
-
   let filtered = keyword
     ? cachedFolders.filter(f =>
         (f.title || '').toLowerCase().includes(keyword) ||
         (f.description || '').toLowerCase().includes(keyword)
       )
     : [...cachedFolders];
-
   if (sortMode === 'name') {
     filtered.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'ja'));
   } else {
     filtered = sortByRecentUsage(filtered, 'folders');
   }
-
   if (filtered.length === 0) {
     listEl.innerHTML = `<p class="col-span-full text-slate-500 text-sm bg-white p-6 rounded-2xl border border-slate-200/80 text-center">${
       keyword
@@ -51,15 +51,16 @@ export function renderLibraryFoldersList() {
     }</p>`;
     return;
   }
-
   listEl.innerHTML = filtered.map(folder => {
     const count = (folder.folder_decks || []).length;
+    const vis = folder.visibility || 'private';
+    const visLabel = vis === 'public' ? '🌐 公開' : vis === 'link' ? '🔑 限定' : '🔒 非公開';
     return `
       <div onclick="window.openFolderPage('${folder.id}')" class="sc-item-card sc-item-card-folder cursor-pointer">
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-amber-100/90 text-amber-900 border border-amber-200/80">📁 フォルダ</span>
-            <span class="text-[11px] font-bold text-amber-800/80 tabular-nums">${count} セット</span>
+            <span class="text-[11px] font-bold text-amber-800/80 tabular-nums">${visLabel}・${count} セット</span>
           </div>
           <div class="space-y-1">
             <h3 class="sc-card-title text-[15px] font-extrabold truncate">${escapeHtml(folder.title)}</h3>
@@ -83,6 +84,93 @@ export async function loadMyFolders() {
   renderLibraryFoldersList();
 }
 
+/**
+ * フォルダオーナーのみ、公開設定（全体公開 / コード限定 / 非公開）＆コード変更UIを自動表示
+ */
+function renderFolderVisibilityPanel(folder) {
+  const descEl = document.getElementById('folder-detail-desc');
+  if (!descEl || !descEl.parentElement) return;
+
+  let panel = document.getElementById('folder-visibility-panel');
+  const isOwner = state.currentUser && folder.user_id === state.currentUser.id;
+
+  if (!isOwner) {
+    if (panel) panel.classList.add('hidden');
+    return;
+  }
+
+  if (!panel) {
+    panel = document.createElement('div');
+    panel.id = 'folder-visibility-panel';
+    panel.className = 'mt-3 p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 flex flex-wrap items-center justify-between gap-2 text-xs';
+    descEl.insertAdjacentElement('afterend', panel);
+  }
+
+  const vis = folder.visibility || 'private';
+  const currentCode = folder.access_code || '';
+
+  panel.classList.remove('hidden');
+  panel.innerHTML = `
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="font-extrabold text-amber-900">公開設定:</span>
+      <select id="folder-visibility-select"
+        class="border border-amber-300 bg-white rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+        <option value="private" ${vis === 'private' ? 'selected' : ''}>🔒 非公開（自分のみ）</option>
+        <option value="link" ${vis === 'link' ? 'selected' : ''}>🔑 コード限定（パスワード）</option>
+        <option value="public" ${vis === 'public' ? 'selected' : ''}>🌐 全体公開</option>
+      </select>
+    </div>
+    <div id="folder-access-code-row" class="${vis === 'link' ? 'flex' : 'hidden'} flex-wrap items-center gap-2">
+      <span class="font-bold text-amber-800">現在のコード:</span>
+      <code class="px-2 py-0.5 rounded bg-white border border-amber-200 text-amber-900 font-mono font-bold">${currentCode ? escapeHtml(currentCode) : '未設定'}</code>
+      <button type="button" id="edit-folder-access-code-btn"
+        class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-extrabold transition">
+        ✎ コードを変更
+      </button>
+    </div>
+  `;
+
+  document.getElementById('folder-visibility-select')?.addEventListener('change', async (e) => {
+    const nextVis = e.target.value;
+    let nextCode = null;
+
+    if (nextVis === 'link') {
+      const input = prompt(
+        '🔑 フォルダを開くためのアクセスコード（パスワード）を設定してください\n（例: 1234 / test2026）',
+        currentCode
+      );
+      if (input === null) {
+        e.target.value = state.currentFolder.visibility || 'private';
+        return;
+      }
+      nextCode = input.trim();
+      if (!nextCode) {
+        alert('コードを入力してください。');
+        e.target.value = state.currentFolder.visibility || 'private';
+        return;
+      }
+    }
+
+    const { data, error } = await supabaseClient.rpc('update_folder_settings', {
+      p_folder_id: state.currentFolder.id,
+      p_visibility: nextVis,
+      p_access_code: nextCode
+    });
+
+    if (error) {
+      alert(`公開設定の更新に失敗しました: ${error.message}`);
+      e.target.value = state.currentFolder.visibility || 'private';
+    } else if (data) {
+      state.currentFolder = data;
+      renderFolderVisibilityPanel(data);
+    }
+  });
+
+  document.getElementById('edit-folder-access-code-btn')?.addEventListener('click', () => {
+    window.promptAndSaveFolderAccessCode();
+  });
+}
+
 export async function openFolderPage(folderId, skipPushState = false, isBackNav = false) {
   if (!isBackNav) {
     captureReturnContext({ type: 'folder', id: folderId });
@@ -92,24 +180,20 @@ export async function openFolderPage(folderId, skipPushState = false, isBackNav 
     .select('*')
     .eq('id', folderId)
     .single();
-
   if (error || !folder) {
-    alert('フォルダが見つかりません');
+    alert('フォルダが見つからないか、閲覧権限がありません');
     updateUrlParams({}, true);
     showView('dashboard');
     return;
   }
-
   state.currentFolder = folder;
   isFolderAddPickerOpen = false;
-
   if (!skipPushState) updateUrlParams({ folder: folder.id });
   applyReturnButtonLabel('folder-back-btn', '← ライブラリ（フォルダ）に戻る');
   showView('folder');
-
   document.getElementById('folder-detail-title').textContent = folder.title;
   document.getElementById('folder-detail-desc').textContent = folder.description || '説明なし';
-
+  renderFolderVisibilityPanel(folder);
   await loadFolderDecksAndSelector(folder.id);
 }
 
@@ -130,10 +214,8 @@ function renderFolderMultiSelectPicker() {
   const selectEl = document.getElementById('folder-add-deck-select');
   const addBtn = document.getElementById('folder-add-deck-btn');
   if (!selectEl || !addBtn) return;
-
   const wrapper = selectEl.parentElement;
   selectEl.classList.add('hidden');
-
   let pickerEl = document.getElementById('folder-multi-deck-picker');
   if (!pickerEl) {
     pickerEl = document.createElement('div');
@@ -141,7 +223,6 @@ function renderFolderMultiSelectPicker() {
     pickerEl.className = 'w-full space-y-2.5';
     wrapper.insertBefore(pickerEl, selectEl);
   }
-
   // 閉じているときはコンパクトな開閉ボタンのみ表示
   if (!isFolderAddPickerOpen) {
     addBtn.classList.add('hidden');
@@ -161,10 +242,8 @@ function renderFolderMultiSelectPicker() {
     });
     return;
   }
-
   // 開いているときの表示
   addBtn.classList.remove('hidden');
-
   if (availableFolderCandidateDecks.length === 0) {
     pickerEl.innerHTML = `
       <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
@@ -179,7 +258,6 @@ function renderFolderMultiSelectPicker() {
     addBtn.classList.add('hidden');
     return;
   }
-
   const existingSearch = document.getElementById('folder-multi-deck-search')?.value || '';
   pickerEl.innerHTML = `
     <div class="flex items-center justify-between pb-1">
@@ -209,7 +287,6 @@ function renderFolderMultiSelectPicker() {
     </div>
     <div id="folder-multi-deck-checklist" class="max-h-52 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100 bg-slate-50/50"></div>
   `;
-
   const updateSourceTabsUI = () => {
     pickerEl.querySelectorAll('.folder-src-tab').forEach(btn => {
       const active = btn.dataset.folderSrc === folderCandidateSourceFilter;
@@ -218,12 +295,10 @@ function renderFolderMultiSelectPicker() {
         : 'folder-src-tab px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 hover:text-slate-900 transition';
     });
   };
-
   const renderChecklist = () => {
     updateSourceTabsUI();
     const listContainer = document.getElementById('folder-multi-deck-checklist');
     if (!listContainer) return;
-
     const filtered = getFilteredFolderCandidates();
     if (filtered.length === 0) {
       listContainer.innerHTML = `<p class="p-3 text-xs text-slate-400 text-center">一致するセットがありません</p>`;
@@ -245,7 +320,6 @@ function renderFolderMultiSelectPicker() {
         `;
       }).join('');
     }
-
     const count = selectedFolderDeckIds.size;
     addBtn.disabled = count === 0;
     if (count > 0) {
@@ -256,7 +330,6 @@ function renderFolderMultiSelectPicker() {
       addBtn.className = 'bg-slate-200 text-slate-500 text-xs font-bold px-5 py-2.5 rounded-xl cursor-not-allowed';
     }
   };
-
   pickerEl.querySelector('#close-folder-deck-picker-btn')?.addEventListener('click', () => {
     isFolderAddPickerOpen = false;
     renderFolderMultiSelectPicker();
@@ -283,14 +356,12 @@ function renderFolderMultiSelectPicker() {
     else selectedFolderDeckIds.delete(cb.value);
     renderChecklist();
   });
-
   renderChecklist();
 }
 
 export async function loadFolderDecksAndSelector(folderId) {
   const listEl = document.getElementById('folder-decks-list');
   listEl.innerHTML = '<p class="text-slate-500 text-sm">読み込み中...</p>';
-
   const [
     { data: folderRows },
     { data: myDecks },
@@ -300,40 +371,31 @@ export async function loadFolderDecksAndSelector(folderId) {
     supabaseClient.from('decks').select('id, title, textbook_name, user_id').eq('user_id', state.currentUser.id).order('created_at', { ascending: false }),
     supabaseClient.from('saved_decks').select('deck_id, decks(id, title, textbook_name, user_id)').eq('user_id', state.currentUser.id)
   ]);
-
   const inFolderIds = new Set((folderRows || []).map(r => r.deck_id));
   const candidateMap = new Map();
-
   (myDecks || []).forEach(d => {
     if (!inFolderIds.has(d.id)) {
       candidateMap.set(d.id, { ...d, source: 'マイ単語帳', sourceType: 'mine' });
     }
   });
-
   (savedRows || []).forEach(r => {
     if (r.decks && !inFolderIds.has(r.decks.id) && !candidateMap.has(r.decks.id)) {
       candidateMap.set(r.decks.id, { ...r.decks, source: '保存ライブラリ', sourceType: 'saved' });
     }
   });
-
   availableFolderCandidateDecks = [...candidateMap.values()];
   selectedFolderDeckIds = new Set(
     [...selectedFolderDeckIds].filter(id => availableFolderCandidateDecks.some(d => d.id === id))
   );
   renderFolderMultiSelectPicker();
-
   const validRows = (folderRows || []).filter(r => r.decks);
   document.getElementById('folder-decks-count').textContent = validRows.length;
-
   await loadFolderStudyStats(validRows.map(r => r.decks.id));
-
   if (validRows.length === 0) {
     listEl.innerHTML = '<p class="col-span-full text-slate-500 text-sm bg-white p-5 rounded-2xl border border-slate-200/80 text-center">このフォルダにはまだセットが入っていません。「＋ フォルダにセットを追加する」から追加しましょう！</p>';
     return;
   }
-
   await fetchDisplayNames(validRows.map(r => r.decks.user_id));
-
   listEl.innerHTML = validRows.map(row => {
     const deck = row.decks;
     const isMine = deck.user_id === state.currentUser.id;
@@ -359,14 +421,12 @@ async function loadFolderStudyStats(deckIds) {
     updateFolderStudyButtonsUI(0, 0, 0);
     return;
   }
-
   let { data: cards, error } = await supabaseClient
     .from('cards')
     .select('*')
     .in('deck_id', deckIds)
     .order('position', { ascending: true })
     .order('created_at', { ascending: true });
-
   if (error && String(error.message || '').includes('position')) {
     const fallback = await supabaseClient
       .from('cards')
@@ -375,18 +435,15 @@ async function loadFolderStudyStats(deckIds) {
       .order('created_at', { ascending: true });
     cards = fallback.data;
   }
-
   state.folderAllCards = (cards || []).map(c => ({
     ...c,
     tags: Array.isArray(c.tags) ? c.tags : []
   }));
-
   if (state.folderAllCards.length === 0) {
     state.folderWeakCards = [];
     updateFolderStudyButtonsUI(0, 0, 0);
     return;
   }
-
   const cardIds = state.folderAllCards.map(c => c.id);
   const { data: logs } = await supabaseClient
     .from('learning_logs')
@@ -394,20 +451,17 @@ async function loadFolderStudyStats(deckIds) {
     .eq('user_id', state.currentUser.id)
     .in('card_id', cardIds)
     .order('reviewed_at', { ascending: false });
-
   const statsByCard = {};
   (logs || []).forEach(log => {
     if (!statsByCard[log.card_id]) statsByCard[log.card_id] = { attempts: 0, correct: 0, lastResult: log.is_correct };
     statsByCard[log.card_id].attempts++;
     if (log.is_correct) statsByCard[log.card_id].correct++;
   });
-
   state.folderWeakCards = state.folderAllCards.filter(card => {
     const st = statsByCard[card.id];
     if (!st || st.attempts === 0) return false;
     return st.lastResult === false || (st.correct / st.attempts) < 0.7;
   });
-
   const starredCount = state.folderAllCards.filter(c => state.starredCardIds.has(c.id)).length;
   updateFolderStudyButtonsUI(state.folderAllCards.length, state.folderWeakCards.length, starredCount);
 }
@@ -429,18 +483,15 @@ export function initFolderEvents() {
     const desc = descEl.value.trim();
     if (!title) return alert('フォルダ名を入力してください');
     if (!state.currentUser) return;
-
     const { data: created, error } = await supabaseClient
       .from('folders')
       .insert([{ user_id: state.currentUser.id, title, description: desc || null }])
       .select()
       .single();
-
     if (error || !created) {
       alert(`フォルダ作成エラー: ${error ? error.message : '作成に失敗しました'}`);
       return;
     }
-
     titleEl.value = '';
     descEl.value = '';
     await openFolderPage(created.id);
@@ -450,20 +501,16 @@ export function initFolderEvents() {
     if (!state.currentFolder || !state.currentUser) return;
     const deckIds = [...selectedFolderDeckIds];
     if (deckIds.length === 0) return alert('追加するセットを1つ以上選択してください');
-
     const btn = document.getElementById('folder-add-deck-btn');
     btn.disabled = true;
     btn.textContent = '追加中...';
-
     const rows = deckIds.map(deckId => ({
       folder_id: state.currentFolder.id,
       deck_id: deckId
     }));
-
     const { error } = await supabaseClient
       .from('folder_decks')
       .upsert(rows, { onConflict: 'folder_id,deck_id', ignoreDuplicates: true });
-
     if (error) {
       alert(`追加エラー: ${error.message}`);
       btn.disabled = false;
@@ -504,13 +551,11 @@ export function initFolderEvents() {
     if (!trimmed) return alert('フォルダ名を入力してください');
     const newDesc = prompt('フォルダの説明（任意）:', state.currentFolder.description || '');
     const finalDesc = newDesc !== null ? (newDesc.trim() || null) : state.currentFolder.description;
-
     const { data: updated, error } = await supabaseClient.rpc('update_folder_info', {
       p_folder_id: state.currentFolder.id,
       p_title: trimmed,
       p_description: finalDesc
     });
-
     if (error) alert(`更新エラー: ${error.message}`);
     else if (updated) {
       state.currentFolder = updated;
@@ -533,6 +578,38 @@ export function initFolderEvents() {
   });
 
   window.openFolderPage = openFolderPage;
+
+  // いつでもフォルダのアクセスコードを変更できる共通関数
+  window.promptAndSaveFolderAccessCode = async function() {
+    if (!state.currentFolder || !state.currentUser) return;
+    if (state.currentFolder.user_id !== state.currentUser.id) return;
+
+    const currentCode = state.currentFolder.access_code || '';
+    const input = prompt(
+      '🔑 新しいアクセスコード（パスワード）を入力してください\n（例: 1234 / test2026）',
+      currentCode
+    );
+    if (input === null) return;
+    const nextCode = input.trim();
+    if (!nextCode) {
+      alert('コードを入力してください。');
+      return;
+    }
+
+    const { data, error } = await supabaseClient.rpc('update_folder_settings', {
+      p_folder_id: state.currentFolder.id,
+      p_visibility: 'link',
+      p_access_code: nextCode
+    });
+
+    if (error) {
+      alert(`コードの更新に失敗しました: ${error.message}`);
+    } else if (data) {
+      state.currentFolder = data;
+      renderFolderVisibilityPanel(data);
+      alert('✅ フォルダのアクセスコードを更新しました！');
+    }
+  };
 
   window.removeDeckFromFolder = async function(folderId, deckId) {
     await supabaseClient.from('folder_decks').delete().eq('folder_id', folderId).eq('deck_id', deckId);
