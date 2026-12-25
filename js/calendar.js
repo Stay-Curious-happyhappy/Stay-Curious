@@ -672,10 +672,10 @@ export function initCalendarEvents(handlers = {}) {
     const linkedDeckId = document.getElementById('cal-ev-linked-deck').value || null;
     const pinToHome = Boolean(document.getElementById('cal-ev-pin-home')?.checked);
     if (!title || !startDate) {
-      return alert('タイトルと開始日を入力してください。');
+      return showToast('タイトルと開始日を入力してください。', 'warning');
     }
     if (visibility === 'class' && !classId) {
-      return alert('公開先のクラスを選択してください。');
+      return showToast('公開先のクラスを選択してください。', 'warning');
     }
     const payload = {
       title,
@@ -697,7 +697,7 @@ export function initCalendarEvents(handlers = {}) {
         .eq('id', editId)
         .select()
         .single();
-      if (error) return alert(`予定の更新に失敗しました: ${error.message}`);
+      if (error) return showToast(`予定の更新に失敗しました: ${error.message}`, 'error');
       savedEvent = data;
     } else {
       const { data, error } = await supabaseClient
@@ -705,7 +705,7 @@ export function initCalendarEvents(handlers = {}) {
         .insert({ ...payload, creator_id: state.currentUser.id })
         .select()
         .single();
-      if (error) return alert(`予定の保存に失敗しました: ${error.message}`);
+      if (error) return alert(`予定の保存に失敗しました: ${error.message}`, 'error');
       savedEvent = data;
     }
     if (pinToHome) {
