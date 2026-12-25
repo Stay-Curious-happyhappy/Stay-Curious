@@ -782,14 +782,21 @@ export function initCalendarEvents(handlers = {}) {
       return;
     }
     const delBtn = e.target.closest('[data-delete-event]');
-    if (delBtn) {
-      const targetId = delBtn.dataset.deleteEvent;
-      if (!confirm('この予定を削除しますか？')) return;
-      await supabaseClient.from('calendar_events').delete().eq('id', targetId);
-      if (getPinnedHomeEventId() === targetId) setPinnedHomeEventId(null);
-      await refreshCalendar();
-      return;
-    }
+if (delBtn) {
+  const targetId = delBtn.dataset.deleteEvent;
+  const ok = await showConfirm('この予定を削除しますか？', {
+    title: '予定の削除',
+    okText: '削除する',
+    danger: true
+  });
+  if (!ok) return;
+
+  await supabaseClient.from('calendar_events').delete().eq('id', targetId);
+  if (getPinnedHomeEventId() === targetId) setPinnedHomeEventId(null);
+  await refreshCalendar();
+  showToast('予定を削除しました', 'success'); // おまけで入れると親切です
+  return;
+}
     const remBtn = e.target.closest('[data-toggle-remind]');
     if (remBtn) {
       const eventId = remBtn.dataset.toggleRemind;
