@@ -1,4 +1,7 @@
-// js/creator.js
+/**
+ * js/creator.js
+ * Stay Curious! クリエイター（他ユーザー）プロフィール・獲得バッジ・作成セット一覧
+ */
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { updateUrlParams, showView, switchDashboardSubView, captureReturnContext, applyReturnButtonLabel } from './router.js';
@@ -17,21 +20,19 @@ const BANNER_GRADIENTS = {
 // SVG内のID衝突（線の太り・表示崩れ）を防ぐスコープ付与ヘルパー
 let creatorSvgSeq = 0;
 function scopeCreatorSvgIds(html) {
-  const prefix = `csv_${++creatorSvgSeq}_`;
+  const prefix = `csv_${++creatorSvgSeq}__`;
   return String(html || '')
     .replace(/\bid="([^"]+)"/g, (_, id) => `id="${prefix}${id}"`)
-    .replace(/\burl\(#([^)]+)\)/g, (_, id) => `url(#${prefix}${id})`);
+    .replace(/\burl$#({[^{)}]+)$/g, (_, id) => `url(#${prefix}${id})`);
 }
 
 // 獲得バッジ一覧の展開状態
 let isCreatorBadgesExpanded = false;
-
 window.toggleCreatorBadgesExpand = function(totalCount) {
   const previewEl = document.getElementById('creator-badges-preview');
   const fullEl = document.getElementById('creator-badges-full');
   const btnEl = document.getElementById('creator-badges-toggle-btn');
   if (!previewEl || !fullEl || !btnEl) return;
-
   isCreatorBadgesExpanded = !isCreatorBadgesExpanded;
   if (isCreatorBadgesExpanded) {
     previewEl.classList.add('hidden');
@@ -88,10 +89,8 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
     captureReturnContext({ type: 'creator', id: creatorId });
   }
   applyReturnButtonLabel('creator-back-btn', '← ホームに戻る');
-
   if (!skipPushState) updateUrlParams({ creator: creatorId });
   showView('creator');
-
   isCreatorBadgesExpanded = false;
 
   const nameEl = document.getElementById('creator-page-name');
@@ -121,6 +120,7 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
   goalBannerEl?.classList.add('hidden');
   studyTagsBox?.classList.add('hidden');
   pinnedBoxEl?.classList.add('hidden');
+
   if (listEl) listEl.innerHTML = '<p class="text-slate-500 text-sm">単語帳一覧を取得中...</p>';
 
   const isMe = state.currentUser && creatorId === state.currentUser.id;
@@ -134,6 +134,7 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
 
   const creatorName = prof?.display_name || state.profileCache[creatorId] || 'ユーザー';
   state.profileCache[creatorId] = creatorName;
+
   if (nameEl) nameEl.textContent = isMe ? `${creatorName}（あなた）` : creatorName;
 
   const themeColor = prof?.banner_color || prof?.avatar_color || 'indigo';
@@ -205,18 +206,31 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
     studyTagsBox.classList.remove('hidden');
   }
 
-  let query = supabaseClient.from('decks').select('*').eq('user_id', creatorId).order('created_at', { ascending: false });
-  if (!isMe) query = query.eq('visibility', 'public');
-
-  const { data: decks, error } = await query;
-  if (error) {
-    if (listEl) listEl.innerHTML = `<p class="text-rose-500 text-sm">読み込みエラー: ${escapeHtml(error.message)}</p>`;
-    return;
+  // 単語帳一覧の取得
+  let safeDecks = [];
+  if (isMe) {
+    const { data: decks, error } = await supabaseClient
+      .from('decks')
+      .select('*')
+      .eq('user_id', creatorId)
+      .order('created_at', { ascending: false });
+    if (error) {
+      if (listEl) listEl.innerHTML = `<p class="text-rose-500 text-sm">読み込みエラー: ${escapeHtml(error.message)}</p>`;
+      return;
+    }
+    safeDecks = decks || [];
+  } else {
+    // 他人のプロフィール：RPC関数を使って外側（メタデータ）を全取得
+    const { data: decks, error } = await supabaseClient
+      .rpc('get_creator_overview_decks', { p_creator_id: creatorId });
+    if (error) {
+      if (listEl) listEl.innerHTML = `<p class="text-rose-500 text-sm">読み込みエラー: ${escapeHtml(error.message)}</p>`;
+      return;
+    }
+    safeDecks = decks || [];
   }
 
-  const safeDecks = decks || [];
   const deckIds = safeDecks.map(d => d.id);
-
   let totalCardsCount = 0;
   let totalStarsCount = 0;
   if (deckIds.length > 0) {
@@ -236,7 +250,7 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
   if (statCardsEl) statCardsEl.textContent = `${totalCardsCount.toLocaleString()}枚`;
   if (statStarsEl) statStarsEl.textContent = `${totalStarsCount}`;
 
-  // 実績バッジ算出（全174種完全判定＋例外が起きても単語帳一覧の描画を止めない）
+  // 実績バッジ算出（全174種完全判定）
   let unlockedBadges = [];
   try {
     if (isMe) {
@@ -253,7 +267,6 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
         supabaseClient.from('class_members').select('class_id, joined_at, classes(owner_id, created_at)').eq('user_id', creatorId),
         supabaseClient.from('saved_decks').select('deck_id, created_at').eq('user_id', creatorId).order('created_at', { ascending: true })
       ]);
-
       let myCardsAsc = [];
       if (deckIds.length > 0) {
         const { data: cardsRows } = await supabaseClient
@@ -263,10 +276,8 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
           .order('created_at', { ascending: true });
         myCardsAsc = cardsRows || [];
       }
-
       const myDecksAsc = [...safeDecks].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
       const joinedOtherClasses = (joinedClassesRows || []).filter(r => r.classes?.owner_id !== creatorId);
-
       unlockedBadges = evaluateAllBadgesWithDates({
         userId: creatorId,
         logsAsc,
@@ -296,7 +307,7 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
     console.warn('Badge evaluation skipped:', badgeErr);
   }
 
-  // ピン留めお気に入りバッジの表示（大きめSVG＋タップで拡大＋IDスコープ適用）
+  // ピン留めお気に入りバッジの表示
   const pinnedIds = Array.isArray(prof?.pinned_badges) ? prof.pinned_badges : [];
   const pinnedObjects = pinnedIds
     .map(id => unlockedBadges.find(b => b.id === id))
@@ -326,7 +337,7 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
     pinnedBoxEl.classList.remove('hidden');
   }
 
-  // 獲得バッジ一覧の表示（コンパクトSVGを10個表示＋「すべて見る」ボタン）
+  // 獲得バッジ一覧の表示
   if (badgesBoxEl && badgesListEl) {
     const PREVIEW_LIMIT = 10;
     const renderListContent = (items) => {
@@ -354,7 +365,6 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
         ` : ''}
       `;
     };
-
     badgesListEl.className = 'block';
     if (isMe) {
       badgesBoxEl.classList.remove('hidden');
@@ -370,27 +380,40 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
   // 作成したセット一覧の描画
   if (!listEl) return;
   if (safeDecks.length === 0) {
-    if (summaryEl) summaryEl.textContent = '公開されている単語帳はまだありません';
-    listEl.innerHTML = '<p class="text-slate-500 text-sm bg-white p-4 rounded-xl border border-slate-200/80">このユーザーが公開している単語帳はまだありません。</p>';
+    if (summaryEl) summaryEl.textContent = '単語帳はまだありません';
+    listEl.innerHTML = '<p class="text-slate-500 text-sm bg-white p-4 rounded-xl border border-slate-200/80">このユーザーの単語帳はまだありません。</p>';
     return;
   }
-
   if (summaryEl) summaryEl.textContent = `${safeDecks.length}個の単語帳セット`;
+
   listEl.innerHTML = safeDecks.map(deck => {
     const isPublic = deck.visibility === 'public';
-    const accentCls = isPublic ? 'sc-item-card-public' : 'sc-item-card-deck';
+    const isCodeLocked = deck.visibility === 'link';
+    const accentCls = isPublic ? 'sc-item-card-public' : isCodeLocked ? 'sc-item-card-deck border-amber-300/80 bg-amber-50/10' : 'sc-item-card-deck opacity-85 bg-slate-50/60';
+
     const visBadge = isMe
       ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${
           isPublic
             ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/80'
-            : deck.visibility === 'link'
+            : isCodeLocked
               ? 'bg-amber-50 text-amber-800 border border-amber-200/80'
-              : 'sc-pill'
-        }">${isPublic ? '🌐 全体公開' : deck.visibility === 'link' ? '🔗 限定公開' : '🔒 非公開'}</span>`
-      : `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80">🌐 全体公開</span>`;
+              : 'bg-slate-100 text-slate-700 border border-slate-200'
+        }">${isPublic ? '🌐 全体公開' : isCodeLocked ? '🔑 コード限定' : '🔒 非公開'}</span>`
+      : isPublic
+        ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80">🌐 全体公開</span>`
+        : isCodeLocked
+          ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80">🔑 コード限定</span>`
+          : `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200/80">🔒 非公開</span>`;
+
+    const actionLabel = isMe || isPublic
+      ? '開く →'
+      : isCodeLocked
+        ? '🔑 コード入力 →'
+        : '🔒 閲覧不可';
 
     return `
-      <div onclick="window.openDeck('${deck.id}')" class="sc-item-card ${accentCls} cursor-pointer">
+      <div onclick="window.handleProfileDeckClick('${deck.id}', '${deck.visibility || 'private'}', ${isMe})"
+        class="sc-item-card ${accentCls} cursor-pointer">
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2">
             ${visBadge}
@@ -403,7 +426,7 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
         </div>
         <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
           <span class="text-[11px] font-semibold text-slate-400">単語帳セット</span>
-          <span class="sc-card-arrow text-xs font-extrabold text-indigo-600">開く →</span>
+          <span class="sc-card-arrow text-xs font-extrabold ${isMe || isPublic ? 'text-indigo-600' : isCodeLocked ? 'text-amber-600' : 'text-slate-400'}">${actionLabel}</span>
         </div>
       </div>
     `;
@@ -412,9 +435,49 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
 
 export function initCreatorEvents() {
   window.openCreatorPage = openCreatorPage;
+
   document.getElementById('creator-open-stats-btn')?.addEventListener('click', () => {
     switchDashboardSubView('stats', true);
     showView('dashboard');
     if (window.refreshDashboard) window.refreshDashboard();
   });
+
+  // プロフィール上でのセットタップ時ハンドラー
+  window.handleProfileDeckClick = async (deckId, visibility, isOwner) => {
+    if (isOwner || visibility === 'public') {
+      window.openDeck(deckId);
+      return;
+    }
+    if (visibility === 'private') {
+      alert('🔒 この単語帳は非公開のため、閲覧権限がありません。');
+      return;
+    }
+
+    // コード（合言葉）限定アクセス
+    const inputCode = prompt('🔑 この単語帳を開くには、アクセスコード（合言葉・パスワード）を入力してください：');
+    if (inputCode === null) return;
+    const trimmed = inputCode.trim();
+    if (!trimmed) {
+      alert('コードを入力してください。');
+      return;
+    }
+
+    try {
+      const { data: ok, error } = await supabaseClient.rpc('verify_deck_access_code', {
+        p_deck_id: deckId,
+        p_input_code: trimmed
+      });
+      if (error) {
+        alert('アクセスコード検証中にエラーが発生しました: ' + error.message);
+        return;
+      }
+      if (!ok) {
+        alert('❌ アクセスコードが違います。');
+        return;
+      }
+      window.openDeck(deckId);
+    } catch (err) {
+      alert('エラーが発生しました: ' + (err.message || err));
+    }
+  };
 }
