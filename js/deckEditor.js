@@ -728,7 +728,7 @@ async function saveAllEdits() {
   const newTextbook = textbookInput?.value.trim() || null;
 
   if (!newTitle) {
-    alert('単語帳のタイトルを入力してください。');
+    showToast('単語帳のタイトルを入力してください。', 'warning');
     titleInput?.focus();
     return;
   }
@@ -833,7 +833,7 @@ async function deleteCurrentDeck() {
 function applySharedFormatCommand(cmd, value = null) {
   const active = document.activeElement;
   if (!active || !active.isContentEditable) {
-    alert('装飾したいテキストを選択（または入力欄をタップ）してからボタンを押してください。');
+    showToast('装飾したいテキストを選択（または入力欄をタップ）してからボタンを押してください。''warning');
     return;
   }
   if (cmd === 'foreColor' || cmd === 'hiliteColor') {
