@@ -705,7 +705,7 @@ export function initCalendarEvents(handlers = {}) {
         .insert({ ...payload, creator_id: state.currentUser.id })
         .select()
         .single();
-      if (error) return alert(`予定の保存に失敗しました: ${error.message}`, 'error');
+      if (error) return showToast(`予定の保存に失敗しました: ${error.message}`, 'error');
       savedEvent = data;
     }
     if (pinToHome) {
