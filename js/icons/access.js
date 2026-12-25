@@ -52,10 +52,10 @@ export const ACCESS_ICONS = {
 </defs>
 </svg>`
   },
-  owner: { emoji: '👑', svg: '' },
-  memberBadge: { emoji: '🎓', svg: '' },
-  announcement: { emoji: '📢', svg: '' },
-  maintenance: { emoji: '🛠️', svg: '' },
-  support: { emoji: '💬', svg: '' },
-  osNotify: { emoji: '📲', svg: '' }
+  owner: { emoji: '👑', svg: `` },
+  memberBadge: { emoji: '🎓', svg: `` },
+  announcement: { emoji: '📢', svg: `` },
+  maintenance: { emoji: '🛠️', svg: `` },
+  support: { emoji: '💬', svg: `` },
+  osNotify: { emoji: '📲', svg: `` }
 };
