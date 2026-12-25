@@ -13,6 +13,8 @@ import { initCalendarEvents, refreshCalendar } from './calendar.js';
 import { initNotificationEvents, startNotificationService } from './notifications.js';
 import { initMaintenanceGuard, refreshMaintenanceRole } from './maintenance.js';
 import { initQrEvents } from './qrShare.js';
+import { startAutoIconReplace } from './icons/index.js';
+startAutoIconReplace();
 
 registerRouteHandlers({
   openDeck,
