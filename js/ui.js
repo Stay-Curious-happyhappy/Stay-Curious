@@ -1,43 +1,112 @@
 /**
  * js/ui.js
- * トースト通知 / カスタム確認モーダル / 自動カスタムドロップダウン
+ * トースト通知 / 重要アラート(OKボタン付き) / カスタム確認モーダル / 自動カスタムドロップダウン
  * ※ すべてDOM要素なので、icons/index.js の自動SVG置換がそのまま効きます
  */
 
 // --------------------------------------------------
-// 1. トースト通知（alert() の代わり）
+// 1. 通知（success/infoは上部中央トースト、warning/errorはOKボタン付きモーダル）
 // --------------------------------------------------
-export function showToast(message, type = 'info', duration = 3000) {
+export function showToast(message, type = 'info', duration = 3200) {
+  // warning / error は見逃し防止のため、OKボタン付きモーダルで表示
+  if (type === 'warning' || type === 'error') {
+    return showAlertModal(message, type);
+  }
+
   let container = document.getElementById('sc-toast-container');
   if (!container) {
     container = document.createElement('div');
     container.id = 'sc-toast-container';
-    container.className = 'fixed bottom-5 right-5 z-[9999] flex flex-col gap-2 pointer-events-none max-w-sm w-[calc(100vw-2.5rem)]';
+    // 画面上部・中央に配置（邪魔にならず一番目立つ位置）
+    container.className = 'fixed top-5 left-1/2 -translate-x-1/2 z-[9999] flex flex-col items-center gap-2 pointer-events-none w-full max-w-md px-4';
     document.body.appendChild(container);
   }
 
-  const colors = {
-    info:    'bg-slate-800 text-white border-slate-700',
-    success: 'bg-emerald-600 text-white border-emerald-500',
-    error:   'bg-rose-600 text-white border-rose-500',
-    warning: 'bg-amber-500 text-white border-amber-400'
+  const styles = {
+    info:    { box: 'bg-slate-900/95 text-white border-slate-700', dot: 'bg-sky-400' },
+    success: { box: 'bg-emerald-600 text-white border-emerald-500', dot: 'bg-white' }
   };
+  const s = styles[type] || styles.info;
 
   const toast = document.createElement('div');
-  toast.className = `pointer-events-auto flex items-center gap-2 px-4 py-3 rounded-xl border shadow-lg text-sm font-medium transition-all duration-200 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
-  toast.textContent = String(message ?? '');
+  toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-2.5 rounded-full border shadow-xl text-sm font-bold tracking-wide transition-all duration-200 -translate-y-3 opacity-0 ${s.box}`;
+  toast.innerHTML = `<span class="w-2 h-2 rounded-full shrink-0 ${s.dot}"></span><span></span>`;
+  toast.querySelector('span:last-child').textContent = String(message ?? '');
   container.appendChild(toast);
 
   // 表示アニメーション
   requestAnimationFrame(() => {
-    toast.classList.remove('translate-y-2', 'opacity-0');
+    toast.classList.remove('-translate-y-3', 'opacity-0');
   });
 
   // 自動で消える
   setTimeout(() => {
-    toast.classList.add('translate-y-2', 'opacity-0');
+    toast.classList.add('-translate-y-3', 'opacity-0');
     setTimeout(() => toast.remove(), 220);
   }, duration);
+}
+
+// --------------------------------------------------
+// 1-B. OKボタン付きアラートモーダル（warning / error 用）
+// --------------------------------------------------
+export function showAlertModal(message, type = 'warning') {
+  const isError = type === 'error';
+  const title = isError ? 'エラー' : '確認してください';
+  const badgeClass = isError
+    ? 'bg-rose-100 text-rose-600'
+    : 'bg-amber-100 text-amber-600';
+  const btnClass = isError
+    ? 'bg-rose-600 hover:bg-rose-700 text-white'
+    : 'bg-amber-500 hover:bg-amber-600 text-white';
+  const symbol = isError ? '!' : '!';
+
+  return new Promise(resolve => {
+    const overlay = document.createElement('div');
+    overlay.className = 'fixed inset-0 z-[10001] flex items-center justify-center bg-slate-900/45 backdrop-blur-[2px] p-4 opacity-0 transition-opacity duration-150';
+
+    overlay.innerHTML = `
+      <div class="w-full max-w-sm rounded-2xl bg-white shadow-2xl border border-slate-200 p-5 scale-95 transition-transform duration-150">
+        <div class="flex items-start gap-3 mb-4">
+          <div class="w-9 h-9 rounded-full flex items-center justify-center font-extrabold text-lg shrink-0 ${badgeClass}">
+            ${symbol}
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-base font-bold text-slate-900 mb-1">${title}</h3>
+            <p class="text-sm text-slate-600 whitespace-pre-line leading-relaxed"></p>
+          </div>
+        </div>
+        <div class="flex justify-end">
+          <button type="button" data-action="ok" class="px-5 py-2 rounded-lg text-sm font-bold transition shadow-sm ${btnClass}">
+            OK
+          </button>
+        </div>
+      </div>
+    `;
+    overlay.querySelector('p').textContent = String(message ?? '');
+
+    document.body.appendChild(overlay);
+    const panel = overlay.firstElementChild;
+    const okBtn = overlay.querySelector('[data-action="ok"]');
+
+    requestAnimationFrame(() => {
+      overlay.classList.remove('opacity-0');
+      panel.classList.remove('scale-95');
+      okBtn.focus();
+    });
+
+    const close = () => {
+      overlay.classList.add('opacity-0');
+      panel.classList.add('scale-95');
+      setTimeout(() => {
+        overlay.remove();
+        resolve();
+      }, 150);
+    };
+
+    overlay.addEventListener('click', e => {
+      if (e.target.closest('[data-action="ok"]')) close();
+    });
+  });
 }
 
 // --------------------------------------------------
@@ -54,7 +123,7 @@ export function showConfirm(message, options = {}) {
 
   return new Promise(resolve => {
     const overlay = document.createElement('div');
-    overlay.className = 'fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/40 backdrop-blur-[2px] p-4 opacity-0 transition-opacity duration-150';
+    overlay.className = 'fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/45 backdrop-blur-[2px] p-4 opacity-0 transition-opacity duration-150';
 
     const okBtnClass = danger
       ? 'bg-rose-600 hover:bg-rose-700 text-white'
@@ -104,10 +173,9 @@ export function showConfirm(message, options = {}) {
 // --------------------------------------------------
 function enhanceSelect(select) {
   if (select.dataset.scEnhanced === '1' || select.multiple || select.size > 1) return;
-  if (select.dataset.nativeSelect === '1') return; // 個別に除外したい場合用
+  if (select.dataset.nativeSelect === '1') return;
   select.dataset.scEnhanced = '1';
 
-  // 元のselectは裏側で値保持＆changeイベント発火用に残す
   select.classList.add('hidden');
 
   const wrapper = document.createElement('div');
@@ -171,7 +239,6 @@ function enhanceSelect(select) {
   button.addEventListener('click', e => {
     e.stopPropagation();
     const isOpen = !menu.classList.contains('hidden');
-    // 他の開いているドロップダウンを閉じる
     document.querySelectorAll('[data-sc-menu-open="1"]').forEach(el => {
       el.classList.add('hidden');
       delete el.dataset.scMenuOpen;
@@ -186,7 +253,6 @@ function enhanceSelect(select) {
     }
   });
 
-  // 元のselect側で値が変わった場合にも表示を合わせる
   select.addEventListener('change', syncLabel);
 
   document.addEventListener('click', e => {
