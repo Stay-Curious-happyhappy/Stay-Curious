@@ -9,7 +9,11 @@ export const CONTENT_ICONS = {
 <path d="M19.2734 5.97656L19.8162 6.29479C20.3908 6.63162 20.7806 7.21191 20.8751 7.8712C20.9356 8.29336 20.8714 8.724 20.6905 9.11014L19.2734 12.1326V5.97656Z" fill="#58637A"/>
 </svg>
 ` },
-  folder:     { emoji: '📁', svg: '' },
+  folder:     { emoji: '📁', svg: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M3 6.5C3 5.39543 3.89543 4.5 5 4.5H9.17157C9.70201 4.5 10.2107 4.71071 10.5858 5.08579L11.7071 6.20711C11.8946 6.39464 12.149 6.5 12.4142 6.5H19C20.1046 6.5 21 7.39543 21 8.5V17.5C21 18.6046 20.1046 19.5 19 19.5H5C3.89543 19.5 3 18.6046 3 17.5V6.5Z" fill="#D6D3C9" stroke-width="1.2" stroke-linejoin="round" stroke="#8C877C"/>
+<path d="M3 9C3 8.17157 3.67157 7.5 4.5 7.5H19.5C20.3284 7.5 21 8.17157 21 9V17.5C21 18.6046 20.1046 19.5 19 19.5H5C3.89543 19.5 3 18.6046 3 17.5V9Z" fill="#F5F3EC" fill-opacity="0.83" stroke-width="1.2" stroke-linejoin="round" stroke="#8C877C"/>
+</svg>
+` },
   folderOpen: { emoji: '📂', svg: '' },
   class:      { emoji: '🏫', svg: '' },
   note:       { emoji: '📝', svg: '' },
