@@ -486,84 +486,99 @@ function renderFeedbackView(container) {
       </div>
     `;
 
+  const visibleMyFeedbacks = state.showAllMyFeedbacks
+    ? state.myFeedbacks
+    : state.myFeedbacks.slice(0, 3);
+  const hasMoreMyFeedbacks = state.myFeedbacks.length > 3;
+
   const myHistoryHtml = state.myFeedbacks.length === 0
     ? `<p class="text-xs text-slate-400">送信した履歴はまだありません。</p>`
-    : state.myFeedbacks.map((item) => {
-        const cat = CATEGORY_META[item.category] || CATEGORY_META.other;
-        const st = STATUS_META[item.status] || STATUS_META.open;
-        const replies = state.repliesByFeedback[item.id] || [];
+    : `
+      <div class="space-y-2">
+        ${visibleMyFeedbacks.map((item) => {
+          const cat = CATEGORY_META[item.category] || CATEGORY_META.other;
+          const st = STATUS_META[item.status] || STATUS_META.open;
+          const replies = state.repliesByFeedback[item.id] || [];
 
-        const repliesHtml = replies.map((rep) => {
-          const timeStr = new Date(rep.created_at).toLocaleString('ja-JP', {
-            month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'
-          });
-          if (rep.is_admin) {
+          const repliesHtml = replies.map((rep) => {
+            const timeStr = new Date(rep.created_at).toLocaleString('ja-JP', {
+              month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'
+            });
+            if (rep.is_admin) {
+              return `
+                <div class="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-emerald-950">
+                  <div class="flex items-center justify-between gap-2 mb-0.5">
+                    <span class="font-bold text-emerald-700">🦉 開発者</span>
+                    <span class="text-[10px] text-emerald-600/80">${timeStr}</span>
+                  </div>
+                  <div class="whitespace-pre-wrap break-words">${escapeHtml(rep.message)}</div>
+                </div>
+              `;
+            }
             return `
-              <div class="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-emerald-950">
+              <div class="rounded-lg bg-indigo-50/70 border border-indigo-100 px-3 py-2 text-slate-800 ml-4">
                 <div class="flex items-center justify-between gap-2 mb-0.5">
-                  <span class="font-bold text-emerald-700">🦉 開発者</span>
-                  <span class="text-[10px] text-emerald-600/80">${timeStr}</span>
+                  <span class="font-bold text-indigo-700">あなた</span>
+                  <span class="text-[10px] text-slate-400">${timeStr}</span>
                 </div>
                 <div class="whitespace-pre-wrap break-words">${escapeHtml(rep.message)}</div>
               </div>
             `;
-          }
+          }).join('');
+
           return `
-            <div class="rounded-lg bg-indigo-50/70 border border-indigo-100 px-3 py-2 text-slate-800 ml-4">
-              <div class="flex items-center justify-between gap-2 mb-0.5">
-                <span class="font-bold text-indigo-700">あなた</span>
-                <span class="text-[10px] text-slate-400">${timeStr}</span>
+            <div class="bg-white rounded-xl border border-slate-200/80 p-3.5 text-xs space-y-2.5">
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <div class="flex items-center gap-1.5">
+                    <span class="px-2 py-0.5 rounded-full font-bold ${cat.badgeClass}">${cat.label}</span>
+                    <span class="px-2 py-0.5 rounded-full font-bold ${st.badgeClass}">${st.label}</span>
+                  </div>
+                  <span class="text-[11px] text-slate-400">${new Date(item.created_at).toLocaleDateString('ja-JP')}</span>
+                </div>
+                <div class="font-extrabold text-slate-800 text-sm mt-1">${escapeHtml(item.title)}</div>
+                <div class="text-slate-600 mt-1 whitespace-pre-wrap">${escapeHtml(item.body)}</div>
               </div>
-              <div class="whitespace-pre-wrap break-words">${escapeHtml(rep.message)}</div>
+
+              ${item.admin_reply ? `
+                <div class="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-emerald-950">
+                  <span class="font-bold text-emerald-700">🦉 開発者からの返信:</span>
+                  <div class="mt-0.5 whitespace-pre-wrap break-words">${escapeHtml(item.admin_reply)}</div>
+                </div>
+              ` : ''}
+
+              <details class="pt-2 border-t border-slate-100 group">
+                <summary class="cursor-pointer list-none inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 hover:text-indigo-800 select-none">
+                  <span>${replies.length > 0 ? `💬 やり取り・返信を開く（${replies.length}件）` : '💬 この件について返信・追記する'}</span>
+                </summary>
+                <div class="mt-2.5 space-y-2.5">
+                  ${repliesHtml ? `<div class="space-y-2">${repliesHtml}</div>` : ''}
+                  <form class="sc-fb-reply-form flex items-end gap-2" data-feedback-id="${item.id}">
+                    <textarea
+                      rows="1"
+                      required
+                      maxlength="1000"
+                      placeholder="この件について返信・追記する..."
+                      class="sc-fb-reply-input flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none resize-y"
+                    ></textarea>
+                    <button type="submit"
+                      class="shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs transition">
+                      返信
+                    </button>
+                  </form>
+                </div>
+              </details>
             </div>
           `;
-        }).join('');
-
-        return `
-          <div class="bg-white rounded-xl border border-slate-200/80 p-3.5 text-xs space-y-2.5">
-            <div>
-              <div class="flex items-center justify-between gap-2 mb-1">
-                <div class="flex items-center gap-1.5">
-                  <span class="px-2 py-0.5 rounded-full font-bold ${cat.badgeClass}">${cat.label}</span>
-                  <span class="px-2 py-0.5 rounded-full font-bold ${st.badgeClass}">${st.label}</span>
-                </div>
-                <span class="text-[11px] text-slate-400">${new Date(item.created_at).toLocaleDateString('ja-JP')}</span>
-              </div>
-              <div class="font-extrabold text-slate-800 text-sm mt-1">${escapeHtml(item.title)}</div>
-              <div class="text-slate-600 mt-1 whitespace-pre-wrap">${escapeHtml(item.body)}</div>
-            </div>
-
-            ${item.admin_reply ? `
-              <div class="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-emerald-950">
-                <span class="font-bold text-emerald-700">🦉 開発者からの返信:</span>
-                <div class="mt-0.5 whitespace-pre-wrap break-words">${escapeHtml(item.admin_reply)}</div>
-              </div>
-            ` : ''}
-
-            <details class="pt-2 border-t border-slate-100 group">
-              <summary class="cursor-pointer list-none inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 hover:text-indigo-800 select-none">
-                <span>${replies.length > 0 ? `💬 やり取り・返信を開く（${replies.length}件）` : '💬 この件について返信・追記する'}</span>
-              </summary>
-              <div class="mt-2.5 space-y-2.5">
-                ${repliesHtml ? `<div class="space-y-2">${repliesHtml}</div>` : ''}
-                <form class="sc-fb-reply-form flex items-end gap-2" data-feedback-id="${item.id}">
-                  <textarea
-                    rows="1"
-                    required
-                    maxlength="1000"
-                    placeholder="この件について返信・追記する..."
-                    class="sc-fb-reply-input flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none resize-y"
-                  ></textarea>
-                  <button type="submit"
-                    class="shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs transition">
-                    返信
-                  </button>
-                </form>
-              </div>
-            </details>
-          </div>
-        `;
-      }).join('');
+        }).join('')}
+      </div>
+      ${hasMoreMyFeedbacks ? `
+        <button type="button" id="sc-toggle-my-fb-btn"
+          class="mt-2 w-full sm:w-auto px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition">
+          ${state.showAllMyFeedbacks ? '▲ 直近3件だけ表示する' : `過去の履歴をすべて見る（全${state.myFeedbacks.length}件）`}
+        </button>
+      ` : ''}
+    `;
 
   container.innerHTML = `
     <div class="space-y-6">
@@ -598,9 +613,7 @@ function renderFeedbackView(container) {
       </section>
       <section class="space-y-3 pt-4 border-t border-slate-200">
         <h3 class="text-sm font-extrabold text-slate-700">📬 あなたが送信したフィードバック・報告履歴</h3>
-        <div class="space-y-2">
-          ${myHistoryHtml}
-        </div>
+        ${myHistoryHtml}
       </section>
     </div>
   `;
@@ -610,6 +623,10 @@ function renderFeedbackView(container) {
   });
   document.getElementById('sc-toggle-announcements-btn')?.addEventListener('click', () => {
     state.showAllAnnouncements = !state.showAllAnnouncements;
+    renderFeedbackView(container);
+  });
+  document.getElementById('sc-toggle-my-fb-btn')?.addEventListener('click', () => {
+    state.showAllMyFeedbacks = !state.showAllMyFeedbacks;
     renderFeedbackView(container);
   });
   document.getElementById('sc-fb-sort')?.addEventListener('change', (e) => {
