@@ -81,10 +81,12 @@ export function renderFeedbackList() {
   }
   if (state.statusFilter === 'unfinished') {
     filtered = filtered.filter((f) => f.status === 'open' || f.status === 'in_progress');
+  } else if (state.statusFilter === 'needs_reply') {
+    filtered = filtered.filter((f) => needsAdminReply(f));
   } else if (state.statusFilter !== 'all') {
     filtered = filtered.filter((f) => f.status === state.statusFilter);
   }
-
+  
   if (state.sortBy === 'votes') {
     filtered.sort((a, b) => (state.voteCounts[b.id] || 0) - (state.voteCounts[a.id] || 0));
   } else {
