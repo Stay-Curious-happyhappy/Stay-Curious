@@ -1,6 +1,6 @@
 /**
  * js/feedback.js
- * Stay Curious! ユーザー向けフィードバック・機能リクエスト投票・不適切通報・運営お知らせモジュール
+ * Stay Curious! ユーザー向けフィードバック・機能リクエスト投票・不適切通報・運営お知らせ・スレッド返信モジュール
  */
 const CANDIDATE_FILES = ['./auth.js', './supabaseClient.js', './config.js', './state.js', './utils.js'];
 
@@ -45,6 +45,7 @@ const state = {
   showAllAnnouncements: false,
   publicRequests: [],
   myFeedbacks: [],
+  repliesByFeedback: {},
   myVotes: new Set(),
   sortBy: 'votes',
   showResolvedList: false,
@@ -144,6 +145,7 @@ function ensureFeedbackModal() {
     modal.classList.add('hidden');
     modal.classList.remove('flex');
   };
+
   document.getElementById('sc-fb-close-btn').addEventListener('click', closeModal);
   document.getElementById('sc-fb-cancel-btn').addEventListener('click', closeModal);
   modal.addEventListener('click', (e) => {
@@ -160,12 +162,14 @@ function selectModalCategory(cat) {
   const titleInput = document.getElementById('sc-fb-title');
   const publicWrap = document.getElementById('sc-fb-public-wrap');
   const deviceNote = document.getElementById('sc-fb-device-note');
+
   document.querySelectorAll('.sc-fb-cat-btn').forEach((btn) => {
     const active = btn.dataset.cat === cat;
     btn.className = active
       ? 'sc-fb-cat-btn px-3 py-2.5 rounded-xl border-2 border-indigo-600 bg-indigo-50 text-indigo-900 text-left text-xs font-bold transition'
       : 'sc-fb-cat-btn px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-left text-xs font-bold transition';
   });
+
   if (CATEGORY_META[cat]) {
     titleInput.placeholder = CATEGORY_META[cat].placeholderTitle;
   }
@@ -182,6 +186,7 @@ window.openFeedbackModal = function (opts = {}) {
     targetId: opts.targetId || null,
     targetLabel: opts.targetLabel || null
   };
+
   const banner = document.getElementById('sc-fb-target-banner');
   const labelEl = document.getElementById('sc-fb-target-label');
   if (opts.targetId && opts.targetLabel) {
@@ -191,10 +196,12 @@ window.openFeedbackModal = function (opts = {}) {
     banner.classList.add('hidden');
     labelEl.textContent = '';
   }
+
   document.getElementById('sc-fb-title').value = opts.presetTitle || '';
   document.getElementById('sc-fb-body').value = opts.presetBody || '';
   document.getElementById('sc-fb-is-public').checked = category === 'feature';
   selectModalCategory(category);
+
   const modal = document.getElementById('sc-feedback-modal');
   modal.classList.remove('hidden');
   modal.classList.add('flex');
@@ -211,14 +218,16 @@ async function handleFeedbackSubmit(e) {
 
   submitBtn.disabled = true;
   submitBtn.textContent = '送信中...';
+
   try {
     const supabase = await resolveSupabase();
     const { data: userData } = await supabase.auth.getUser();
     const user = userData?.user;
     if (!user) {
-      alert('送信するにはログインが必要です。');
+      showToast('送信するにはログインが必要です。', 'warning');
       return;
     }
+
     const payload = {
       user_id: user.id,
       category: cat,
@@ -231,16 +240,18 @@ async function handleFeedbackSubmit(e) {
       device_info: (cat === 'bug' || state.modalContext.targetType === 'system') ? collectDeviceInfo() : null,
       is_public_request: isPublic
     };
+
     const { error } = await supabase.from('feedbacks').insert(payload);
     if (error) throw error;
+
     const modal = document.getElementById('sc-feedback-modal');
     modal.classList.add('hidden');
     modal.classList.remove('flex');
-    alert('送信しました！ご協力ありがとうございます🦉');
+    showToast('送信しました！ご協力ありがとうございます🦉', 'success');
     await refreshFeedbackView();
   } catch (err) {
     console.error('Feedback submit error:', err);
-    alert('送信に失敗しました: ' + (err.message || err));
+    showToast('送信に失敗しました: ' + (err.message || err), 'error');
   } finally {
     submitBtn.disabled = false;
     submitBtn.textContent = '送信する';
@@ -248,12 +259,13 @@ async function handleFeedbackSubmit(e) {
 }
 
 // ==========================================================================
-// 2. サブビュー（#dash-subview-feedback）の描画＆投票処理
+// 2. サブビュー（#dash-subview-feedback）の描画＆投票・スレッド返信処理
 // ==========================================================================
 export async function refreshFeedbackView() {
   const container = document.getElementById('sc-feedback-view-container');
   if (!container) return;
   container.innerHTML = `<div class="py-12 text-center text-sm text-slate-400">読み込み中...</div>`;
+
   try {
     const supabase = await resolveSupabase();
     const { data: userData } = await supabase.auth.getUser();
@@ -297,6 +309,27 @@ export async function refreshFeedbackView() {
       myData = mine || [];
     }
 
+    // 自分のフィードバックに紐づくスレッド返信を取得
+    let repliesByFeedback = {};
+    if (user && myData.length > 0) {
+      try {
+        const myIds = myData.map((f) => f.id);
+        const { data: repliesData, error: repErr } = await supabase
+          .from('feedback_replies')
+          .select('id, feedback_id, is_admin, message, created_at')
+          .in('feedback_id', myIds)
+          .order('created_at', { ascending: true });
+        if (!repErr && Array.isArray(repliesData)) {
+          repliesData.forEach((r) => {
+            if (!repliesByFeedback[r.feedback_id]) repliesByFeedback[r.feedback_id] = [];
+            repliesByFeedback[r.feedback_id].push(r);
+          });
+        }
+      } catch (_) {
+        repliesByFeedback = {};
+      }
+    }
+
     const voteCounts = {};
     const myVotes = new Set();
     (votesData || []).forEach((v) => {
@@ -313,6 +346,8 @@ export async function refreshFeedbackView() {
     }));
     state.myVotes = myVotes;
     state.myFeedbacks = myData;
+    state.repliesByFeedback = repliesByFeedback;
+
     renderFeedbackView(container);
   } catch (err) {
     console.error('Failed to load feedback board:', err);
@@ -323,7 +358,6 @@ window.refreshFeedbackView = refreshFeedbackView;
 
 function renderAnnouncementsSectionHtml() {
   if (!state.announcements || state.announcements.length === 0) return '';
-
   const visibleItems = state.showAllAnnouncements
     ? state.announcements
     : state.announcements.slice(0, 3);
@@ -369,6 +403,7 @@ function renderRequestCardHtml(item, { isResolved = false } = {}) {
   const voted = state.myVotes.has(item.id);
   const st = STATUS_META[item.status] || STATUS_META.open;
   const dateStr = new Date(item.created_at).toLocaleDateString('ja-JP');
+
   const leftColumnHtml = isResolved
     ? `
       <div class="shrink-0 flex flex-col items-center justify-center w-14 py-2 rounded-xl border border-emerald-200 bg-emerald-50/80 text-emerald-700">
@@ -432,6 +467,7 @@ function renderFeedbackView(container) {
     : activeRequests.map((item) => renderRequestCardHtml(item, { isResolved: false })).join('');
 
   const resolvedCardsHtml = resolvedRequests.map((item) => renderRequestCardHtml(item, { isResolved: true })).join('');
+
   const resolvedSectionHtml = resolvedRequests.length === 0
     ? ''
     : `
@@ -454,22 +490,70 @@ function renderFeedbackView(container) {
     : state.myFeedbacks.map((item) => {
         const cat = CATEGORY_META[item.category] || CATEGORY_META.other;
         const st = STATUS_META[item.status] || STATUS_META.open;
-        return `
-          <div class="bg-white rounded-xl border border-slate-200/80 p-3.5 text-xs">
-            <div class="flex items-center justify-between gap-2 mb-1">
-              <div class="flex items-center gap-1.5">
-                <span class="px-2 py-0.5 rounded-full font-bold ${cat.badgeClass}">${cat.label}</span>
-                <span class="px-2 py-0.5 rounded-full font-bold ${st.badgeClass}">${st.label}</span>
+        const replies = state.repliesByFeedback[item.id] || [];
+
+        const repliesHtml = replies.map((rep) => {
+          const timeStr = new Date(rep.created_at).toLocaleString('ja-JP', {
+            month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'
+          });
+          if (rep.is_admin) {
+            return `
+              <div class="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-emerald-950">
+                <div class="flex items-center justify-between gap-2 mb-0.5">
+                  <span class="font-bold text-emerald-700">🦉 開発者</span>
+                  <span class="text-[10px] text-emerald-600/80">${timeStr}</span>
+                </div>
+                <div class="whitespace-pre-wrap break-words">${escapeHtml(rep.message)}</div>
               </div>
-              <span class="text-[11px] text-slate-400">${new Date(item.created_at).toLocaleDateString('ja-JP')}</span>
+            `;
+          }
+          return `
+            <div class="rounded-lg bg-indigo-50/70 border border-indigo-100 px-3 py-2 text-slate-800 ml-4">
+              <div class="flex items-center justify-between gap-2 mb-0.5">
+                <span class="font-bold text-indigo-700">あなた</span>
+                <span class="text-[10px] text-slate-400">${timeStr}</span>
+              </div>
+              <div class="whitespace-pre-wrap break-words">${escapeHtml(rep.message)}</div>
             </div>
-            <div class="font-extrabold text-slate-800 text-sm mt-1">${escapeHtml(item.title)}</div>
-            <div class="text-slate-600 mt-1 whitespace-pre-wrap">${escapeHtml(item.body)}</div>
+          `;
+        }).join('');
+
+        return `
+          <div class="bg-white rounded-xl border border-slate-200/80 p-3.5 text-xs space-y-2.5">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="px-2 py-0.5 rounded-full font-bold ${cat.badgeClass}">${cat.label}</span>
+                  <span class="px-2 py-0.5 rounded-full font-bold ${st.badgeClass}">${st.label}</span>
+                </div>
+                <span class="text-[11px] text-slate-400">${new Date(item.created_at).toLocaleDateString('ja-JP')}</span>
+              </div>
+              <div class="font-extrabold text-slate-800 text-sm mt-1">${escapeHtml(item.title)}</div>
+              <div class="text-slate-600 mt-1 whitespace-pre-wrap">${escapeHtml(item.body)}</div>
+            </div>
+
             ${item.admin_reply ? `
-              <div class="mt-2 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-emerald-950">
-                <span class="font-bold text-emerald-700">🦉 開発者からの返信:</span> ${escapeHtml(item.admin_reply)}
+              <div class="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-emerald-950">
+                <span class="font-bold text-emerald-700">🦉 開発者からの返信:</span>
+                <div class="mt-0.5 whitespace-pre-wrap break-words">${escapeHtml(item.admin_reply)}</div>
               </div>
             ` : ''}
+
+            ${repliesHtml ? `<div class="space-y-2">${repliesHtml}</div>` : ''}
+
+            <form class="sc-fb-reply-form flex items-end gap-2 pt-2 border-t border-slate-100" data-feedback-id="${item.id}">
+              <textarea
+                rows="1"
+                required
+                maxlength="1000"
+                placeholder="この件について返信・追記する..."
+                class="sc-fb-reply-input flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none resize-y"
+              ></textarea>
+              <button type="submit"
+                class="shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs transition">
+                返信
+              </button>
+            </form>
           </div>
         `;
       }).join('');
@@ -486,9 +570,7 @@ function renderFeedbackView(container) {
           ＋ 要望・バグ・通報を送る
         </button>
       </div>
-
       ${renderAnnouncementsSectionHtml()}
-
       <section class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
@@ -507,7 +589,6 @@ function renderFeedbackView(container) {
         </div>
         ${resolvedSectionHtml}
       </section>
-
       <section class="space-y-3 pt-4 border-t border-slate-200">
         <h3 class="text-sm font-extrabold text-slate-700">📬 あなたが送信したフィードバック・報告履歴</h3>
         <div class="space-y-2">
@@ -535,6 +616,49 @@ function renderFeedbackView(container) {
   document.querySelectorAll('.sc-vote-btn').forEach((btn) => {
     btn.addEventListener('click', () => toggleVote(btn.dataset.voteId));
   });
+  document.querySelectorAll('.sc-fb-reply-form').forEach((form) => {
+    form.addEventListener('submit', handleReplySubmit);
+  });
+}
+
+async function handleReplySubmit(e) {
+  e.preventDefault();
+  const form = e.currentTarget;
+  const feedbackId = form.dataset.feedbackId;
+  const textarea = form.querySelector('.sc-fb-reply-input');
+  const submitBtn = form.querySelector('button[type="submit"]');
+  const message = textarea?.value.trim();
+  if (!message) return;
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = '送信中...';
+
+  try {
+    const supabase = await resolveSupabase();
+    const { data: userData } = await supabase.auth.getUser();
+    const user = userData?.user;
+    if (!user) {
+      showToast('返信するにはログインが必要です。', 'warning');
+      return;
+    }
+
+    const { error } = await supabase.from('feedback_replies').insert({
+      feedback_id: feedbackId,
+      sender_id: user.id,
+      is_admin: false,
+      message
+    });
+    if (error) throw error;
+
+    showToast('返信を送信しました！', 'success');
+    await refreshFeedbackView();
+  } catch (err) {
+    console.error('Reply submit error:', err);
+    showToast('返信の送信に失敗しました: ' + (err.message || err), 'error');
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = '返信';
+  }
 }
 
 async function toggleVote(feedbackId) {
@@ -543,7 +667,7 @@ async function toggleVote(feedbackId) {
     const { data: userData } = await supabase.auth.getUser();
     const user = userData?.user;
     if (!user) {
-      alert('投票するにはログインが必要です。');
+      showToast('投票するにはログインが必要です。', 'warning');
       return;
     }
     const alreadyVoted = state.myVotes.has(feedbackId);
@@ -563,6 +687,7 @@ async function toggleVote(feedbackId) {
     await refreshFeedbackView();
   } catch (err) {
     console.error('Vote toggle error:', err);
+    showToast('投票の処理に失敗しました', 'error');
   }
 }
 
