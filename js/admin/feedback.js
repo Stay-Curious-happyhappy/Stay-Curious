@@ -8,11 +8,34 @@ const CATEGORY_META = {
   other:   { label: '💬 その他・感想',   badgeClass: 'bg-slate-100 text-slate-700 border-slate-200' }
 };
 
+/**
+ * 最後のやり取りがユーザー（要返信）か判定
+ */
+function needsAdminReply(item) {
+  const replies = state.repliesByFeedback?.[item.id] || [];
+  if (replies.length > 0) {
+    const last = replies[replies.length - 1];
+    return !last.is_admin;
+  }
+  return item.status === 'open' && !item.admin_reply;
+}
+
+/**
+ * スレッドの最新日時（なければフィードバック作成日時）をミリ秒で返す
+ */
+function getLastActivityTime(item) {
+  const replies = state.repliesByFeedback?.[item.id] || [];
+  if (replies.length > 0) {
+    return new Date(replies[replies.length - 1].created_at).getTime();
+  }
+  return new Date(item.created_at).getTime();
+}
+
 export function bindFeedbackEvents() {
   document.querySelectorAll('.admin-cat-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.catFilter = btn.dataset.catFilter;
-      state.visibleFeedbackCount = 10; // タブ切り替え時に表示件数をリセット
+      state.visibleFeedbackCount = 10;
       document.querySelectorAll('.admin-cat-tab').forEach((b) => {
         const active = b.dataset.catFilter === state.catFilter;
         b.className = active
@@ -65,7 +88,12 @@ export function renderFeedbackList() {
   if (state.sortBy === 'votes') {
     filtered.sort((a, b) => (state.voteCounts[b.id] || 0) - (state.voteCounts[a.id] || 0));
   } else {
-    filtered.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    // 要返信を優先して上に表示 → 次に最新アクティビティ（返信含む）順
+    filtered.sort((a, b) => {
+      const diffReply = Number(needsAdminReply(b)) - Number(needsAdminReply(a));
+      if (diffReply !== 0) return diffReply;
+      return getLastActivityTime(b) - getLastActivityTime(a);
+    });
   }
 
   if (filtered.length === 0) {
@@ -83,6 +111,7 @@ export function renderFeedbackList() {
     const votes = state.voteCounts[item.id] || 0;
     const dateStr = new Date(item.created_at).toLocaleString('ja-JP');
     const replies = state.repliesByFeedback?.[item.id] || [];
+    const isNeedsReply = needsAdminReply(item);
 
     const threadHtml = replies.map((rep) => {
       const timeStr = new Date(rep.created_at).toLocaleString('ja-JP', {
@@ -111,9 +140,14 @@ export function renderFeedbackList() {
     }).join('');
 
     return `
-      <article class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
+      <article class="rounded-2xl border p-5 shadow-2xs space-y-4 ${
+        isNeedsReply
+          ? 'bg-rose-50/40 border-rose-300 ring-1 ring-rose-200'
+          : 'bg-white border-slate-200'
+      }">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2">
+            ${isNeedsReply ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-rose-600 text-white animate-pulse">🔴 要返信</span>` : ''}
             <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${cat.badgeClass}">${cat.label}</span>
             ${item.is_public_request ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-indigo-600 text-white">👍 ${votes} 票</span>` : ''}
             ${replies.length > 0 ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800">💬 返信 ${replies.length}件</span>` : ''}
