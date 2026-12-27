@@ -560,6 +560,7 @@ function renderFeedbackView(container) {
                 </form>
               </div>
             </details>
+          </div>
         `;
       }).join('');
 
