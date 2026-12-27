@@ -45,6 +45,7 @@ const state = {
   showAllAnnouncements: false,
   publicRequests: [],
   myFeedbacks: [],
+  showAllMyFeedbacks: false,
   repliesByFeedback: {},
   myVotes: new Set(),
   sortBy: 'votes',
