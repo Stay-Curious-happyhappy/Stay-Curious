@@ -75,12 +75,41 @@ export function renderFeedbackList() {
     const senderName = state.profilesMap[item.user_id] || item.user_id.slice(0, 8);
     const votes = state.voteCounts[item.id] || 0;
     const dateStr = new Date(item.created_at).toLocaleString('ja-JP');
+    const replies = state.repliesByFeedback?.[item.id] || [];
+
+    const threadHtml = replies.map((rep) => {
+      const timeStr = new Date(rep.created_at).toLocaleString('ja-JP', {
+        month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+      if (rep.is_admin) {
+        return `
+          <div class="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-950 ml-4">
+            <div class="flex items-center justify-between gap-2 mb-0.5">
+              <span class="font-extrabold text-emerald-700">🦉 開発者（あなた）</span>
+              <span class="text-[10px] text-emerald-600/80">${timeStr}</span>
+            </div>
+            <div class="whitespace-pre-wrap break-words">${escapeHtml(rep.message)}</div>
+          </div>
+        `;
+      }
+      return `
+        <div class="rounded-xl bg-indigo-50/70 border border-indigo-200 px-3.5 py-2.5 text-xs text-slate-900">
+          <div class="flex items-center justify-between gap-2 mb-0.5">
+            <span class="font-extrabold text-indigo-700">👤 ${escapeHtml(senderName)}</span>
+            <span class="text-[10px] text-slate-500">${timeStr}</span>
+          </div>
+          <div class="whitespace-pre-wrap break-words">${escapeHtml(rep.message)}</div>
+        </div>
+      `;
+    }).join('');
 
     return `
       <article class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${cat.badgeClass}">${cat.label}</span>${item.is_public_request ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-indigo-600 text-white">👍 ${votes} 票</span>` : ''}
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${cat.badgeClass}">${cat.label}</span>
+            ${item.is_public_request ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-indigo-600 text-white">👍 ${votes} 票</span>` : ''}
+            ${replies.length > 0 ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800">💬 返信 ${replies.length}件</span>` : ''}
             <span class="text-xs font-bold text-slate-500">送信者: ${escapeHtml(senderName)}</span>
             <span class="text-xs text-slate-400">${dateStr}</span>
           </div>
@@ -91,10 +120,12 @@ export function renderFeedbackList() {
             <option value="closed" ${item.status === 'closed' ? 'selected' : ''}>🔒 クローズ (closed)</option>
           </select>
         </div>
+
         <div>
           <h3 class="text-base font-extrabold text-slate-900">${escapeHtml(item.title)}</h3>
           <p class="text-sm text-slate-700 mt-1.5 whitespace-pre-wrap leading-relaxed">${escapeHtml(item.body)}</p>
         </div>
+
         ${item.target_id ? `
           <div class="rounded-xl bg-rose-50 border border-rose-200 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
@@ -110,6 +141,7 @@ export function renderFeedbackList() {
             ` : ''}
           </div>
         ` : ''}
+
         ${item.device_info ? `
           <details class="text-xs text-slate-500 bg-slate-50 rounded-xl p-2.5 border border-slate-200">
             <summary class="cursor-pointer font-bold text-slate-600">🖥️ 環境情報・URLを表示</summary>
@@ -117,14 +149,37 @@ export function renderFeedbackList() {
             <p class="mt-1 font-mono text-[11px] break-all">${escapeHtml(item.device_info)}</p>
           </details>
         ` : ''}
+
+        <!-- 既存の初回返信・ステータス保存（通知ベル連動） -->
         <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row gap-2">
           <input type="text" id="reply-input-${item.id}" value="${escapeHtml(item.admin_reply || '')}"
-            placeholder="送信者への返信コメント（保存すると相手の通知ベルに届きます）"
+            placeholder="初回返信・結論コメント（保存すると相手の通知ベルに届きます）"
             class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none">
           <button type="button" data-save-reply-id="${item.id}"
             class="admin-save-reply-btn px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shrink-0 transition">
             💬 返信＆ステータス保存
           </button>
+        </div>
+
+        <!-- スレッド返信履歴＆追記フォーム -->
+        <div class="pt-3 border-t border-slate-100 space-y-2.5">
+          <div class="text-[11px] font-extrabold text-slate-500">
+            🧵 スレッドのやり取り（${replies.length}件）
+          </div>
+          ${threadHtml ? `<div class="space-y-2">${threadHtml}</div>` : `<p class="text-[11px] text-slate-400">まだ追加のやり取りはありません。</p>`}
+          <form class="admin-thread-reply-form flex flex-col sm:flex-row gap-2" data-feedback-id="${item.id}">
+            <textarea
+              rows="1"
+              required
+              maxlength="1000"
+              placeholder="スレッドに管理者として返信する..."
+              class="admin-thread-reply-input flex-1 rounded-xl border border-emerald-300 bg-emerald-50/30 px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none resize-y"
+            ></textarea>
+            <button type="submit"
+              class="shrink-0 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition">
+              🦉 スレッド返信を送信
+            </button>
+          </form>
         </div>
       </article>
     `;
@@ -135,16 +190,23 @@ export function renderFeedbackList() {
       await updateFeedback(sel.dataset.statusId, { status: sel.value });
     });
   });
+
   document.querySelectorAll('.admin-save-reply-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.dataset.saveReplyId;
-      const replyVal = document.getElementById(`reply-input-${id}`).value.trim(); const statusSel = document.querySelector(`.admin-status-select[data-status-id="${id}"]`);
+      const replyVal = document.getElementById(`reply-input-${id}`).value.trim();
+      const statusSel = document.querySelector(`.admin-status-select[data-status-id="${id}"]`);
       await updateFeedback(id, {
         status: statusSel ? statusSel.value : 'resolved',
         admin_reply: replyVal
       });
     });
   });
+
+  document.querySelectorAll('.admin-thread-reply-form').forEach((form) => {
+    form.addEventListener('submit', handleAdminThreadReply);
+  });
+
   document.querySelectorAll('.admin-unpublish-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const deckId = btn.dataset.unpublishDeck;
@@ -158,6 +220,47 @@ export function renderFeedbackList() {
       }
     });
   });
+}
+
+async function handleAdminThreadReply(e) {
+  e.preventDefault();
+  const form = e.currentTarget;
+  const feedbackId = form.dataset.feedbackId;
+  const textarea = form.querySelector('.admin-thread-reply-input');
+  const submitBtn = form.querySelector('button[type="submit"]');
+  const message = textarea?.value.trim();
+  if (!message) return;
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = '送信中...';
+
+  try {
+    const { data, error } = await state.supabase
+      .from('feedback_replies')
+      .insert({
+        feedback_id: feedbackId,
+        sender_id: state.currentAdminUserId,
+        is_admin: true,
+        message
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    if (!state.repliesByFeedback) state.repliesByFeedback = {};
+    if (!state.repliesByFeedback[feedbackId]) state.repliesByFeedback[feedbackId] = [];
+    state.repliesByFeedback[feedbackId].push(data);
+
+    alert('スレッドに返信を送信しました！');
+    renderFeedbackList();
+  } catch (err) {
+    console.error('Admin thread reply error:', err);
+    alert('スレッド返信の送信に失敗しました: ' + (err.message || err));
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = '🦉 スレッド返信を送信';
+  }
 }
 
 async function updateFeedback(id, patch) {
