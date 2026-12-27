@@ -12,6 +12,7 @@ export function bindFeedbackEvents() {
   document.querySelectorAll('.admin-cat-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.catFilter = btn.dataset.catFilter;
+      state.visibleFeedbackCount = 10; // タブ切り替え時に表示件数をリセット
       document.querySelectorAll('.admin-cat-tab').forEach((b) => {
         const active = b.dataset.catFilter === state.catFilter;
         b.className = active
@@ -24,11 +25,13 @@ export function bindFeedbackEvents() {
 
   document.getElementById('admin-status-filter')?.addEventListener('change', (e) => {
     state.statusFilter = e.target.value;
+    state.visibleFeedbackCount = 10;
     renderFeedbackList();
   });
 
   document.getElementById('admin-sort-select')?.addEventListener('change', (e) => {
     state.sortBy = e.target.value;
+    state.visibleFeedbackCount = 10;
     renderFeedbackList();
   });
 }
@@ -70,7 +73,11 @@ export function renderFeedbackList() {
     return;
   }
 
-  listEl.innerHTML = filtered.map((item) => {
+  const limit = state.visibleFeedbackCount || 10;
+  const visibleItems = filtered.slice(0, limit);
+  const hasMore = filtered.length > limit;
+
+  listEl.innerHTML = visibleItems.map((item) => {
     const cat = CATEGORY_META[item.category] || CATEGORY_META.other;
     const senderName = state.profilesMap[item.user_id] || item.user_id.slice(0, 8);
     const votes = state.voteCounts[item.id] || 0;
@@ -185,7 +192,19 @@ export function renderFeedbackList() {
         </details>
       </article>
     `;
-  }).join('');
+  }).join('') + (hasMore ? `
+    <div class="pt-2 text-center">
+      <button type="button" id="admin-load-more-fb-btn"
+        class="px-5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-extrabold text-slate-700 transition">
+        以前のフィードバックをさらに表示（残り ${filtered.length - limit}件）
+      </button>
+    </div>
+  ` : '');
+
+  document.getElementById('admin-load-more-fb-btn')?.addEventListener('click', () => {
+    state.visibleFeedbackCount = (state.visibleFeedbackCount || 10) + 10;
+    renderFeedbackList();
+  });
 
   document.querySelectorAll('.admin-status-select').forEach((sel) => {
     sel.addEventListener('change', async () => {
