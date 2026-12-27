@@ -539,22 +539,27 @@ function renderFeedbackView(container) {
               </div>
             ` : ''}
 
-            ${repliesHtml ? `<div class="space-y-2">${repliesHtml}</div>` : ''}
-
-            <form class="sc-fb-reply-form flex items-end gap-2 pt-2 border-t border-slate-100" data-feedback-id="${item.id}">
-              <textarea
-                rows="1"
-                required
-                maxlength="1000"
-                placeholder="この件について返信・追記する..."
-                class="sc-fb-reply-input flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none resize-y"
-              ></textarea>
-              <button type="submit"
-                class="shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs transition">
-                返信
-              </button>
-            </form>
-          </div>
+            <details class="pt-2 border-t border-slate-100 group">
+              <summary class="cursor-pointer list-none inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 hover:text-indigo-800 select-none">
+                <span>${replies.length > 0 ? `💬 やり取り・返信を開く（${replies.length}件）` : '💬 この件について返信・追記する'}</span>
+              </summary>
+              <div class="mt-2.5 space-y-2.5">
+                ${repliesHtml ? `<div class="space-y-2">${repliesHtml}</div>` : ''}
+                <form class="sc-fb-reply-form flex items-end gap-2" data-feedback-id="${item.id}">
+                  <textarea
+                    rows="1"
+                    required
+                    maxlength="1000"
+                    placeholder="この件について返信・追記する..."
+                    class="sc-fb-reply-input flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none resize-y"
+                  ></textarea>
+                  <button type="submit"
+                    class="shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs transition">
+                    返信
+                  </button>
+                </form>
+              </div>
+            </details>
         `;
       }).join('');
 
