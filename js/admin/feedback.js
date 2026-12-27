@@ -161,27 +161,28 @@ export function renderFeedbackList() {
           </button>
         </div>
 
-        <!-- スレッド返信履歴＆追記フォーム -->
-        <div class="pt-3 border-t border-slate-100 space-y-2.5">
-          <div class="text-[11px] font-extrabold text-slate-500">
-            🧵 スレッドのやり取り（${replies.length}件）
+        <!-- スレッド返信履歴＆追記フォーム（折りたたみ式） -->
+        <details class="pt-3 border-t border-slate-100">
+          <summary class="cursor-pointer list-none inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-700 hover:text-emerald-900 select-none">
+            <span>${replies.length > 0 ? `🧵 スレッドを開く（${replies.length}件）` : '🧵 スレッド返信を開く'}</span>
+          </summary>
+          <div class="mt-2.5 space-y-2.5">
+            ${threadHtml ? `<div class="space-y-2">${threadHtml}</div>` : `<p class="text-[11px] text-slate-400">まだ追加のやり取りはありません。</p>`}
+            <form class="admin-thread-reply-form flex flex-col sm:flex-row gap-2" data-feedback-id="${item.id}">
+              <textarea
+                rows="1"
+                required
+                maxlength="1000"
+                placeholder="スレッドに管理者として返信する..."
+                class="admin-thread-reply-input flex-1 rounded-xl border border-emerald-300 bg-emerald-50/30 px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none resize-y"
+              ></textarea>
+              <button type="submit"
+                class="shrink-0 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition">
+                🦉 スレッド返信を送信
+              </button>
+            </form>
           </div>
-          ${threadHtml ? `<div class="space-y-2">${threadHtml}</div>` : `<p class="text-[11px] text-slate-400">まだ追加のやり取りはありません。</p>`}
-          <form class="admin-thread-reply-form flex flex-col sm:flex-row gap-2" data-feedback-id="${item.id}">
-            <textarea
-              rows="1"
-              required
-              maxlength="1000"
-              placeholder="スレッドに管理者として返信する..."
-              class="admin-thread-reply-input flex-1 rounded-xl border border-emerald-300 bg-emerald-50/30 px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none resize-y"
-            ></textarea>
-            <button type="submit"
-              class="shrink-0 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition">
-              🦉 スレッド返信を送信
-            </button>
-          </form>
-        </div>
-      </article>
+        </details>
     `;
   }).join('');
 
