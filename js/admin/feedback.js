@@ -183,6 +183,7 @@ export function renderFeedbackList() {
             </form>
           </div>
         </details>
+      </article>
     `;
   }).join('');
 
