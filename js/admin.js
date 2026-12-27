@@ -70,10 +70,11 @@ async function loadAllData() {
   const listEl = document.getElementById('admin-feedback-list');
   if (listEl) listEl.innerHTML = `<div class="py-12 text-center text-sm text-slate-400">データを読み込み中...</div>`;
   try {
-    const [{ data: fbs, error: fbErr }, { data: votes }, { data: profs }] = await Promise.all([
+    const [{ data: fbs, error: fbErr }, { data: votes }, { data: profs }, { data: replies }] = await Promise.all([
       state.supabase.from('feedbacks').select('*').order('created_at', { ascending: false }),
       state.supabase.from('feedback_votes').select('feedback_id'),
-      state.supabase.from('profiles').select('*')
+      state.supabase.from('profiles').select('*'),
+      state.supabase.from('feedback_replies').select('*').order('created_at', { ascending: true })
     ]);
     if (fbErr) throw fbErr;
 
@@ -81,6 +82,15 @@ async function loadAllData() {
     state.voteCounts = {};
     (votes || []).forEach((v) => {
       state.voteCounts[v.feedback_id] = (state.voteCounts[v.feedback_id] || 0) + 1;
+    });
+
+    // スレッド返信を feedback_id ごとにグループ化
+    state.repliesByFeedback = {};
+    (replies || []).forEach((r) => {
+      if (!state.repliesByFeedback[r.feedback_id]) {
+        state.repliesByFeedback[r.feedback_id] = [];
+      }
+      state.repliesByFeedback[r.feedback_id].push(r);
     });
 
     state.profilesMap = {};
