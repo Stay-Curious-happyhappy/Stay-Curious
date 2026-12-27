@@ -2,6 +2,33 @@ import { state } from './state.js';
 import { escapeHtml, getLocalDateStr } from './utils.js';
 import { setDeckFeaturedStatus } from './featured.js';
 
+/**
+ * Supabaseの1,000件上限を回避して、直近14日間の学習ログを全件取得する
+ */
+async function fetchAllRecentLogs(sinceIso) {
+  const PAGE_SIZE = 1000;
+  let from = 0;
+  let allRows = [];
+
+  while (true) {
+    const { data, error } = await state.supabase
+      .from('learning_logs')
+      .select('user_id, reviewed_at, cards(deck_id)')
+      .gte('reviewed_at', sinceIso)
+      .order('reviewed_at', { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+
+    allRows = allRows.concat(data);
+    if (data.length < PAGE_SIZE) break;
+    from += PAGE_SIZE;
+  }
+
+  return allRows;
+}
+
 export async function loadServiceAnalytics() {
   const chartEl = document.getElementById('stat-svc-14d-chart');
   const topDecksEl = document.getElementById('stat-svc-top-decks');
@@ -14,14 +41,11 @@ export async function loadServiceAnalytics() {
 
     const [
       { count: totalLogsCount },
-      { data: recentLogs },
+      recentLogs,
       { data: allDecksMeta }
     ] = await Promise.all([
       state.supabase.from('learning_logs').select('*', { count: 'exact', head: true }),
-      state.supabase.from('learning_logs')
-        .select('user_id, reviewed_at, cards(deck_id)')
-        .gte('reviewed_at', since14.toISOString())
-        .limit(50000),
+      fetchAllRecentLogs(since14.toISOString()),
       state.supabase.from('decks').select('id, title, user_id, visibility, is_featured')
     ]);
 
