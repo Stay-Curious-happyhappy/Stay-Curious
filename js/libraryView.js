@@ -16,7 +16,7 @@ let cachedDeckLogTimes = {};
 
 // ライブラリ内の現在状態
 let currentLibraryTab = 'sets';       // 'sets' | 'folders' | 'classes'
-let currentSetFilter = 'mine';        // 'mine' | 'saved' | 'public' | 'featured'
+let currentSetFilter = 'all';         // 'all' | 'mine' | 'saved' | 'public' | 'featured'
 let currentSetSort = 'last_studied';  // 'last_studied' | 'likes' | 'created_or_edited' | 'name'
 
 const PAGE_SIZE = 24;
@@ -43,8 +43,29 @@ export function setCurrentSetSort(sortMode) {
   visibleSetLimit = PAGE_SIZE;
 }
 
+/**
+ * 作成済み・保存済み・学習履歴のあるセットを重複なしでまとめる
+ */
+function getAllMyAndStudiedDecks() {
+  const map = new Map();
+  // 1. 自分が作成したセット
+  cachedMyDecks.forEach(d => map.set(d.id, d));
+  // 2. 自分が保存したセット
+  cachedSavedDecks.forEach(d => {
+    if (!map.has(d.id)) map.set(d.id, d);
+  });
+  // 3. 学習したことがある全体公開・ピックアップセット
+  [...cachedPublicDecks, ...cachedFeaturedDecks].forEach(d => {
+    if (!map.has(d.id) && cachedDeckLogTimes[d.id]) {
+      map.set(d.id, d);
+    }
+  });
+  return [...map.values()];
+}
+
 function updateFilterCountBadges() {
   const counts = {
+    all: getAllMyAndStudiedDecks().length,
     mine: cachedMyDecks.length,
     saved: cachedSavedDecks.length,
     public: cachedPublicDecks.length,
@@ -115,7 +136,13 @@ export function renderLibrarySetsGrid() {
   let emptyText = '';
   let renderOpts = {};
 
-  if (currentSetFilter === 'mine') {
+  if (currentSetFilter === 'all') {
+    sourceList = getAllMyAndStudiedDecks();
+    emptyText = keyword
+      ? '検索条件に一致するセットが見つかりません。'
+      : 'まだセットがありません。「＋ 作成」から作るか、「全体公開」から学習・保存してみましょう。';
+    renderOpts = { autoDetectVariant: true };
+  } else if (currentSetFilter === 'mine') {
     sourceList = cachedMyDecks;
     emptyText = keyword
       ? '検索条件に一致するマイセットが見つかりません。'
@@ -162,7 +189,18 @@ export function renderLibrarySetsGrid() {
   }
 
   const visibleItems = sorted.slice(0, visibleSetLimit);
-  gridEl.innerHTML = visibleItems.map(d => renderDeckCardHtml(d, renderOpts)).join('');
+  const myIdSet = new Set(cachedMyDecks.map(d => d.id));
+  const savedIdSet = new Set(cachedSavedDecks.map(d => d.id));
+
+  gridEl.innerHTML = visibleItems.map(d => {
+    if (renderOpts.autoDetectVariant) {
+      const isMine = myIdSet.has(d.id) || (state.currentUser && d.user_id === state.currentUser.id);
+      const isSaved = !isMine && savedIdSet.has(d.id);
+      const isPublic = !isMine && !isSaved;
+      return renderDeckCardHtml(d, { isSaved, isPublic });
+    }
+    return renderDeckCardHtml(d, renderOpts);
+  }).join('');
 
   if (moreWrap && moreBtn) {
     const remain = sorted.length - visibleItems.length;
@@ -191,7 +229,7 @@ export function switchLibraryTab(tabName = 'sets', setFilterOverride = null) {
   document.querySelectorAll('.lib-pane').forEach(pane => {
     pane.classList.toggle('hidden', pane.id !== `lib-pane-${currentLibraryTab}`);
   });
-  if (setFilterOverride && ['mine', 'saved', 'public', 'featured'].includes(setFilterOverride)) {
+  if (setFilterOverride && ['all', 'mine', 'saved', 'public', 'featured'].includes(setFilterOverride)) {
     setLibrarySetFilter(setFilterOverride);
   } else if (currentLibraryTab === 'sets') {
     renderLibrarySetsGrid();
@@ -209,13 +247,15 @@ export function setLibrarySetFilter(filterMode) {
     const mode = btn.dataset.setFilter;
     const active = mode === currentSetFilter;
     if (active) {
-      const colorCls = mode === 'saved'
-        ? 'bg-amber-500 text-white shadow-2xs'
-        : mode === 'public'
-          ? 'bg-emerald-600 text-white shadow-2xs'
-          : mode === 'featured'
-            ? 'bg-rose-500 text-white shadow-2xs'
-            : 'bg-indigo-600 text-white shadow-2xs';
+      const colorCls = mode === 'all'
+        ? 'bg-slate-800 text-white shadow-2xs'
+        : mode === 'saved'
+          ? 'bg-amber-500 text-white shadow-2xs'
+          : mode === 'public'
+            ? 'bg-emerald-600 text-white shadow-2xs'
+            : mode === 'featured'
+              ? 'bg-rose-500 text-white shadow-2xs'
+              : 'bg-indigo-600 text-white shadow-2xs';
       btn.className = `lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-extrabold ${colorCls} transition inline-flex items-center gap-1.5`;
     } else {
       btn.className = 'lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition inline-flex items-center gap-1.5';
@@ -233,14 +273,14 @@ export async function loadDecks() {
     .order('created_at', { ascending: false });
   if (error) {
     const gridEl = document.getElementById('library-sets-grid');
-    if (gridEl && currentSetFilter === 'mine') {
+    if (gridEl && (currentSetFilter === 'mine' || currentSetFilter === 'all')) {
       gridEl.innerHTML = `<p class="text-rose-500 text-sm">読み込みエラー: ${escapeHtml(error.message)}</p>`;
     }
     return;
   }
   cachedMyDecks = decks || [];
   updateFilterCountBadges();
-  if (currentLibraryTab === 'sets' && currentSetFilter === 'mine') {
+  if (currentLibraryTab === 'sets' && (currentSetFilter === 'mine' || currentSetFilter === 'all')) {
     renderLibrarySetsGrid();
   }
 }
@@ -255,7 +295,7 @@ export async function loadSavedDecks() {
   cachedSavedDecks = (rows || []).map(r => r.decks).filter(Boolean);
   await fetchDisplayNames(cachedSavedDecks.map(d => d.user_id));
   updateFilterCountBadges();
-  if (currentLibraryTab === 'sets' && currentSetFilter === 'saved') {
+  if (currentLibraryTab === 'sets' && (currentSetFilter === 'saved' || currentSetFilter === 'all')) {
     renderLibrarySetsGrid();
   }
 }
@@ -288,7 +328,7 @@ export async function loadPublicDecks() {
   await fetchDisplayNames(creatorIds);
   renderHomeFeaturedSection(cachedFeaturedDecks);
   updateFilterCountBadges();
-  if (currentLibraryTab === 'sets' && (currentSetFilter === 'public' || currentSetFilter === 'featured')) {
+  if (currentLibraryTab === 'sets' && (currentSetFilter === 'public' || currentSetFilter === 'featured' || currentSetFilter === 'all')) {
     renderLibrarySetsGrid();
   }
 }
