@@ -1,7 +1,5 @@
-// ※既存の supabaseClient.js がある場合は、下の3行を差し替えて import してください
-const SUPABASE_URL = 'YOUR_SUPABASE_URL';
-const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// js/chat.js
+import { supabaseClient as supabase } from './config.js';
 
 const PAGE_SIZE = 30;
 const COOLDOWN_MS = 1000; // 連投防止: 1秒間隔
