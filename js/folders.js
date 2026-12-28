@@ -288,22 +288,9 @@ function getFilteredFolderCandidates() {
 }
 
 function renderFolderMultiSelectPicker() {
-  const selectEl = document.getElementById('folder-add-deck-select');
+  const pickerEl = document.getElementById('folder-multi-deck-picker');
   const addBtn = document.getElementById('folder-add-deck-btn');
-  if (!selectEl || !addBtn) return;
-
-  // 古いドロップダウンがCSS競合で表示されるのを確実に防ぐ
-  selectEl.classList.add('hidden');
-　selectEl.style.setProperty('display', 'none', 'important');
-
-  const wrapper = selectEl.parentElement;
-  let pickerEl = document.getElementById('folder-multi-deck-picker');
-  if (!pickerEl) {
-    pickerEl = document.createElement('div');
-    pickerEl.id = 'folder-multi-deck-picker';
-    pickerEl.className = 'w-full space-y-2.5';
-    wrapper.insertBefore(pickerEl, selectEl);
-  }
+  if (!pickerEl || !addBtn) return;
 
   if (!isFolderAddPickerOpen) {
     addBtn.classList.add('hidden');
