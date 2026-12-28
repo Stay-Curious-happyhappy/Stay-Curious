@@ -1,4 +1,3 @@
-// js/chat.js
 import { supabaseClient as supabase } from './config.js';
 
 const PAGE_SIZE = 30;
@@ -117,7 +116,7 @@ async function fetchProfiles(userIds) {
 
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, display_name, username, avatar_url')
+    .select('id, display_name, avatar_url')
     .in('id', missing);
 
   if (error) {
@@ -129,7 +128,7 @@ async function fetchProfiles(userIds) {
 
 function getDisplayName(userId) {
   const p = profileCache.get(userId);
-  return p?.display_name || p?.username || 'ユーザー';
+  return p?.display_name || 'ユーザー';
 }
 
 // ===== ルーム一覧読み込み（未読判定付き） =====
@@ -542,7 +541,7 @@ async function openGroupModal() {
 
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, display_name, username')
+    .select('id, display_name')
     .neq('id', currentUser.id)
     .order('display_name', { ascending: true })
     .limit(50);
@@ -558,7 +557,7 @@ async function openGroupModal() {
     label.className = 'flex items-center gap-2.5 px-3 py-2 hover:bg-slate-50 cursor-pointer text-xs';
     label.innerHTML = `
       <input type="checkbox" value="${p.id}" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
-      <span class="font-bold text-slate-700 truncate">${escapeHtml(p.display_name || p.username || 'ユーザー')}</span>
+      <span class="font-bold text-slate-700 truncate">${escapeHtml(p.display_name || 'ユーザー')}</span>
     `;
     el.groupMemberList.appendChild(label);
   });
