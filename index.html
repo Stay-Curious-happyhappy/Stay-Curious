@@ -1334,17 +1334,17 @@
         </div>
       </div>
       <div class="bg-white p-5 rounded-2xl shadow-2xs border border-slate-200/80 space-y-3">
-        <h3 class="text-sm font-extrabold text-slate-800">＋ 単語帳セットをこのフォルダに追加</h3>
-        <p class="text-xs text-slate-500">マイ単語帳や保存したライブラリのセットをまとめられます（元のライブラリ一覧にもそのまま残ります）。</p>
-        <div class="flex flex-wrap gap-2">
-          <select id="folder-add-deck-select" class="flex-1 min-w-[200px] border border-slate-300 rounded-xl p-2 text-xs bg-white">
-            <option value="">フォルダに追加するセットを選択...</option>
-          </select>
-          <button id="folder-add-deck-btn" type="button" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-5 py-2 rounded-xl transition">
-            フォルダに追加
-          </button>
-        </div>
-      </div>
+  <h3 class="text-sm font-extrabold text-slate-800">＋ 単語帳セットをこのフォルダに追加</h3>
+  <p class="text-xs text-slate-500">マイ単語帳や保存したライブラリのセットをまとめられます（元のライブラリ一覧にもそのまま残ります）。</p>
+  <div class="flex flex-wrap gap-2">
+    <select id="folder-add-deck-select" class="hidden" style="display: none !important;">
+      <option value="">フォルダに追加するセットを選択...</option>
+    </select>
+    <button id="folder-add-deck-btn" type="button" class="hidden bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-5 py-2 rounded-xl transition">
+      フォルダに追加
+    </button>
+  </div>
+</div>
       <div>
         <h3 class="text-base font-extrabold text-slate-800 mb-3">📚 フォルダ内のセット (<span id="folder-decks-count">0</span>セット)</h3>
         <div id="folder-decks-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
