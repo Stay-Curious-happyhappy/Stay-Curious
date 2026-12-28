@@ -329,6 +329,8 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
   const pinnedBoxEl = document.getElementById('creator-pinned-badges-box');
   const pinnedListEl = document.getElementById('creator-pinned-badges-list');
   const myActionsEl = document.getElementById('creator-my-actions');
+  const otherActionsEl = document.getElementById('creator-other-actions'); // ← 追加
+  const dmLinkEl = document.getElementById('creator-dm-link');             // ← 追加
   const badgesBoxEl = document.getElementById('creator-badges-box');
   const badgesListEl = document.getElementById('creator-badges-list');
 
@@ -345,6 +347,14 @@ export async function openCreatorPage(creatorId, skipPushState = false, isBackNa
 
   const isMe = state.currentUser && creatorId === state.currentUser.id;
   if (myActionsEl) myActionsEl.classList.toggle('hidden', !isMe);
+  if (otherActionsEl) {
+    // ログイン中 かつ 自分以外のプロフィール のときだけ表示
+    const showDmBtn = Boolean(state.currentUser && !isMe);
+    otherActionsEl.classList.toggle('hidden', !showDmBtn);
+    if (showDmBtn && dmLinkEl) {
+      dmLinkEl.href = `chat.html?dm=${encodeURIComponent(creatorId)}`;
+    }
+  }
 
   const { data: prof } = await supabaseClient
     .from('profiles')
