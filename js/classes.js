@@ -152,21 +152,11 @@ export async function openClassPage(classId, skipPushState = false, isBackNav = 
 }
 
 function renderClassMultiSelectPicker() {
-  const selectEl = document.getElementById('class-add-deck-select');
+  const pickerEl = document.getElementById('class-multi-deck-picker');
   const addBtn = document.getElementById('class-add-deck-btn');
-  if (!selectEl || !addBtn) return;
+  if (!pickerEl || !addBtn) return;
 
-  const wrapper = selectEl.parentElement;
-  selectEl.classList.add('hidden');
-　selectEl.style.setProperty('display', 'none', 'important');
-
-  let pickerEl = document.getElementById('class-multi-deck-picker');
-  if (!pickerEl) {
-    pickerEl = document.createElement('div');
-    pickerEl.id = 'class-multi-deck-picker';
-    pickerEl.className = 'w-full space-y-2.5';
-    wrapper.insertBefore(pickerEl, selectEl);
-  }
+  // ↓ このまま if (!isClassAddPickerOpen) { ... に続く
 
   if (!isClassAddPickerOpen) {
     addBtn.classList.add('hidden');
