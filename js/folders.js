@@ -216,6 +216,7 @@ function renderFolderMultiSelectPicker() {
   if (!selectEl || !addBtn) return;
   const wrapper = selectEl.parentElement;
   selectEl.classList.add('hidden');
+　selectEl.style.display = 'none';
   let pickerEl = document.getElementById('folder-multi-deck-picker');
   if (!pickerEl) {
     pickerEl = document.createElement('div');
