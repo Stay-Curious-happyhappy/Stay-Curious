@@ -511,44 +511,40 @@
       </div>
       
       <!-- [サブビュー B] 📚 統合ライブラリ（セット / フォルダ / クラス） -->
-      <div id="dash-subview-library" class="hidden space-y-6">
-        <div class="sc-card p-5 space-y-4">
-          <div class="flex flex-wrap justify-between items-center gap-3">
-            <div>
-              <h2 class="text-lg font-extrabold text-slate-900">📚 ライブラリ</h2>
-              <p class="text-xs text-slate-500 mt-0.5">セット・フォルダ・クラスをすべてここで管理・検索できます</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
-              <button type="button" id="open-merge-decks-modal-btn"
-                class="sc-btn-primary text-xs px-3.5 py-2 shrink-0">
-                🔀 複数セットを統合
-              </button>
-              <button type="button" id="open-qr-scanner-lib-btn"
-                class="sc-btn-secondary text-xs px-3.5 py-2 shrink-0 flex items-center gap-1">
-                <span>📷 QR読み取り</span>
-              </button>
-              <div class="w-full md:w-64">
-                <input type="text" id="library-search-input" placeholder="🔍 名前・教科書・説明で検索..."
-                  class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 md:py-2 text-base md:text-xs font-medium bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition">
-              </div>
-            </div>
-          </div>
-          <!-- メインタブ：セット / フォルダ / クラス -->
-          <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/60">
-            <button type="button" data-lib-tab="sets"
-              class="lib-main-tab py-2 px-3 rounded-lg text-xs md:text-sm font-extrabold bg-white text-slate-900 shadow-2xs transition">
-              🃏 セット
-            </button>
-            <button type="button" data-lib-tab="folders"
-              class="lib-main-tab py-2 px-3 rounded-lg text-xs md:text-sm font-bold text-slate-500 hover:text-slate-900 transition">
-              📁 フォルダ
-            </button>
-            <button type="button" data-lib-tab="classes"
-              class="lib-main-tab py-2 px-3 rounded-lg text-xs md:text-sm font-bold text-slate-500 hover:text-slate-900 transition">
-              🏫 クラス
-            </button>
-          </div>
+<div id="dash-subview-library" class="hidden space-y-6">
+  <div class="sc-card p-5 space-y-4">
+    <div class="flex flex-wrap justify-between items-center gap-3">
+      <div>
+        <h2 class="text-lg font-extrabold text-slate-900">📚 ライブラリ</h2>
+        <p class="text-xs text-slate-500 mt-0.5">セット・フォルダ・クラスをすべてここで管理・検索できます</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
+        <button type="button" id="open-qr-scanner-lib-btn"
+          class="sc-btn-secondary text-xs px-3.5 py-2 shrink-0 flex items-center gap-1">
+          <span>📷 QR読み取り</span>
+        </button>
+        <div class="w-full md:w-64">
+          <input type="text" id="library-search-input" placeholder="🔍 名前・教科書・説明で検索..."
+            class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 md:py-2 text-base md:text-xs font-medium bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition">
         </div>
+      </div>
+    </div>
+    <!-- メインタブ：セット / フォルダ / クラス -->
+    <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/60">
+      <button type="button" data-lib-tab="sets"
+        class="lib-main-tab py-2 px-3 rounded-lg text-xs md:text-sm font-extrabold bg-white text-slate-900 shadow-2xs transition">
+        🃏 セット
+      </button>
+      <button type="button" data-lib-tab="folders"
+        class="lib-main-tab py-2 px-3 rounded-lg text-xs md:text-sm font-bold text-slate-500 hover:text-slate-900 transition">
+        📁 フォルダ
+      </button>
+      <button type="button" data-lib-tab="classes"
+        class="lib-main-tab py-2 px-3 rounded-lg text-xs md:text-sm font-bold text-slate-500 hover:text-slate-900 transition">
+        🏫 クラス
+      </button>
+    </div>
+  </div>
         <!-- [ライブラリタブ 1] 🃏 セット -->
 <div id="lib-pane-sets" class="lib-pane space-y-4">
   <div class="sc-card p-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -574,14 +570,20 @@
         <span data-filter-count="featured" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 tabular-nums">0</span>
       </button>
     </div>
-    <div class="flex items-center gap-2 ml-auto">
-      <label for="lib-sets-sort" class="text-[11px] font-bold text-slate-500 shrink-0">並び順:</label>
-      <select id="lib-sets-sort" class="border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold bg-slate-50 text-slate-700 focus:outline-none focus:border-indigo-500">
-        <option value="last_studied">🕒 自分の最終学習日時</option>
-        <option value="likes">❤️ 高評価が多い順</option>
-        <option value="created_or_edited">📅 作成日（最終編集日）</option>
-        <option value="name">🔤 名前順</option>
-      </select>
+    <div class="flex flex-wrap items-center gap-2 ml-auto">
+      <button type="button" id="open-merge-decks-modal-btn"
+        class="sc-btn-primary text-xs px-3 py-1.5 rounded-xl shrink-0">
+        🔀 複数セットを統合
+      </button>
+      <div class="flex items-center gap-1.5">
+        <label for="lib-sets-sort" class="text-[11px] font-bold text-slate-500 shrink-0">並び順:</label>
+        <select id="lib-sets-sort" class="border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold bg-slate-50 text-slate-700 focus:outline-none focus:border-indigo-500">
+          <option value="last_studied">🕒 自分の最終学習日時</option>
+          <option value="likes">❤️ 高評価が多い順</option>
+          <option value="created_or_edited">📅 作成日（最終編集日）</option>
+          <option value="name">🔤 名前順</option>
+        </select>
+      </div>
     </div>
   </div>
   <div id="library-sets-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
