@@ -158,7 +158,7 @@ function renderClassMultiSelectPicker() {
 
   const wrapper = selectEl.parentElement;
   selectEl.classList.add('hidden');
-　selectEl.style.display = 'none';
+　selectEl.style.setProperty('display', 'none', 'important');
 
   let pickerEl = document.getElementById('class-multi-deck-picker');
   if (!pickerEl) {
