@@ -1289,7 +1289,9 @@
   <h3 class="text-sm font-extrabold text-slate-800">＋ 自分の単語帳をこのクラスに共有する</h3>
   <p class="text-xs text-slate-500">非公開設定のままの単語帳でも、クラスに追加するとメンバー全員が閲覧・学習できるようになります。</p>
   <div class="flex flex-wrap gap-2">
-    
+    <select id="class-add-deck-select" class="hidden" style="display: none !important;">
+      <option value="">追加するマイ単語帳を選択...</option>
+    </select>
     <button id="class-add-deck-btn" type="button" class="hidden bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-5 py-2 rounded-xl transition">
       クラスに追加
     </button>
