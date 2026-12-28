@@ -19,6 +19,9 @@ let currentLibraryTab = 'sets';       // 'sets' | 'folders' | 'classes'
 let currentSetFilter = 'mine';        // 'mine' | 'saved' | 'public' | 'featured'
 let currentSetSort = 'last_studied';  // 'last_studied' | 'likes' | 'created_or_edited' | 'name'
 
+const PAGE_SIZE = 24;
+let visibleSetLimit = PAGE_SIZE;
+
 export function setCachedDeckLogTimes(timesMap) {
   cachedDeckLogTimes = timesMap || {};
 }
@@ -37,6 +40,26 @@ export function getCurrentSetFilter() {
 
 export function setCurrentSetSort(sortMode) {
   currentSetSort = sortMode;
+  visibleSetLimit = PAGE_SIZE;
+}
+
+function updateFilterCountBadges() {
+  const counts = {
+    mine: cachedMyDecks.length,
+    saved: cachedSavedDecks.length,
+    public: cachedPublicDecks.length,
+    featured: cachedFeaturedDecks.length
+  };
+  document.querySelectorAll('[data-filter-count]').forEach(el => {
+    const key = el.dataset.filterCount;
+    if (key in counts) {
+      el.textContent = String(counts[key]);
+    }
+    const isActive = key === currentSetFilter;
+    el.className = isActive
+      ? 'text-[10px] px-1.5 py-0.5 rounded-full bg-white/20 text-white tabular-nums'
+      : 'text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 tabular-nums';
+  });
 }
 
 function renderDeckCardHtml(deck, options = {}) {
@@ -80,8 +103,13 @@ function sortDecksList(decks, sortMode) {
 }
 
 export function renderLibrarySetsGrid() {
+  updateFilterCountBadges();
+
   const gridEl = document.getElementById('library-sets-grid');
+  const moreWrap = document.getElementById('library-sets-more-wrap');
+  const moreBtn = document.getElementById('library-sets-more-btn');
   if (!gridEl) return;
+
   const keyword = (document.getElementById('library-search-input')?.value || '').trim().toLowerCase();
   let sourceList = [];
   let emptyText = '';
@@ -106,7 +134,6 @@ export function renderLibrarySetsGrid() {
       : '現在、運営ピックアップのセットはありません。';
     renderOpts = { isPublic: true, isFeatured: true, badgeLabel: '🌟 運営ピックアップ' };
   } else {
-    // 全体公開：運営ピックアップを混ぜず、全体公開セットのみをそのまま表示
     sourceList = [...cachedPublicDecks];
     emptyText = keyword
       ? '検索条件に一致する全体公開セットがありません。'
@@ -130,10 +157,26 @@ export function renderLibrarySetsGrid() {
 
   if (sorted.length === 0) {
     gridEl.innerHTML = `<p class="col-span-full text-slate-500 text-sm bg-white p-6 rounded-2xl border border-slate-200/80 text-center">${emptyText}</p>`;
+    if (moreWrap) moreWrap.classList.add('hidden');
     return;
   }
 
-  gridEl.innerHTML = sorted.map(d => renderDeckCardHtml(d, renderOpts)).join('');
+  const visibleItems = sorted.slice(0, visibleSetLimit);
+  gridEl.innerHTML = visibleItems.map(d => renderDeckCardHtml(d, renderOpts)).join('');
+
+  if (moreWrap && moreBtn) {
+    const remain = sorted.length - visibleItems.length;
+    if (remain > 0) {
+      moreWrap.classList.remove('hidden');
+      moreBtn.textContent = `もっと見る（残り ${remain} 件）`;
+      moreBtn.onclick = () => {
+        visibleSetLimit += PAGE_SIZE;
+        renderLibrarySetsGrid();
+      };
+    } else {
+      moreWrap.classList.add('hidden');
+    }
+  }
 }
 
 export function switchLibraryTab(tabName = 'sets', setFilterOverride = null) {
@@ -161,6 +204,7 @@ export function switchLibraryTab(tabName = 'sets', setFilterOverride = null) {
 
 export function setLibrarySetFilter(filterMode) {
   currentSetFilter = filterMode;
+  visibleSetLimit = PAGE_SIZE;
   document.querySelectorAll('.lib-set-filter-btn').forEach(btn => {
     const mode = btn.dataset.setFilter;
     const active = mode === currentSetFilter;
@@ -172,9 +216,9 @@ export function setLibrarySetFilter(filterMode) {
           : mode === 'featured'
             ? 'bg-rose-500 text-white shadow-2xs'
             : 'bg-indigo-600 text-white shadow-2xs';
-      btn.className = `lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-extrabold ${colorCls} transition`;
+      btn.className = `lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-extrabold ${colorCls} transition inline-flex items-center gap-1.5`;
     } else {
-      btn.className = 'lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition';
+      btn.className = 'lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition inline-flex items-center gap-1.5';
     }
   });
   renderLibrarySetsGrid();
@@ -195,6 +239,7 @@ export async function loadDecks() {
     return;
   }
   cachedMyDecks = decks || [];
+  updateFilterCountBadges();
   if (currentLibraryTab === 'sets' && currentSetFilter === 'mine') {
     renderLibrarySetsGrid();
   }
@@ -209,6 +254,7 @@ export async function loadSavedDecks() {
   if (error) return;
   cachedSavedDecks = (rows || []).map(r => r.decks).filter(Boolean);
   await fetchDisplayNames(cachedSavedDecks.map(d => d.user_id));
+  updateFilterCountBadges();
   if (currentLibraryTab === 'sets' && currentSetFilter === 'saved') {
     renderLibrarySetsGrid();
   }
@@ -241,6 +287,7 @@ export async function loadPublicDecks() {
   ];
   await fetchDisplayNames(creatorIds);
   renderHomeFeaturedSection(cachedFeaturedDecks);
+  updateFilterCountBadges();
   if (currentLibraryTab === 'sets' && (currentSetFilter === 'public' || currentSetFilter === 'featured')) {
     renderLibrarySetsGrid();
   }
