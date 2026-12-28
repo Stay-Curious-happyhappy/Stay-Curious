@@ -549,32 +549,47 @@
 <div id="lib-pane-sets" class="lib-pane space-y-4">
   <div class="sc-card p-3.5 flex flex-wrap items-center justify-between gap-3">
     <div class="flex flex-wrap items-center gap-1.5">
-  <button type="button" data-set-filter="all"
-    class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-extrabold bg-slate-800 text-white transition inline-flex items-center gap-1.5">
-    <span>✨ すべて</span>
-    <span data-filter-count="all" class="text-[10px] px-1.5 py-0.5 rounded-full bg-white/20 text-white tabular-nums">0</span>
-  </button>
-  <button type="button" data-set-filter="mine"
-    class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition inline-flex items-center gap-1.5">
-    <span>📝 作成済み</span>
-    <span data-filter-count="mine" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 tabular-nums">0</span>
-  </button>
-  <button type="button" data-set-filter="saved"
-    class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition inline-flex items-center gap-1.5">
-    <span>⭐ 保存済み</span>
-    <span data-filter-count="saved" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 tabular-nums">0</span>
-  </button>
-  <button type="button" data-set-filter="public"
-    class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition inline-flex items-center gap-1.5">
-    <span>🌐 全体公開</span>
-    <span data-filter-count="public" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 tabular-nums">0</span>
-  </button>
-  <button type="button" data-set-filter="featured"
-    class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition inline-flex items-center gap-1.5">
-    <span>🌟 ピックアップ</span>
-    <span data-filter-count="featured" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 tabular-nums">0</span>
-  </button>
-</div>
+      <button type="button" data-set-filter="all"
+        class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-extrabold bg-slate-800 text-white transition inline-flex items-center gap-1.5">
+        <span>✨ すべて</span>
+        <span data-filter-count="all" class="text-[10px] px-1.5 py-0.5 rounded-full bg-white/20 text-white tabular-nums">0</span>
+      </button>
+      <button type="button" data-set-filter="mine"
+        class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition inline-flex items-center gap-1.5">
+        <span>📝 作成済み</span>
+        <span data-filter-count="mine" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 tabular-nums">0</span>
+      </button>
+      <button type="button" data-set-filter="saved"
+        class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition inline-flex items-center gap-1.5">
+        <span>⭐ 保存済み</span>
+        <span data-filter-count="saved" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 tabular-nums">0</span>
+      </button>
+      <button type="button" data-set-filter="public"
+        class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition inline-flex items-center gap-1.5">
+        <span>🌐 全体公開</span>
+        <span data-filter-count="public" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 tabular-nums">0</span>
+      </button>
+      <button type="button" data-set-filter="featured"
+        class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition inline-flex items-center gap-1.5">
+        <span>🌟 ピックアップ</span>
+        <span data-filter-count="featured" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 tabular-nums">0</span>
+      </button>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 ml-auto">
+      <button type="button" id="open-merge-decks-modal-btn"
+        class="sc-btn-primary text-xs px-3 py-1.5 rounded-xl shrink-0">
+        🔀 複数セットを統合
+      </button>
+      <div class="flex items-center gap-1.5">
+        <label for="lib-sets-sort" class="text-[11px] font-bold text-slate-500 shrink-0">並び順:</label>
+        <select id="lib-sets-sort" class="border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold bg-slate-50 text-slate-700 focus:outline-none focus:border-indigo-500">
+          <option value="last_studied">🕒 自分の最終学習日時</option>
+          <option value="likes">❤️ 高評価が多い順</option>
+          <option value="created_or_edited">📅 作成日（最終編集日）</option>
+          <option value="name">🔤 名前順</option>
+        </select>
+      </div>
+    </div>
   </div>
   <div id="library-sets-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
   <div id="library-sets-more-wrap" class="hidden flex justify-center pt-1">
