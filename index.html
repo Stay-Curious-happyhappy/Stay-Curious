@@ -1286,17 +1286,17 @@
         </div>
       </div>
       <div class="bg-white p-5 rounded-2xl shadow-2xs border border-slate-200/80 space-y-3">
-        <h3 class="text-sm font-extrabold text-slate-800">＋ 自分の単語帳をこのクラスに共有する</h3>
-        <p class="text-xs text-slate-500">非公開設定のままの単語帳でも、クラスに追加するとメンバー全員が閲覧・学習できるようになります。</p>
-        <div class="flex flex-wrap gap-2">
-          <select id="class-add-deck-select" class="flex-1 min-w-[200px] border border-slate-300 rounded-xl p-2 text-xs bg-white">
-            <option value="">追加するマイ単語帳を選択...</option>
-          </select>
-          <button id="class-add-deck-btn" type="button" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-5 py-2 rounded-xl transition">
-            クラスに追加
-          </button>
-        </div>
-      </div>
+  <h3 class="text-sm font-extrabold text-slate-800">＋ 自分の単語帳をこのクラスに共有する</h3>
+  <p class="text-xs text-slate-500">非公開設定のままの単語帳でも、クラスに追加するとメンバー全員が閲覧・学習できるようになります。</p>
+  <div class="flex flex-wrap gap-2">
+    <select id="class-add-deck-select" class="hidden" style="display: none !important;">
+      <option value="">追加するマイ単語帳を選択...</option>
+    </select>
+    <button id="class-add-deck-btn" type="button" class="hidden bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-5 py-2 rounded-xl transition">
+      クラスに追加
+    </button>
+  </div>
+</div>
       <div>
         <h3 class="text-base font-extrabold text-slate-800 mb-3">📚 クラスの単語帳 (<span id="class-decks-count">0</span>セット)</h3>
         <div id="class-decks-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
