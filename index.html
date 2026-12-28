@@ -550,38 +550,48 @@
           </div>
         </div>
         <!-- [ライブラリタブ 1] 🃏 セット -->
-        <div id="lib-pane-sets" class="lib-pane space-y-4">
-          <div class="sc-card p-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <button type="button" data-set-filter="mine"
-                class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-extrabold bg-indigo-600 text-white transition">
-                📝 自分が作成したもの
-              </button>
-              <button type="button" data-set-filter="saved"
-                class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition">
-                ⭐ 自分が保存したもの
-              </button>
-              <button type="button" data-set-filter="public"
-                class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition">
-                🌐 全体公開
-              </button>
-              <button type="button" data-set-filter="featured"
-                class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition">
-                🌟 運営ピックアップ
-              </button>
-            </div>
-            <div class="flex items-center gap-2 ml-auto">
-              <label for="lib-sets-sort" class="text-[11px] font-bold text-slate-500 shrink-0">並び順:</label>
-              <select id="lib-sets-sort" class="border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold bg-slate-50 text-slate-700 focus:outline-none focus:border-indigo-500">
-                <option value="last_studied">🕒 自分の最終学習日時</option>
-                <option value="likes">❤️ 高評価が多い順</option>
-                <option value="created_or_edited">📅 作成日（最終編集日）</option>
-                <option value="name">🔤 名前順</option>
-              </select>
-            </div>
-          </div>
-          <div id="library-sets-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
-        </div>
+<div id="lib-pane-sets" class="lib-pane space-y-4">
+  <div class="sc-card p-3.5 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center gap-1.5">
+      <button type="button" data-set-filter="mine"
+        class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-extrabold bg-indigo-600 text-white transition inline-flex items-center gap-1.5">
+        <span>📝 自分が作成したもの</span>
+        <span data-filter-count="mine" class="text-[10px] px-1.5 py-0.5 rounded-full bg-white/20 tabular-nums">0</span>
+      </button>
+      <button type="button" data-set-filter="saved"
+        class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition inline-flex items-center gap-1.5">
+        <span>⭐ 自分が保存したもの</span>
+        <span data-filter-count="saved" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 tabular-nums">0</span>
+      </button>
+      <button type="button" data-set-filter="public"
+        class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition inline-flex items-center gap-1.5">
+        <span>🌐 全体公開</span>
+        <span data-filter-count="public" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 tabular-nums">0</span>
+      </button>
+      <button type="button" data-set-filter="featured"
+        class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition inline-flex items-center gap-1.5">
+        <span>🌟 運営ピックアップ</span>
+        <span data-filter-count="featured" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 tabular-nums">0</span>
+      </button>
+    </div>
+    <div class="flex items-center gap-2 ml-auto">
+      <label for="lib-sets-sort" class="text-[11px] font-bold text-slate-500 shrink-0">並び順:</label>
+      <select id="lib-sets-sort" class="border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold bg-slate-50 text-slate-700 focus:outline-none focus:border-indigo-500">
+        <option value="last_studied">🕒 自分の最終学習日時</option>
+        <option value="likes">❤️ 高評価が多い順</option>
+        <option value="created_or_edited">📅 作成日（最終編集日）</option>
+        <option value="name">🔤 名前順</option>
+      </select>
+    </div>
+  </div>
+  <div id="library-sets-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+  <div id="library-sets-more-wrap" class="hidden flex justify-center pt-1">
+    <button type="button" id="library-sets-more-btn"
+      class="px-5 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 text-xs font-extrabold text-slate-700 shadow-2xs transition">
+      もっと見る
+    </button>
+  </div>
+</div>
         <!-- [ライブラリタブ 2] 📁 フォルダ -->
         <div id="lib-pane-folders" class="lib-pane hidden space-y-4">
           <div class="sc-card p-3.5 flex flex-wrap items-center justify-between gap-3">
