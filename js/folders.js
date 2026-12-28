@@ -294,7 +294,7 @@ function renderFolderMultiSelectPicker() {
 
   // 古いドロップダウンがCSS競合で表示されるのを確実に防ぐ
   selectEl.classList.add('hidden');
-  selectEl.style.display = 'none';
+　selectEl.style.setProperty('display', 'none', 'important');
 
   const wrapper = selectEl.parentElement;
   let pickerEl = document.getElementById('folder-multi-deck-picker');
