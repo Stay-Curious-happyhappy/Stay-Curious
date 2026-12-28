@@ -92,7 +92,7 @@ export function renderLibraryClassesList() {
           }">
             ${cls.myRole === 'owner' ? '👑 管理者' : '🎓 メンバー'}
           </span>
-          <span class="text-[11px] font-mono text-slate-400">ID: ${escapeHtml(cls.invite_code)}</span>
+          ${cls.myRole === 'owner' ? `<span class="text-[11px] font-mono text-slate-400">コード管理可</span>` : ''}
         </div>
         <div class="space-y-1">
           <h3 class="sc-card-title text-[15px] font-extrabold truncate">${escapeHtml(cls.name)}</h3>
