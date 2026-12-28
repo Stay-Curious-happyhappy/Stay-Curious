@@ -594,6 +594,11 @@
 </div>
         <!-- [ライブラリタブ 2] 📁 フォルダ -->
         <div id="lib-pane-folders" class="lib-pane hidden space-y-4">
+          <form id="create-folder-form" class="sc-card p-4 grid grid-cols-1 md:grid-cols-3 gap-2.5" onsubmit="return false;">
+            <input type="text" id="new-folder-title" class="border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="新しいフォルダ名 (例: 2学期中間テスト範囲)">
+            <input type="text" id="new-folder-desc" class="border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="メモ・説明 (任意)">
+            <button id="create-folder-btn" type="button" class="bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white text-xs font-bold py-2 px-4 rounded-xl transition">＋ フォルダを作成</button>
+          </form>
           <div class="sc-card p-3.5 flex flex-wrap items-center justify-between gap-3">
             <span class="text-xs font-extrabold text-slate-800">📁 マイフォルダ一覧</span>
             <div class="flex items-center gap-2 ml-auto">
@@ -604,25 +609,11 @@
               </select>
             </div>
           </div>
-          <form id="create-folder-form" class="sc-card p-4 grid grid-cols-1 md:grid-cols-3 gap-2.5" onsubmit="return false;">
-            <input type="text" id="new-folder-title" class="border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="新しいフォルダ名 (例: 2学期中間テスト範囲)">
-            <input type="text" id="new-folder-desc" class="border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="メモ・説明 (任意)">
-            <button id="create-folder-btn" type="button" class="bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white text-xs font-bold py-2 px-4 rounded-xl transition">＋ フォルダを作成</button>
-          </form>
+          
           <div id="folders-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
         </div>
         <!-- [ライブラリタブ 3] 🏫 クラス -->
         <div id="lib-pane-classes" class="lib-pane hidden space-y-4">
-          <div class="sc-card p-3.5 flex flex-wrap items-center justify-between gap-3">
-            <span class="text-xs font-extrabold text-slate-800">🏫 参加中のクラス一覧</span>
-            <div class="flex items-center gap-2 ml-auto">
-              <label for="lib-classes-sort" class="text-[11px] font-bold text-slate-500 shrink-0">並び順:</label>
-              <select id="lib-classes-sort" class="border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold bg-slate-50 text-slate-700 focus:outline-none focus:border-indigo-500">
-                <option value="recent">🕒 最終順</option>
-                <option value="name">🔤 名前順</option>
-              </select>
-            </div>
-          </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <form id="create-class-form" class="sc-card p-5 space-y-3" onsubmit="return false;">
               <h3 class="text-sm font-extrabold text-slate-900">＋ 新しいクラスを作成</h3>
@@ -648,6 +639,17 @@
               </div>
             </form>
           </div>
+          <div class="sc-card p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <span class="text-xs font-extrabold text-slate-800">🏫 参加中のクラス一覧</span>
+            <div class="flex items-center gap-2 ml-auto">
+              <label for="lib-classes-sort" class="text-[11px] font-bold text-slate-500 shrink-0">並び順:</label>
+              <select id="lib-classes-sort" class="border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold bg-slate-50 text-slate-700 focus:outline-none focus:border-indigo-500">
+                <option value="recent">🕒 最終順</option>
+                <option value="name">🔤 名前順</option>
+              </select>
+            </div>
+          </div>
+          
           <div id="classes-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
         </div>
       </div>
