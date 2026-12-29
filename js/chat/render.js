@@ -26,42 +26,88 @@ function renderAvatarHtml(
   return `<div class="${size} rounded-full flex items-center justify-center ${textCls} font-extrabold shrink-0 ${fallbackCls}">${initial}</div>`;
 }
 
-export function renderRoomList(onSelectRoom) {
+export function renderRoomList(onSelectRoom, onSelectHome) {
   const q = el.roomSearch.value.trim().toLowerCase();
   const filtered = q
     ? state.allRooms.filter(r => r.displayName.toLowerCase().includes(q))
     : state.allRooms;
 
-  if (filtered.length === 0) {
-    el.roomList.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">ルームがありません</p>`;
-    return;
-  }
+  const isHomeActive = !state.activeRoom;
+  const unreadTotal = state.allRooms.filter(r => r.hasUnread).length;
+
+  const dmRooms = filtered.filter(r => r.type === 'dm');
+  const spaceRooms = filtered.filter(r => r.type !== 'dm');
 
   el.roomList.innerHTML = '';
-  filtered.forEach(room => {
+
+  // 1. ホームボタン
+  const homeBtn = document.createElement('button');
+  homeBtn.type = 'button';
+  homeBtn.className = `w-full text-left px-3 py-2 rounded-xl transition flex items-center gap-2.5 mb-3 ${
+    isHomeActive ? 'bg-indigo-50 text-indigo-700 font-extrabold ring-1 ring-indigo-200' : 'text-slate-700 hover:bg-slate-50 font-semibold'
+  }`;
+  homeBtn.innerHTML = `
+    <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs shrink-0 ${
+      isHomeActive ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'
+    }">🏠</span>
+    <span class="text-xs flex-1 truncate">ホーム</span>
+    ${unreadTotal > 0 ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-rose-500 text-white tabular-nums">${unreadTotal}</span>` : ''}
+  `;
+  homeBtn.addEventListener('click', () => {
+    if (typeof onSelectHome === 'function') onSelectHome();
+  });
+  el.roomList.appendChild(homeBtn);
+
+  // ルーム1行を作るヘルパー
+  const createRoomBtn = (room) => {
     const isActive = state.activeRoom?.id === room.id;
     const badge = getRoomBadge(room.type);
-    const preview = room.lastMsg ? room.lastMsg.body : 'まだメッセージはありません';
+    const avatarHtml = room.type === 'dm'
+      ? renderAvatarHtml(room.partnerId, room.displayName, { size: 'w-7 h-7', textCls: 'text-[10px]', fallbackCls: badge.cls })
+      : renderAvatarHtml(null, room.displayName, { size: 'w-7 h-7', textCls: 'text-[10px]', fallbackCls: badge.cls });
 
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `w-full text-left px-3 py-2.5 rounded-xl transition flex items-start gap-2.5 ${
+    btn.className = `w-full text-left px-2.5 py-1.5 rounded-xl transition flex items-center gap-2.5 ${
       isActive ? 'bg-indigo-50 ring-1 ring-indigo-200' : 'hover:bg-slate-50'
     }`;
-
     btn.innerHTML = `
-      <div class="flex-1 min-w-0">
-        <div class="flex items-center gap-1.5 mb-0.5">
-          <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${badge.cls} shrink-0">${badge.label}</span>
-          <span class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(room.displayName)}</span>
-          ${room.hasUnread ? '<span class="w-2 h-2 rounded-full bg-rose-500 shrink-0 ml-auto" title="未読"></span>' : ''}
-        </div>
-        <p class="text-[11px] text-slate-500 truncate">${escapeHtml(preview)}</p>
-      </div>
+      ${avatarHtml}
+      <span class="text-xs flex-1 truncate ${room.hasUnread ? 'font-extrabold text-slate-900' : 'font-medium text-slate-700'}">
+        ${escapeHtml(room.displayName)}
+      </span>
+      ${room.hasUnread ? '<span class="w-2 h-2 rounded-full bg-rose-500 shrink-0" title="未読"></span>' : ''}
     `;
     btn.addEventListener('click', () => onSelectRoom(room));
-    el.roomList.appendChild(btn);
-  });
+    return btn;
+  };
+
+  // セクションを作るヘルパー
+  const appendSection = (title, rooms, emptyText) => {
+    const sec = document.createElement('div');
+    sec.className = 'mb-3';
+    sec.innerHTML = `
+      <div class="px-2.5 pb-1 flex items-center justify-between">
+        <span class="text-[10px] font-extrabold tracking-wider text-slate-400">${title}</span>
+        <span class="text-[10px] text-slate-400">${rooms.length}</span>
+      </div>
+    `;
+    const listWrap = document.createElement('div');
+    listWrap.className = 'space-y-0.5';
+    if (rooms.length === 0) {
+      listWrap.innerHTML = `<p class="text-[11px] text-slate-400 px-2.5 py-1.5">${emptyText}</p>`;
+    } else {
+      rooms.forEach(r => listWrap.appendChild(createRoomBtn(r)));
+    }
+    sec.appendChild(listWrap);
+    el.roomList.appendChild(sec);
+  };
+
+  // 2. ダイレクトメッセージ
+  appendSection('ダイレクトメッセージ', dmRooms, q ? '一致するDMはありません' : 'DMはありません');
+
+  // 3. スペース（全体・クラス・グループ）
+  appendSection('スペース', spaceRooms, q ? '一致するスペースはありません' : 'スペースはありません');
 }
 
 export function renderPinnedBar(onJump) {
