@@ -22,7 +22,8 @@ import {
   leaveRoomApi,
   searchRoomMessagesApi,
   fetchReadByForMessage,
-  fetchThreadMessagesApi
+  fetchThreadMessagesApi,
+  fetchAllThreadsApi
 } from './chat/api.js';
 import { renderRoomList, renderAllMessages, renderHomeView, setRealtimeStatus, scrollToBottom } from './chat/render.js';
 import { showAlertModal } from './ui.js';
@@ -131,11 +132,17 @@ function showHomeView({ updateUrl = 'push' } = {}) {
   el.main.classList.remove('hidden');
   el.main.classList.add('flex');
   renderRoomList(openRoom, () => showHomeView({ updateUrl: 'push' }));
-  renderHomeView(openRoom);
-  if (updateUrl === 'push') updateUrlForRoom(null);
-  else if (updateUrl === 'replace') updateUrlForRoom(null, { replace: true });
-}
-
+  renderHomeView(openRoom, {
+    onSelectThread: async (thread) => {
+      const target = state.allRooms.find(r => r.id === thread.roomId);
+      if (!target) return;
+      await openRoom(target);
+      if (thread.rootMsg) {
+        openThreadPanel(thread.rootMsg);
+      }
+    },
+  });
+  
 // ===== 初期化 =====
 async function init() {
   const user = await getSessionUser();
@@ -346,6 +353,7 @@ async function loadRooms() {
   el.roomList.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">読み込み中...</p>`;
   try {
     state.allRooms = await fetchAllRooms();
+    state.allThreads = await fetchAllThreadsApi(state.allRooms.map(r => r.id));
     renderRoomList(openRoom, () => showHomeView({ updateUrl: 'push' }));
   } catch (err) {
     console.error(err);
