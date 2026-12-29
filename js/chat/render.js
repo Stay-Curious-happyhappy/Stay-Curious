@@ -498,16 +498,21 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
   return row;
 }
 
-export function renderHomeView(onSelectRoom, { onlyUnread = false, showThreads = false } = {}) {
+export function renderHomeView(onSelectRoom, { onlyUnread = false, onlyMention = false, showThreads = false } = {}) {
   const container = el.messagesContainer;
   if (!container) return;
 
   const list = state.allRooms
-    .filter(r => (onlyUnread ? r.hasUnread : true))
+    .filter(r => {
+      if (onlyMention && !r.hasMention) return false;
+      if (onlyUnread && !r.hasUnread) return false;
+      return true;
+    })
     .slice()
     .sort((a, b) => new Date(b.sortTime || 0) - new Date(a.sortTime || 0));
 
   const unreadCount = state.allRooms.filter(r => r.hasUnread).length;
+  const mentionCount = state.allRooms.filter(r => r.hasMention).length;
   const threadCount = (state.allThreads || []).length;
   const todayKey = getDateKey(new Date().toISOString());
   const todayRooms = list.filter(r => r.lastMsg && getDateKey(r.lastMsg.created_at) === todayKey);
@@ -524,7 +529,7 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false, showThreads =
     return `
       <button type="button" data-room-id="${room.id}"
         class="home-room-row w-full text-left px-4 py-2.5 flex items-center gap-3 transition hover:bg-slate-50 ${
-          room.hasUnread ? 'bg-sky-50/50' : ''
+          room.hasMention ? 'bg-amber-50/50' : room.hasUnread ? 'bg-sky-50/50' : ''
         }">
         ${avatarHtml}
         <div class="flex-1 min-w-0">
@@ -540,7 +545,11 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false, showThreads =
         </div>
         <div class="flex flex-col items-end gap-1 shrink-0">
           <span class="text-[10px] text-slate-400 tabular-nums">${timeLabel}</span>
-          ${room.hasUnread ? '<span class="w-2 h-2 rounded-full bg-sky-600"></span>' : ''}
+          ${room.hasMention
+            ? '<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-400 text-amber-950 leading-none">@</span>'
+            : room.hasUnread
+              ? '<span class="w-2 h-2 rounded-full bg-sky-600"></span>'
+              : ''}
         </div>
       </button>
     `;
@@ -569,7 +578,7 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false, showThreads =
           <h2 class="text-base font-extrabold text-slate-900">ホーム</h2>
           <p class="text-[11px] text-slate-500">未読や最近の会話をまとめて確認できます</p>
         </div>
-        <div class="flex items-center gap-1.5">
+        <div class="flex items-center gap-1.5 flex-wrap">
           <button id="home-unread-toggle" type="button"
             class="text-xs font-bold px-3 py-1.5 rounded-full border transition ${
               onlyUnread
@@ -577,6 +586,14 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false, showThreads =
                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
             }">
             未読のみ ${unreadCount > 0 ? `(${unreadCount})` : ''}
+          </button>
+          <button id="home-mention-toggle" type="button"
+            class="text-xs font-bold px-3 py-1.5 rounded-full border transition ${
+              onlyMention
+                ? 'bg-amber-200 text-amber-950 border-amber-300'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+            }">
+            @メンション ${mentionCount > 0 ? `(${mentionCount})` : ''}
           </button>
           <button id="home-thread-toggle" type="button"
             class="text-xs font-bold px-3 py-1.5 rounded-full border transition ${
@@ -590,7 +607,7 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false, showThreads =
       </div>
       ${list.length === 0
         ? `<div class="bg-white rounded-2xl border border-slate-200/80 py-12 text-center text-xs text-slate-400">
-             ${onlyUnread ? '未読の会話はありません 🎉' : '表示できる会話がありません'}
+             ${onlyMention ? 'メンションされた会話はありません' : onlyUnread ? '未読の会話はありません 🎉' : '表示できる会話がありません'}
            </div>`
         : `${renderSection('今日', todayRooms)}${renderSection('それ以前', earlierRooms)}`
       }
@@ -598,10 +615,13 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false, showThreads =
   `;
 
   container.querySelector('#home-unread-toggle').addEventListener('click', () => {
-    renderHomeView(onSelectRoom, { onlyUnread: !onlyUnread, showThreads });
+    renderHomeView(onSelectRoom, { onlyUnread: !onlyUnread, onlyMention, showThreads });
+  });
+  container.querySelector('#home-mention-toggle').addEventListener('click', () => {
+    renderHomeView(onSelectRoom, { onlyUnread, onlyMention: !onlyMention, showThreads });
   });
   container.querySelector('#home-thread-toggle').addEventListener('click', () => {
-    renderHomeView(onSelectRoom, { onlyUnread, showThreads: !showThreads });
+    renderHomeView(onSelectRoom, { onlyUnread, onlyMention, showThreads: !showThreads });
   });
   container.querySelectorAll('.home-room-row').forEach(btn => {
     btn.addEventListener('click', () => {
