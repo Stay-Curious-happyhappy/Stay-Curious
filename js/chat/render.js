@@ -207,14 +207,27 @@ document.addEventListener('click', (e) => {
 export function renderAllMessages(handlers) {
   renderPinnedBar(handlers.onJump);
   el.messagesContainer.innerHTML = '';
-  if (state.currentMessages.length === 0) {
+
+  // スレッド返信の件数マップを作成
+  const threadCountMap = new Map();
+  state.currentMessages.forEach((m) => {
+    if (m.thread_root_id) {
+      threadCountMap.set(m.thread_root_id, (threadCountMap.get(m.thread_root_id) || 0) + 1);
+    }
+  });
+
+  // メイン画面にはスレッド返信以外を表示
+  const mainMessages = state.currentMessages.filter(m => !m.thread_root_id);
+
+  if (mainMessages.length === 0) {
     el.messagesContainer.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">まだメッセージがありません。最初に話しかけてみましょう！</p>`;
     return;
   }
+
   const frag = document.createDocumentFragment();
   let lastDateKey = null;
   let lastMsg = null;
-  state.currentMessages.forEach((msg) => {
+  mainMessages.forEach((msg) => {
     const dateKey = getDateKey(msg.created_at);
     if (dateKey !== lastDateKey) {
       frag.appendChild(createDateSeparator(msg.created_at));
@@ -222,7 +235,8 @@ export function renderAllMessages(handlers) {
       lastMsg = null;
     }
     const isGrouped = isSameGroup(lastMsg, msg);
-    frag.appendChild(createMessageNode(msg, { isGrouped }, handlers));
+    const threadCount = threadCountMap.get(msg.id) || 0;
+    frag.appendChild(createMessageNode(msg, { isGrouped, threadCount }, handlers));
     lastMsg = msg;
   });
   el.messagesContainer.appendChild(frag);
@@ -247,7 +261,7 @@ function createDateSeparator(iso) {
   return wrap;
 }
 
-function createMessageNode(msg, { isGrouped = false }, handlers) {
+function createMessageNode(msg, { isGrouped = false, threadCount = 0 }, handlers) {
   const isMe = msg.user_id === state.currentUser.id;
   const senderName = isMe ? 'あなた' : getDisplayName(msg.user_id);
   const timeStr = formatTime(msg.created_at);
@@ -313,6 +327,7 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
     <div class="msg-action-bar pointer-events-none opacity-0 group-hover/bubble:opacity-100 group-hover/bubble:pointer-events-auto group-[.is-action-open]/bubble:opacity-100 group-[.is-action-open]/bubble:pointer-events-auto transition-opacity duration-150 absolute -top-7 ${isMe ? 'right-0' : 'left-0'} z-20 flex items-center gap-0.5 bg-white border border-slate-200 rounded-full px-1.5 py-0.5 shadow-md">
       ${QUICK_EMOJIS.map(em => `<button type="button" data-emoji="${em}" class="react-btn text-xs hover:scale-125 transition px-1" title="${em}">${em}</button>`).join('')}
       <button type="button" class="reply-btn text-[10px] font-bold text-slate-500 hover:text-sky-600 px-1.5 border-l border-slate-200">返信</button>
+      <button type="button" class="thread-btn text-[10px] font-bold text-slate-500 hover:text-indigo-600 px-1.5 border-l border-slate-200">スレッド</button>
       <div class="relative border-l border-slate-200 pl-0.5">
         <button type="button" class="more-btn text-[11px] font-extrabold text-slate-500 hover:text-slate-800 px-1.5 leading-none" title="その他">•••</button>
         <div class="more-menu hidden absolute ${isMe ? 'right-0' : 'left-0'} top-6 z-30 w-36 bg-white border border-slate-200 rounded-xl shadow-lg py-1 text-[11px] font-bold text-slate-700">
@@ -361,6 +376,12 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
       `</div>`;
   }
 
+  const threadSummaryHtml = threadCount > 0
+    ? `<button type="button" class="thread-btn mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 px-2.5 py-0.5 rounded-full transition">
+         💬 ${threadCount}件の返信
+       </button>`
+    : '';
+
   const avatarHtml = isMe
     ? ''
     : (isGrouped
@@ -386,6 +407,7 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
           <span class="text-[9px] text-slate-400 tabular-nums shrink-0 leading-none pb-0.5">${timeStr}${msg.updated_at ? ' 編' : ''}</span>
         </div>
         ${reactionsHtml}
+        ${threadSummaryHtml}
       </div>
     </div>
   `;
@@ -435,6 +457,17 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
   if (replyBtn) replyBtn.addEventListener('click', () => {
     bubbleWrap?.classList.remove('is-action-open');
     handlers.onReply(msg);
+  });
+
+  // スレッドボタン（アクションバー & 返信件数ピル）
+  row.querySelectorAll('.thread-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      bubbleWrap?.classList.remove('is-action-open');
+      if (typeof handlers.onOpenThread === 'function') {
+        handlers.onOpenThread(msg);
+      }
+    });
   });
 
   // ••• メニュー開閉
