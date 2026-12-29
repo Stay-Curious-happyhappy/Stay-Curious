@@ -19,7 +19,6 @@ function renderAvatarHtml(
   const avatarUrl = profile?.avatar_url;
   const attrs = clickable && userId ? `data-profile-uid="${escapeHtml(userId)}" role="button" tabindex="0" title="プロフィールを表示"` : '';
   const cursorCls = clickable && userId ? 'cursor-pointer hover:ring-2 hover:ring-sky-300 transition' : '';
-
   if (avatarUrl) {
     return `<img src="${escapeHtml(avatarUrl)}" alt="" ${attrs} class="${size} rounded-full object-cover shrink-0 border border-slate-200 bg-white ${cursorCls}" loading="lazy" />`;
   }
@@ -29,14 +28,12 @@ function renderAvatarHtml(
 
 // ===== ミニプロフィール・ポップアップ =====
 let profilePopupEl = null;
-
 function ensureProfilePopup() {
   if (profilePopupEl) return profilePopupEl;
   profilePopupEl = document.createElement('div');
   profilePopupEl.id = 'mini-profile-popup';
   profilePopupEl.className = 'hidden fixed z-50 w-64 bg-white rounded-2xl shadow-xl border border-slate-200/80 p-4 transition-opacity';
   document.body.appendChild(profilePopupEl);
-
   document.addEventListener('click', (e) => {
     if (!profilePopupEl || profilePopupEl.classList.contains('hidden')) return;
     if (!profilePopupEl.contains(e.target) && !e.target.closest('[data-profile-uid]')) {
@@ -66,14 +63,11 @@ function showMiniProfile(anchorEl, userId) {
         <p class="text-[11px] font-semibold text-sky-700 truncate">${escapeHtml(roleLabel)}</p>
       </div>
     </div>
-
     ${bio ? `<p class="text-xs text-slate-600 mb-3 line-clamp-3 leading-relaxed bg-slate-50 rounded-xl px-2.5 py-2">${escapeHtml(bio)}</p>` : ''}
-
     <div class="space-y-1 mb-3 text-[11px] text-slate-500">
       ${classLabel ? `<div class="flex items-center gap-1.5"><span class="text-slate-400">クラス:</span><span class="font-bold text-slate-700">${escapeHtml(classLabel)}</span></div>` : ''}
       ${joinedStr ? `<div class="flex items-center gap-1.5"><span class="text-slate-400">参加日:</span><span class="font-semibold text-slate-700">${escapeHtml(joinedStr)}</span></div>` : ''}
     </div>
-
     <div class="flex flex-col gap-1.5">
       ${isMe ? '' : `
         <a href="chat.html?dm=${encodeURIComponent(userId)}"
@@ -89,7 +83,6 @@ function showMiniProfile(anchorEl, userId) {
   `;
 
   popup.classList.remove('hidden');
-
   const rect = anchorEl.getBoundingClientRect();
   const popupWidth = 256;
   let left = rect.right + 8;
@@ -108,10 +101,8 @@ export function renderRoomList(onSelectRoom, onSelectHome) {
   const filtered = q
     ? state.allRooms.filter(r => r.displayName.toLowerCase().includes(q))
     : state.allRooms;
-
   const isHomeActive = !state.activeRoom;
   const unreadTotal = state.allRooms.filter(r => r.hasUnread).length;
-
   const dmRooms = filtered.filter(r => r.type === 'dm');
   const spaceRooms = filtered.filter(r => r.type !== 'dm');
 
@@ -212,16 +203,13 @@ document.addEventListener('click', (e) => {
 export function renderAllMessages(handlers) {
   renderPinnedBar(handlers.onJump);
   el.messagesContainer.innerHTML = '';
-
   if (state.currentMessages.length === 0) {
     el.messagesContainer.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">まだメッセージがありません。最初に話しかけてみましょう！</p>`;
     return;
   }
-
   const frag = document.createDocumentFragment();
   let lastDateKey = null;
   let lastMsg = null;
-
   state.currentMessages.forEach((msg) => {
     const dateKey = getDateKey(msg.created_at);
     if (dateKey !== lastDateKey) {
@@ -229,12 +217,10 @@ export function renderAllMessages(handlers) {
       lastDateKey = dateKey;
       lastMsg = null;
     }
-
     const isGrouped = isSameGroup(lastMsg, msg);
     frag.appendChild(createMessageNode(msg, { isGrouped }, handlers));
     lastMsg = msg;
   });
-
   el.messagesContainer.appendChild(frag);
 }
 
@@ -421,6 +407,7 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
       handlers.onToggleReaction(msg.id, btn.dataset.emoji);
     });
   });
+
   const replyBtn = row.querySelector('.reply-btn');
   if (replyBtn) replyBtn.addEventListener('click', () => {
     bubbleWrap?.classList.remove('is-action-open');
@@ -433,7 +420,6 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
   if (moreBtn && moreMenu) {
     moreBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      // 他に開いているメニューがあれば閉じる
       document.querySelectorAll('.more-menu').forEach(m => {
         if (m !== moreMenu) m.classList.add('hidden');
       });
@@ -466,9 +452,6 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
       bubbleWrap?.classList.remove('is-action-open');
       if (typeof handlers.onShowReadInfo === 'function') {
         handlers.onShowReadInfo(msg);
-      } else {
-        console.warn('onShowReadInfo が handlers に渡されていません');
-        alert('既読確認のハンドラーが未接続です（chat.js の messageHandlers を確認してください）');
       }
     });
   }
@@ -479,10 +462,8 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
   if (isMe) {
     const pinBtn = row.querySelector('.pin-btn');
     if (pinBtn) pinBtn.addEventListener('click', () => handlers.onTogglePin(msg));
-
     const editBtn = row.querySelector('.edit-btn');
     if (editBtn) editBtn.addEventListener('click', () => handlers.onStartEdit(msg.id));
-
     const delBtn = row.querySelector('.delete-msg-btn');
     if (delBtn) delBtn.addEventListener('click', () => handlers.onDelete(msg.id));
   }
@@ -510,7 +491,6 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false, showThreads =
   const unreadCount = state.allRooms.filter(r => r.hasUnread).length;
   const threadCount = (state.allThreads || []).length;
   const todayKey = getDateKey(new Date().toISOString());
-
   const todayRooms = list.filter(r => r.lastMsg && getDateKey(r.lastMsg.created_at) === todayKey);
   const earlierRooms = list.filter(r => !r.lastMsg || getDateKey(r.lastMsg.created_at) !== todayKey);
 
@@ -604,7 +584,6 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false, showThreads =
   container.querySelector('#home-thread-toggle').addEventListener('click', () => {
     renderHomeView(onSelectRoom, { onlyUnread, showThreads: !showThreads });
   });
-
   container.querySelectorAll('.home-room-row').forEach(btn => {
     btn.addEventListener('click', () => {
       const target = state.allRooms.find(r => r.id === btn.dataset.roomId);
