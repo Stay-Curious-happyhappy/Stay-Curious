@@ -145,7 +145,11 @@ export function renderRoomList(onSelectRoom, onSelectHome) {
       <span class="text-xs flex-1 truncate ${room.hasUnread ? 'font-extrabold text-slate-900' : ''}">
         ${escapeHtml(room.displayName)}
       </span>
-      ${room.hasUnread ? '<span class="w-2 h-2 rounded-full bg-rose-500 shrink-0" title="未読"></span>' : ''}
+      ${room.hasMention
+        ? '<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-400 text-amber-950 shrink-0 leading-none" title="メンションあり">@</span>'
+        : room.hasUnread
+          ? '<span class="w-2 h-2 rounded-full bg-rose-500 shrink-0" title="未読"></span>'
+          : ''}
     `;
     btn.addEventListener('click', () => onSelectRoom(room));
     return btn;
