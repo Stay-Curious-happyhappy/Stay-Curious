@@ -51,17 +51,29 @@ function showMiniProfile(anchorEl, userId) {
   const profile = state.profileCache.get(userId) || {};
   const name = profile.display_name || getDisplayName(userId) || 'ユーザー';
   const bio = profile.bio || profile.status_message || '';
+  const roleLabel = userId === state.currentUser?.id ? 'あなた' : (profile.role || 'StayCurious メンバー');
+  const classLabel = profile.class_name || profile.grade || '';
+  const joinedStr = profile.created_at
+    ? new Date(profile.created_at).toLocaleDateString('ja-JP', { year: 'numeric', month: 'short', day: 'numeric' })
+    : '';
   const isMe = userId === state.currentUser?.id;
 
   popup.innerHTML = `
     <div class="flex items-center gap-3 mb-3">
-      ${renderAvatarHtml(userId, name, { size: 'w-12 h-12', textCls: 'text-base', fallbackCls: 'bg-sky-100 text-sky-700' })}
+      ${renderAvatarHtml(userId, name, { size: 'w-14 h-14', textCls: 'text-lg', fallbackCls: 'bg-sky-100 text-sky-700' })}
       <div class="min-w-0 flex-1">
         <p class="text-sm font-extrabold text-slate-900 truncate">${escapeHtml(name)}</p>
-        <p class="text-[11px] text-slate-500">${isMe ? 'あなた' : 'StayCurious メンバー'}</p>
+        <p class="text-[11px] font-semibold text-sky-700 truncate">${escapeHtml(roleLabel)}</p>
       </div>
     </div>
-    ${bio ? `<p class="text-xs text-slate-600 mb-3 line-clamp-3 leading-relaxed">${escapeHtml(bio)}</p>` : ''}
+
+    ${bio ? `<p class="text-xs text-slate-600 mb-3 line-clamp-3 leading-relaxed bg-slate-50 rounded-xl px-2.5 py-2">${escapeHtml(bio)}</p>` : ''}
+
+    <div class="space-y-1 mb-3 text-[11px] text-slate-500">
+      ${classLabel ? `<div class="flex items-center gap-1.5"><span class="text-slate-400">クラス:</span><span class="font-bold text-slate-700">${escapeHtml(classLabel)}</span></div>` : ''}
+      ${joinedStr ? `<div class="flex items-center gap-1.5"><span class="text-slate-400">参加日:</span><span class="font-semibold text-slate-700">${escapeHtml(joinedStr)}</span></div>` : ''}
+    </div>
+
     <div class="flex flex-col gap-1.5">
       ${isMe ? '' : `
         <a href="chat.html?dm=${encodeURIComponent(userId)}"
@@ -84,7 +96,7 @@ function showMiniProfile(anchorEl, userId) {
   if (left + popupWidth > window.innerWidth - 12) {
     left = Math.max(12, rect.left - popupWidth - 8);
   }
-  let top = Math.min(rect.top, window.innerHeight - 220);
+  let top = Math.min(rect.top, window.innerHeight - 280);
   top = Math.max(12, top);
   popup.style.left = `${left}px`;
   popup.style.top = `${top}px`;
@@ -292,9 +304,29 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
     <div class="msg-action-bar pointer-events-none opacity-0 group-hover/bubble:opacity-100 group-hover/bubble:pointer-events-auto group-[.is-action-open]/bubble:opacity-100 group-[.is-action-open]/bubble:pointer-events-auto transition-opacity duration-150 absolute -top-7 ${isMe ? 'right-0' : 'left-0'} z-20 flex items-center gap-0.5 bg-white border border-slate-200 rounded-full px-1.5 py-0.5 shadow-md">
       ${QUICK_EMOJIS.map(em => `<button type="button" data-emoji="${em}" class="react-btn text-xs hover:scale-125 transition px-1" title="${em}">${em}</button>`).join('')}
       <button type="button" class="reply-btn text-[10px] font-bold text-slate-500 hover:text-sky-600 px-1.5 border-l border-slate-200">返信</button>
-      ${isMe ? `<button type="button" class="pin-btn text-[10px] font-bold text-slate-500 hover:text-amber-600 px-1">${msg.is_pinned ? '解除' : 'ピン'}</button>` : ''}
-      ${isMe ? `<button type="button" class="edit-btn text-[10px] font-bold text-slate-500 hover:text-sky-600 px-1">編集</button>` : ''}
-      ${isMe ? `<button type="button" class="delete-msg-btn text-[10px] font-bold text-slate-500 hover:text-rose-500 px-1">削除</button>` : ''}
+      <div class="relative border-l border-slate-200 pl-0.5">
+        <button type="button" class="more-btn text-[11px] font-extrabold text-slate-500 hover:text-slate-800 px-1.5 leading-none" title="その他">•••</button>
+        <div class="more-menu hidden absolute ${isMe ? 'right-0' : 'left-0'} top-6 z-30 w-36 bg-white border border-slate-200 rounded-xl shadow-lg py-1 text-[11px] font-bold text-slate-700">
+          <button type="button" class="read-info-btn w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2">
+            <span>👁</span><span>既読を確認</span>
+          </button>
+          <button type="button" class="copy-btn w-full text-left px-3 py-1.5 hover:bg-slate-50 flex items-center gap-2">
+            <span>📋</span><span>コピー</span>
+          </button>
+          ${isMe ? `
+            <div class="my-1 border-t border-slate-100"></div>
+            <button type="button" class="pin-btn w-full text-left px-3 py-1.5 hover:bg-amber-50 text-amber-700 flex items-center gap-2">
+              <span>📌</span><span>${msg.is_pinned ? 'ピン解除' : 'ピン留め'}</span>
+            </button>
+            <button type="button" class="edit-btn w-full text-left px-3 py-1.5 hover:bg-sky-50 text-sky-700 flex items-center gap-2">
+              <span>✏️</span><span>編集</span>
+            </button>
+            <button type="button" class="delete-msg-btn w-full text-left px-3 py-1.5 hover:bg-rose-50 text-rose-600 flex items-center gap-2">
+              <span>🗑</span><span>削除</span>
+            </button>
+          ` : ''}
+        </div>
+      </div>
     </div>
   `;
 
