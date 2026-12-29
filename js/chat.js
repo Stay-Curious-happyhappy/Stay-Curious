@@ -21,6 +21,7 @@ import {
   addRoomMembersApi,
   leaveRoomApi,
   searchRoomMessagesApi,
+  fetchReadByForMessage
 } from './chat/api.js';
 import { renderRoomList, renderAllMessages, renderHomeView, setRealtimeStatus, scrollToBottom } from './chat/render.js';
 
@@ -36,6 +37,7 @@ const messageHandlers = {
   onReply: startReply,
   onToggleReaction: toggleReaction,
   onTogglePin: togglePin,
+  onShowReadInfo: showReadInfo,
   onStartEdit: (msgId) => {
     state.editingMessageId = msgId;
     rerenderMessages();
