@@ -59,7 +59,6 @@ function updateUrlForRoom(room, { replace = false } = {}) {
   url.searchParams.delete('dm');
   url.searchParams.delete('space');
   url.searchParams.delete('room');
-
   if (!room) {
     url.searchParams.set('view', 'home');
   } else if (room.type === 'dm') {
@@ -67,7 +66,6 @@ function updateUrlForRoom(room, { replace = false } = {}) {
   } else {
     url.searchParams.set('space', room.id);
   }
-
   if (replace) {
     history.replaceState({ roomId: room?.id || null }, '', url);
   } else {
@@ -115,26 +113,21 @@ function showHomeView({ updateUrl = 'push' } = {}) {
   state.reactionsMap.clear();
   clearReply();
   state.editingMessageId = null;
-
   el.pinnedBar.classList.add('hidden');
   searchBar.classList.add('hidden');
   searchToggleBtn.classList.add('hidden');
   membersBtn.classList.add('hidden');
   el.loadMoreWrap.classList.add('hidden');
-
   el.activeName.textContent = 'ホーム';
   el.activeMeta.textContent = '未読・最近の会話';
   el.input.disabled = true;
   el.sendBtn.disabled = true;
   el.form.classList.add('hidden');
-
   el.sidebar.classList.remove('hidden');
   el.main.classList.remove('hidden');
   el.main.classList.add('flex');
-
   renderRoomList(openRoom, () => showHomeView({ updateUrl: 'push' }));
   renderHomeView(openRoom);
-
   if (updateUrl === 'push') updateUrlForRoom(null);
   else if (updateUrl === 'replace') updateUrlForRoom(null, { replace: true });
 }
@@ -148,21 +141,18 @@ async function init() {
     return;
   }
   state.currentUser = user;
-
   setupDynamicBars();
   setupPhase4UI();
   bindEvents();
-
+  setupNewChatModal();
   await loadRooms();
   subscribeGlobalNotifications();
-
   await applyRouteFromUrl({ replace: true });
 
   // ブラウザの「戻る / 進む」ボタン対応
   window.addEventListener('popstate', () => {
     applyRouteFromUrl({ replace: false });
   });
-
   window.addEventListener('beforeunload', () => {
     cleanupChannel();
     if (globalRoomChannel) {
@@ -218,8 +208,8 @@ function setupPhase4UI() {
     <div id="room-msg-search-results" class="hidden mt-2 max-h-44 overflow-y-auto divide-y divide-slate-100 bg-white border border-slate-200 rounded-lg"></div>
   `;
   el.pinnedBar.parentNode.insertBefore(searchBar, el.pinnedBar);
-
   searchResults = searchBar.querySelector('#room-msg-search-results');
+
   const searchInput = searchBar.querySelector('#room-msg-search-input');
   searchBar.querySelector('#room-msg-search-btn').addEventListener('click', runMessageSearch);
   searchBar.querySelector('#room-msg-search-close').addEventListener('click', toggleSearchBar);
@@ -256,7 +246,6 @@ function setupPhase4UI() {
     </div>
   `;
   document.body.appendChild(memberModal);
-
   memberModal.querySelector('#close-member-modal-btn').addEventListener('click', () => memberModal.classList.add('hidden'));
   memberModal.querySelector('#confirm-invite-btn').addEventListener('click', handleInviteMembers);
   memberModal.querySelector('#leave-room-btn').addEventListener('click', handleLeaveRoom);
@@ -304,7 +293,6 @@ function bindEvents() {
   });
 
   el.form.addEventListener('submit', handleSendMessage);
-
   el.openGroupBtn.addEventListener('click', openGroupModal);
   el.closeGroupBtn.addEventListener('click', closeGroupModal);
   el.cancelGroupBtn.addEventListener('click', closeGroupModal);
@@ -369,7 +357,6 @@ async function openOrCreateDm(targetUserId) {
 async function openRoom(room, { updateUrl = 'push' } = {}) {
   if (updateUrl === 'push') updateUrlForRoom(room);
   else if (updateUrl === 'replace') updateUrlForRoom(room, { replace: true });
-
   cleanupChannel();
   state.activeRoom = room;
   state.currentMessages = [];
@@ -398,7 +385,6 @@ async function openRoom(room, { updateUrl = 'push' } = {}) {
   el.input.disabled = false;
   el.sendBtn.disabled = false;
   el.form.classList.remove('hidden');
-
   room.hasUnread = false;
   renderRoomList(openRoom, () => showHomeView({ updateUrl: 'push' }));
   markRoomRead(room.id);
@@ -424,10 +410,8 @@ async function runMessageSearch() {
   if (!state.activeRoom) return;
   const keyword = searchBar.querySelector('#room-msg-search-input').value.trim();
   if (!keyword) return;
-
   searchResults.classList.remove('hidden');
   searchResults.innerHTML = `<p class="text-xs text-slate-400 text-center py-3">検索中...</p>`;
-
   try {
     const hits = await searchRoomMessagesApi(state.activeRoom.id, keyword);
     if (hits.length === 0) {
@@ -503,7 +487,6 @@ async function handleInviteMembers() {
   if (!state.activeRoom) return;
   const checked = [...memberModal.querySelectorAll('#invite-members-list input[type="checkbox"]:checked')].map(i => i.value);
   if (checked.length === 0) return;
-
   const btn = memberModal.querySelector('#confirm-invite-btn');
   btn.disabled = true;
   try {
@@ -583,7 +566,6 @@ async function handleSendMessage(e) {
     showCooldownNotice();
     return;
   }
-
   el.sendBtn.disabled = true;
   try {
     await sendMessageApi({
@@ -798,7 +780,6 @@ async function openGroupModal() {
   el.groupModal.classList.remove('hidden');
   el.groupNameInput.value = '';
   el.groupMemberList.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">ユーザーを読み込み中...</p>`;
-
   try {
     const data = await fetchCandidateProfiles();
     if (data.length === 0) {
@@ -830,7 +811,6 @@ async function handleCreateGroup(e) {
   const name = el.groupNameInput.value.trim();
   const checkedIds = [...el.groupMemberList.querySelectorAll('input[type="checkbox"]:checked')].map(i => i.value);
   if (!name) return;
-
   el.submitGroupBtn.disabled = true;
   try {
     const roomId = await createGroupRoomApi(name, checkedIds);
@@ -875,59 +855,54 @@ function setupNewChatModal() {
     }
   };
 
-  const renderDmUserList = () => {
+  const renderDmUserList = async () => {
     if (!dmUserList) return;
-    const myId = state.currentUser?.id;
-    // profileCache に入っている自分以外のユーザーを一覧化
-    const users = [...state.profileCache.entries()]
-      .filter(([uid]) => uid && uid !== myId)
-      .map(([uid, p]) => ({
-        id: uid,
-        name: p?.display_name || 'ユーザー',
-        avatar_url: p?.avatar_url || null,
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+    dmUserList.innerHTML = `<p class="text-[11px] text-slate-400 text-center py-6">読み込み中...</p>`;
+    try {
+      const users = await fetchCandidateProfiles();
+      if (!users || users.length === 0) {
+        dmUserList.innerHTML = `<p class="text-[11px] text-slate-400 text-center py-6">表示できるユーザーがいません</p>`;
+        return;
+      }
 
-    if (users.length === 0) {
-      dmUserList.innerHTML = `<p class="text-[11px] text-slate-400 text-center py-6">表示できるユーザーがいません</p>`;
-      return;
-    }
+      dmUserList.innerHTML = users.map(u => {
+        const name = u.display_name || 'ユーザー';
+        const initial = Array.from(name.trim())[0] || '?';
+        const avatar = u.avatar_url
+          ? `<img src="${escapeHtml(u.avatar_url)}" alt="" class="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0" />`
+          : `<div class="w-8 h-8 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center text-xs font-extrabold shrink-0">${escapeHtml(initial)}</div>`;
 
-    dmUserList.innerHTML = users.map(u => {
-      const initial = Array.from(u.name.trim())[0] || '?';
-      const avatar = u.avatar_url
-        ? `<img src="${u.avatar_url}" alt="" class="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0" />`
-        : `<div class="w-8 h-8 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center text-xs font-extrabold shrink-0">${initial}</div>`;
+        return `
+          <button type="button" data-dm-uid="${escapeHtml(u.id)}"
+            class="dm-pick-btn w-full text-left px-3.5 py-2.5 flex items-center gap-3 hover:bg-slate-50 transition">
+            ${avatar}
+            <span class="text-xs font-bold text-slate-800 truncate flex-1">${escapeHtml(name)}</span>
+            <span class="text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-full">DM</span>
+          </button>
+        `;
+      }).join('');
 
-      return `
-        <button type="button" data-dm-uid="${u.id}"
-          class="dm-pick-btn w-full text-left px-3.5 py-2.5 flex items-center gap-3 hover:bg-slate-50 transition">
-          ${avatar}
-          <span class="text-xs font-bold text-slate-800 truncate flex-1">${u.name}</span>
-          <span class="text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-full">DM</span>
-        </button>
-      `;
-    }).join('');
-
-    dmUserList.querySelectorAll('.dm-pick-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const uid = btn.dataset.dmUid;
-        // 既存のDMルームがあればそのまま開く、なければ ?dm= で遷移して作成/表示
-        const existing = state.allRooms.find(r => r.type === 'dm' && r.partnerId === uid);
-        el.groupModal?.classList.add('hidden');
-        if (existing) {
-          openRoom(existing);
-        } else {
-          window.location.href = `chat.html?dm=${encodeURIComponent(uid)}`;
-        }
+      dmUserList.querySelectorAll('.dm-pick-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const uid = btn.dataset.dmUid;
+          const existing = state.allRooms.find(r => r.type === 'dm' && r.partnerId === uid);
+          el.groupModal?.classList.add('hidden');
+          if (existing) {
+            openRoom(existing);
+          } else {
+            openOrCreateDm(uid);
+          }
+        });
       });
-    });
+    } catch (err) {
+      console.error(err);
+      dmUserList.innerHTML = `<p class="text-[11px] text-rose-500 text-center py-6">ユーザーの取得に失敗しました</p>`;
+    }
   };
 
   tabDm.addEventListener('click', () => switchTab('dm'));
   tabSpace.addEventListener('click', () => switchTab('space'));
 
-  // モーダルを開いたときに毎回DM一覧を最新化して初期タブを DM にする
   if (openBtn) {
     openBtn.addEventListener('click', () => switchTab('dm'));
   }
