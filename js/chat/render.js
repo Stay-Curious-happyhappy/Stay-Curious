@@ -21,7 +21,8 @@ function renderAvatarHtml(
   if (avatarUrl) {
     return `<img src="${escapeHtml(avatarUrl)}" alt="" class="${size} rounded-full object-cover shrink-0 border border-slate-200 bg-white" loading="lazy" />`;
   }
-  const initial = escapeHtml((fallbackText || '?').slice(0, 1));
+  // 絵文字（サロゲートペア）でも文字化けしないように Array.from で1文字目を取得
+  const initial = escapeHtml(Array.from((fallbackText || '?').trim())[0] || '?');
   return `<div class="${size} rounded-full flex items-center justify-center ${textCls} font-extrabold shrink-0 ${fallbackCls}">${initial}</div>`;
 }
 
@@ -279,8 +280,8 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false } = {}) {
     const timeLabel = room.lastMsg ? formatTime(room.lastMsg.created_at) : '';
     const avatarHtml = room.type === 'dm'
       ? renderAvatarHtml(room.partnerId, room.displayName, { fallbackCls: badge.cls })
-      : renderAvatarHtml(null, badge.label, { fallbackCls: badge.cls });
-
+      : renderAvatarHtml(null, room.displayName, { fallbackCls: badge.cls });
+    
     return `
       <button type="button" data-room-id="${room.id}"
         class="home-room-row w-full text-left px-4 py-3 flex items-center gap-3 transition hover:bg-slate-50 ${
