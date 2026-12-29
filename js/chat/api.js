@@ -226,3 +226,46 @@ export async function createGroupRoomApi(name, memberIds) {
 
   return room.id;
 }
+
+
+// ===== Phase 4: グループメンバー管理 & 検索 =====
+export async function fetchRoomMembers(roomId) {
+  const { data, error } = await supabase
+    .from('chat_room_members')
+    .select('user_id')
+    .eq('room_id', roomId);
+  if (error) throw error;
+  const ids = (data || []).map(m => m.user_id);
+  await fetchProfiles(ids);
+  return ids;
+}
+
+export async function addRoomMembersApi(roomId, userIds) {
+  if (!userIds || userIds.length === 0) return;
+  const rows = userIds.map(uid => ({ room_id: roomId, user_id: uid }));
+  const { error } = await supabase.from('chat_room_members').insert(rows);
+  if (error) throw error;
+}
+
+export async function leaveRoomApi(roomId) {
+  const { error } = await supabase
+    .from('chat_room_members')
+    .delete()
+    .eq('room_id', roomId)
+    .eq('user_id', state.currentUser.id);
+  if (error) throw error;
+}
+
+export async function searchRoomMessagesApi(roomId, keyword) {
+  const { data, error } = await supabase
+    .from('chat_messages')
+    .select('id, user_id, body, created_at')
+    .eq('room_id', roomId)
+    .ilike('body', `%${keyword}%`)
+    .order('created_at', { ascending: false })
+    .limit(30);
+  if (error) throw error;
+  const list = data || [];
+  await fetchProfiles(list.map(m => m.user_id));
+  return list;
+}
