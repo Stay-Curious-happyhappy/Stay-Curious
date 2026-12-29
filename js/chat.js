@@ -22,7 +22,7 @@ import {
   leaveRoomApi,
   searchRoomMessagesApi,
 } from './chat/api.js';
-import { renderRoomList, renderAllMessages, setRealtimeStatus, scrollToBottom } from './chat/render.js';
+import { renderRoomList, renderAllMessages, renderHomeView, setRealtimeStatus, scrollToBottom } from './chat/render.js';
 
 let globalRoomChannel = null;
 let searchBar = null;
@@ -115,13 +115,25 @@ function showHomeView({ updateUrl = 'push' } = {}) {
   state.reactionsMap.clear();
   clearReply();
   state.editingMessageId = null;
+
   el.pinnedBar.classList.add('hidden');
   searchBar.classList.add('hidden');
   searchToggleBtn.classList.add('hidden');
   membersBtn.classList.add('hidden');
-  el.main.classList.add('hidden');
-  el.main.classList.remove('flex');
+  el.loadMoreWrap.classList.add('hidden');
+
+  el.activeName.textContent = 'ホーム';
+  el.activeMeta.textContent = '未読・最近の会話';
+  el.input.disabled = true;
+  el.sendBtn.disabled = true;
+  el.form.classList.add('hidden');
+
   el.sidebar.classList.remove('hidden');
+  el.main.classList.remove('hidden');
+  el.main.classList.add('flex');
+
+  renderRoomList(openRoom);
+  renderHomeView(openRoom);
 
   if (updateUrl === 'push') updateUrlForRoom(null);
   else if (updateUrl === 'replace') updateUrlForRoom(null, { replace: true });
@@ -377,6 +389,7 @@ async function openRoom(room, { updateUrl = 'push' } = {}) {
 
   el.input.disabled = false;
   el.sendBtn.disabled = false;
+  el.form.classList.remove('hidden');
 
   room.hasUnread = false;
   renderRoomList(openRoom);
