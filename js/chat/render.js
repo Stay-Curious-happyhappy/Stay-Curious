@@ -78,7 +78,6 @@ function showMiniProfile(anchorEl, userId) {
 
   popup.classList.remove('hidden');
 
-  // 画面からはみ出さないように位置調整
   const rect = anchorEl.getBoundingClientRect();
   const popupWidth = 256;
   let left = rect.right + 8;
@@ -190,11 +189,11 @@ export function renderPinnedBar(onJump) {
 }
 
 // スマホ長押しで開いたアクションバーを閉じる用
-let activeTouchMsgRow = null;
+let activeTouchBubble = null;
 document.addEventListener('click', (e) => {
-  if (activeTouchMsgRow && !activeTouchMsgRow.contains(e.target)) {
-    activeTouchMsgRow.classList.remove('is-action-open');
-    activeTouchMsgRow = null;
+  if (activeTouchBubble && !activeTouchBubble.contains(e.target)) {
+    activeTouchBubble.classList.remove('is-action-open');
+    activeTouchBubble = null;
   }
 });
 
@@ -254,8 +253,7 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
 
   const row = document.createElement('div');
   row.dataset.msgId = msg.id;
-  // 余白をギュッと詰める（連投は mt-0.5、別発言者は mt-2.5）
-  row.className = `group relative flex flex-col ${isMe ? 'items-end' : 'items-start'} ${isGrouped ? 'mt-0.5' : 'mt-2.5'} transition-colors rounded-lg`;
+  row.className = `relative flex flex-col ${isMe ? 'items-end' : 'items-start'} ${isGrouped ? 'mt-0.5' : 'mt-2.5'} transition-colors rounded-lg`;
 
   let replyHtml = '';
   if (msg.reply_to_id) {
@@ -289,9 +287,9 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
     `;
   }
 
-  // フローティング・アクションバー（高さ0で余白を作らない。PCはhover、スマホは長押し）
+  // 吹き出しの上にカーソルが来たときだけ反応する（group/bubble）
   const actionsHtml = `
-    <div class="msg-action-bar pointer-events-none opacity-0 group-hover:opacity-100 group-hover:pointer-events-auto group-[.is-action-open]:opacity-100 group-[.is-action-open]:pointer-events-auto transition-opacity duration-150 absolute -top-7 ${isMe ? 'right-1' : 'left-9'} z-20 flex items-center gap-0.5 bg-white border border-slate-200 rounded-full px-1.5 py-0.5 shadow-md">
+    <div class="msg-action-bar pointer-events-none opacity-0 group-hover/bubble:opacity-100 group-hover/bubble:pointer-events-auto group-[.is-action-open]/bubble:opacity-100 group-[.is-action-open]/bubble:pointer-events-auto transition-opacity duration-150 absolute -top-7 ${isMe ? 'right-0' : 'left-0'} z-20 flex items-center gap-0.5 bg-white border border-slate-200 rounded-full px-1.5 py-0.5 shadow-md">
       ${QUICK_EMOJIS.map(em => `<button type="button" data-emoji="${em}" class="react-btn text-xs hover:scale-125 transition px-1" title="${em}">${em}</button>`).join('')}
       <button type="button" class="reply-btn text-[10px] font-bold text-slate-500 hover:text-sky-600 px-1.5 border-l border-slate-200">返信</button>
       ${isMe ? `<button type="button" class="pin-btn text-[10px] font-bold text-slate-500 hover:text-amber-600 px-1">${msg.is_pinned ? '解除' : 'ピン'}</button>` : ''}
@@ -334,14 +332,16 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
           }));
 
   row.innerHTML = `
-    ${isEditing ? '' : actionsHtml}
     <div class="flex items-start gap-2 w-full ${isMe ? 'justify-end' : 'justify-start'}">
       ${avatarHtml}
       <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'} max-w-[82%] min-w-0">
         ${isGrouped || isMe ? '' : `<span class="text-[10px] font-bold text-slate-500 mb-0.5 px-1">${msg.is_pinned ? '📌 ' : ''}${escapeHtml(senderName)}</span>`}
         ${replyHtml}
         <div class="flex items-end gap-1.5 max-w-full ${isMe ? 'flex-row-reverse' : 'flex-row'}">
-          ${bubbleHtml}
+          <div class="group/bubble relative max-w-full">
+            ${isEditing ? '' : actionsHtml}
+            ${bubbleHtml}
+          </div>
           <span class="text-[9px] text-slate-400 tabular-nums shrink-0 leading-none pb-0.5">${timeStr}${msg.updated_at ? ' 編' : ''}</span>
         </div>
         ${reactionsHtml}
@@ -349,8 +349,10 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
     </div>
   `;
 
+  const bubbleWrap = row.querySelector('.group\\/bubble');
+
   // スマホ / iPad 長押しでアクションバー表示
-  if (!isEditing) {
+  if (!isEditing && bubbleWrap) {
     let pressTimer = null;
     const clearPress = () => {
       if (pressTimer) {
@@ -358,18 +360,18 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
         pressTimer = null;
       }
     };
-    row.addEventListener('touchstart', () => {
+    bubbleWrap.addEventListener('touchstart', () => {
       clearPress();
       pressTimer = setTimeout(() => {
-        if (activeTouchMsgRow && activeTouchMsgRow !== row) {
-          activeTouchMsgRow.classList.remove('is-action-open');
+        if (activeTouchBubble && activeTouchBubble !== bubbleWrap) {
+          activeTouchBubble.classList.remove('is-action-open');
         }
-        row.classList.add('is-action-open');
-        activeTouchMsgRow = row;
+        bubbleWrap.classList.add('is-action-open');
+        activeTouchBubble = bubbleWrap;
       }, 420);
     }, { passive: true });
-    row.addEventListener('touchend', clearPress, { passive: true });
-    row.addEventListener('touchmove', clearPress, { passive: true });
+    bubbleWrap.addEventListener('touchend', clearPress, { passive: true });
+    bubbleWrap.addEventListener('touchmove', clearPress, { passive: true });
   }
 
   // アイコンクリックでミニプロフィール表示
@@ -383,13 +385,13 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
 
   row.querySelectorAll('.react-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      row.classList.remove('is-action-open');
+      bubbleWrap?.classList.remove('is-action-open');
       handlers.onToggleReaction(msg.id, btn.dataset.emoji);
     });
   });
   const replyBtn = row.querySelector('.reply-btn');
   if (replyBtn) replyBtn.addEventListener('click', () => {
-    row.classList.remove('is-action-open');
+    bubbleWrap?.classList.remove('is-action-open');
     handlers.onReply(msg);
   });
 
