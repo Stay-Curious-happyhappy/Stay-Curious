@@ -132,7 +132,7 @@ function showHomeView({ updateUrl = 'push' } = {}) {
   el.main.classList.remove('hidden');
   el.main.classList.add('flex');
 
-  renderRoomList(openRoom);
+  renderRoomList(openRoom, () => showHomeView({ updateUrl: 'push' }));
   renderHomeView(openRoom);
 
   if (updateUrl === 'push') updateUrlForRoom(null);
@@ -263,7 +263,7 @@ function setupPhase4UI() {
 }
 
 function bindEvents() {
-  el.roomSearch.addEventListener('input', () => renderRoomList(openRoom));
+  el.roomSearch.addEventListener('input', () => renderRoomList(openRoom, () => showHomeView({ updateUrl: 'push' })););
 
   el.backBtn.addEventListener('click', () => {
     showHomeView({ updateUrl: 'push' });
@@ -337,7 +337,7 @@ function subscribeGlobalNotifications() {
           if (b.type === 'global' && a.type !== 'global') return 1;
           return new Date(b.sortTime) - new Date(a.sortTime);
         });
-        renderRoomList(openRoom);
+        renderRoomList(openRoom, () => showHomeView({ updateUrl: 'push' }));
       }
     )
     .subscribe();
@@ -348,7 +348,7 @@ async function loadRooms() {
   el.roomList.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">読み込み中...</p>`;
   try {
     state.allRooms = await fetchAllRooms();
-    renderRoomList(openRoom);
+    renderRoomList(openRoom, () => showHomeView({ updateUrl: 'push' }));
   } catch (err) {
     console.error(err);
     el.roomList.innerHTML = `<p class="text-xs text-rose-500 text-center py-8">ルームの取得に失敗しました</p>`;
@@ -401,7 +401,7 @@ async function openRoom(room, { updateUrl = 'push' } = {}) {
   el.form.classList.remove('hidden');
 
   room.hasUnread = false;
-  renderRoomList(openRoom);
+  renderRoomList(openRoom, () => showHomeView({ updateUrl: 'push' }));
   markRoomRead(room.id);
 
   el.messagesContainer.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">読み込み中...</p>`;
