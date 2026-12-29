@@ -236,3 +236,85 @@ export function setRealtimeStatus(text, cls) {
 export function scrollToBottom() {
   el.messagesContainer.scrollTop = el.messagesContainer.scrollHeight;
 }
+
+export function renderHomeView(onSelectRoom, { onlyUnread = false } = {}) {
+  const container = el.messagesContainer;
+  if (!container) return;
+
+  const list = state.allRooms
+    .filter(r => (onlyUnread ? r.hasUnread : true))
+    .slice()
+    .sort((a, b) => new Date(b.sortTime || 0) - new Date(a.sortTime || 0));
+
+  const unreadCount = state.allRooms.filter(r => r.hasUnread).length;
+
+  container.innerHTML = `
+    <div class="max-w-3xl mx-auto w-full py-2 space-y-4">
+      <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">ホーム</h2>
+          <p class="text-[11px] text-slate-500">未読や最近の会話をまとめて確認できます</p>
+        </div>
+        <button id="home-unread-toggle" type="button"
+          class="text-xs font-bold px-3 py-1.5 rounded-full border transition ${
+            onlyUnread
+              ? 'bg-indigo-600 text-white border-indigo-600'
+              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+          }">
+          未読のみ ${unreadCount > 0 ? `(${unreadCount})` : ''}
+        </button>
+      </div>
+      <div id="home-feed-list" class="divide-y divide-slate-100 bg-white rounded-2xl border border-slate-200/80 overflow-hidden"></div>
+    </div>
+  `;
+
+  container.querySelector('#home-unread-toggle').addEventListener('click', () => {
+    renderHomeView(onSelectRoom, { onlyUnread: !onlyUnread });
+  });
+
+  const feed = container.querySelector('#home-feed-list');
+  if (list.length === 0) {
+    feed.innerHTML = `
+      <p class="text-xs text-slate-400 text-center py-10">
+        ${onlyUnread ? '未読の会話はありません 🎉' : '表示できる会話がありません'}
+      </p>
+    `;
+    return;
+  }
+
+  list.forEach(room => {
+    const badge = getRoomBadge(room.type);
+    const preview = room.lastMsg ? room.lastMsg.body : 'まだメッセージはありません';
+    const timeLabel = room.lastMsg ? formatTime(room.lastMsg.created_at) : '';
+
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = `w-full text-left px-4 py-3 flex items-center gap-3 transition hover:bg-slate-50 ${
+      room.hasUnread ? 'bg-indigo-50/40' : ''
+    }`;
+
+    row.innerHTML = `
+      <div class="w-9 h-9 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 ${badge.cls}">
+        ${badge.label === 'DM' ? escapeHtml(room.displayName.slice(0, 1)) : badge.label.slice(0, 1)}
+      </div>
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center gap-2">
+          <span class="text-sm truncate ${room.hasUnread ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-700'}">
+            ${escapeHtml(room.displayName)}
+          </span>
+          <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${badge.cls} shrink-0">${badge.label}</span>
+        </div>
+        <p class="text-xs truncate ${room.hasUnread ? 'text-slate-800 font-semibold' : 'text-slate-500'}">
+          ${escapeHtml(preview)}
+        </p>
+      </div>
+      <div class="flex flex-col items-end gap-1 shrink-0">
+        <span class="text-[10px] text-slate-400 tabular-nums">${timeLabel}</span>
+        ${room.hasUnread ? '<span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>' : ''}
+      </div>
+    `;
+
+    row.addEventListener('click', () => onSelectRoom(room));
+    feed.appendChild(row);
+  });
+}
