@@ -31,11 +31,6 @@
       </h1>
     </div>
 
-    <button type="button" id="open-group-modal-btn"
-      class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#c2e7ff] hover:bg-[#a8d8f8] text-[#001d35] text-xs font-bold shadow-2xs transition shrink-0">
-      <span>＋</span>
-      <span>新しいグループ</span>
-    </button>
   </header>
 
   <!-- 本体レイアウト：左サイドバー ＋ 浮かぶ白いメインカード -->
@@ -51,6 +46,14 @@
           <input id="room-search-input" type="text" placeholder="チャットを検索"
             class="w-full pl-8 pr-3 py-2 text-xs bg-[#e9eef6] focus:bg-white rounded-full text-slate-800 placeholder:text-slate-500 border border-transparent focus:border-sky-300 focus:outline-none focus:ring-2 focus:ring-sky-200 transition" />
         </div>
+      </div>
+      <!-- 新しいチャットボタン（Google Chat風） -->
+      <div class="px-1 pb-2.5 shrink-0">
+        <button type="button" id="open-group-modal-btn"
+          class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-[#c2e7ff] hover:bg-[#a8d8f8] text-[#001d35] text-xs font-extrabold shadow-2xs transition">
+          <span class="text-sm leading-none">＋</span>
+          <span>新しいチャット</span>
+        </button>
       </div>
       <!-- ルーム一覧 -->
       <div id="room-list" class="flex-1 overflow-y-auto px-1 pb-4 space-y-1"></div>
@@ -110,17 +113,39 @@
     </main>
   </div>
 
-  <!-- グループチャット新規作成モーダル -->
+  <!-- 新しいチャット（DM / スペース）作成モーダル -->
   <div id="group-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-        <h3 class="text-sm font-extrabold text-slate-900">新しいグループを作成</h3>
+        <h3 class="text-sm font-extrabold text-slate-900">新しいチャット</h3>
         <button type="button" id="close-group-modal-btn"
           class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center text-sm font-bold transition">✕</button>
       </div>
-      <form id="group-create-form" class="p-5 flex-1 overflow-y-auto space-y-4">
+
+      <!-- タブ切替 -->
+      <div class="px-5 pt-3 flex gap-1.5">
+        <button type="button" id="tab-new-dm"
+          class="flex-1 py-1.5 rounded-full text-xs font-bold bg-[#c2e7ff] text-[#001d35] transition">
+          個人チャット (DM)
+        </button>
+        <button type="button" id="tab-new-space"
+          class="flex-1 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">
+          スペースを作成
+        </button>
+      </div>
+
+      <!-- DM 作成パネル -->
+      <div id="panel-new-dm" class="p-5 flex-1 overflow-y-auto space-y-3">
+        <p class="text-[11px] font-bold text-slate-500">メッセージを送る相手を選択</p>
+        <div id="dm-user-list" class="border border-slate-200 rounded-2xl max-h-60 overflow-y-auto divide-y divide-slate-100">
+          <!-- JSでメンバー一覧を描画 -->
+        </div>
+      </div>
+
+      <!-- スペース作成フォーム（既存IDを維持） -->
+      <form id="group-create-form" class="hidden p-5 flex-1 overflow-y-auto space-y-4">
         <div>
-          <label for="group-name-input" class="block text-[11px] font-bold text-slate-600 mb-1.5">グループ名</label>
+          <label for="group-name-input" class="block text-[11px] font-bold text-slate-600 mb-1.5">スペース名</label>
           <input id="group-name-input" type="text" required placeholder="例：〇〇プロジェクト"
             class="w-full text-sm bg-[#f0f4f9] focus:bg-white border border-transparent focus:border-sky-300 rounded-2xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-sky-200 transition" />
         </div>
