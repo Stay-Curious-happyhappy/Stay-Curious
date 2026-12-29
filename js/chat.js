@@ -12,6 +12,7 @@ let earliestMessageAt = null;
 let hasMoreMessages = false;
 let lastSentAt = 0;
 let cooldownTimer = null;
+let currentMessages = []; // 日付区切り・グルーピング計算用
 const profileCache = new Map();
 
 // DOM要素
@@ -68,7 +69,6 @@ async function init() {
     if (found) await openRoom(found);
   }
 
-  // ページ離脱時に確実に Realtime 接続を切る
   window.addEventListener('beforeunload', cleanupChannel);
 }
 
@@ -79,6 +79,7 @@ function bindEvents() {
   el.backBtn.addEventListener('click', () => {
     cleanupChannel();
     activeRoom = null;
+    currentMessages = [];
     el.main.classList.add('hidden');
     el.main.classList.remove('flex');
     el.sidebar.classList.remove('hidden');
@@ -98,6 +99,16 @@ function bindEvents() {
 
     el.input.style.height = 'auto';
     el.input.style.height = `${Math.min(el.input.scrollHeight, 128)}px`;
+  });
+
+  // Enterで送信 / Shift+Enterで改行（日本語変換中は送信しない）
+  el.input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      if (!el.sendBtn.disabled && el.input.value.trim()) {
+        el.form.requestSubmit();
+      }
+    }
   });
 
   el.form.addEventListener('submit', handleSendMessage);
@@ -146,7 +157,6 @@ async function loadRooms() {
     return;
   }
 
-  // 自分の last_read_at を取得
   const { data: myMemberships } = await supabase
     .from('chat_room_members')
     .select('room_id, last_read_at')
@@ -154,7 +164,6 @@ async function loadRooms() {
 
   const lastReadMap = new Map((myMemberships || []).map(m => [m.room_id, m.last_read_at]));
 
-  // DMの相手IDを抽出してプロフィールを事前取得
   const dmPartnerIds = [];
   (rooms || []).forEach(r => {
     if (r.type === 'dm' && r.dm_key) {
@@ -168,7 +177,6 @@ async function loadRooms() {
   });
   await fetchProfiles(dmPartnerIds);
 
-  // 最新メッセージと未読有無を取得
   const enriched = await Promise.all((rooms || []).map(async (r) => {
     const { data: latest } = await supabase
       .from('chat_messages')
@@ -194,7 +202,6 @@ async function loadRooms() {
     };
   }));
 
-  // 並び順：global を先頭、それ以降は最新メッセージ順
   enriched.sort((a, b) => {
     if (a.type === 'global' && b.type !== 'global') return -1;
     if (b.type === 'global' && a.type !== 'global') return 1;
@@ -279,16 +286,15 @@ async function openOrCreateDm(targetUserId) {
 async function openRoom(room) {
   cleanupChannel();
   activeRoom = room;
+  currentMessages = [];
   earliestMessageAt = null;
   hasMoreMessages = false;
 
-  // スマホ表示切替
   el.sidebar.classList.add('hidden');
   el.sidebar.classList.add('md:flex');
   el.main.classList.remove('hidden');
   el.main.classList.add('flex');
 
-  // ヘッダー・入力欄を有効化
   el.activeName.textContent = room.displayName;
   el.activeMeta.textContent =
     room.type === 'global' ? '全ユーザーが参加できるチャット' :
@@ -298,16 +304,13 @@ async function openRoom(room) {
   el.input.disabled = false;
   el.sendBtn.disabled = false;
 
-  // 未読解除
   room.hasUnread = false;
   renderRoomList();
   markRoomRead(room.id);
 
-  // 最新30件読み込み
   el.messagesContainer.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">読み込み中...</p>`;
   await fetchMessages(room.id, { initial: true });
 
-  // Realtime 購読開始
   subscribeToRoom(room.id);
 }
 
@@ -323,7 +326,7 @@ async function markRoomRead(roomId) {
 async function fetchMessages(roomId, { initial = false, before = null } = {}) {
   let query = supabase
     .from('chat_messages')
-    .select('id, room_id, user_id, body, created_at')
+    .select('id, room_id, user_id, body, created_at, updated_at, reply_to_id, is_pinned')
     .eq('room_id', roomId)
     .order('created_at', { ascending: false })
     .limit(PAGE_SIZE);
@@ -341,7 +344,7 @@ async function fetchMessages(roomId, { initial = false, before = null } = {}) {
     return;
   }
 
-  const list = (data || []).reverse(); // 古い順→新しい順に
+  const list = (data || []).reverse();
   hasMoreMessages = (data || []).length === PAGE_SIZE;
   el.loadMoreWrap.classList.toggle('hidden', !hasMoreMessages);
 
@@ -351,42 +354,86 @@ async function fetchMessages(roomId, { initial = false, before = null } = {}) {
   }
 
   if (initial) {
-    el.messagesContainer.innerHTML = '';
-    if (list.length === 0) {
-      el.messagesContainer.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">まだメッセージがありません。最初に話しかけてみましょう！</p>`;
-    } else {
-      list.forEach(m => appendMessageElement(m, false));
-      scrollToBottom();
-    }
+    currentMessages = list;
+    renderAllMessages();
+    scrollToBottom();
   } else {
     const prevHeight = el.messagesContainer.scrollHeight;
-    const frag = document.createDocumentFragment();
-    list.forEach(m => frag.appendChild(createMessageNode(m)));
-    el.messagesContainer.prepend(frag);
+    currentMessages = [...list, ...currentMessages];
+    renderAllMessages();
     el.messagesContainer.scrollTop = el.messagesContainer.scrollHeight - prevHeight;
   }
 }
 
+// ===== メッセージ一覧を丸ごと描画（日付区切り・連続投稿グルーピング） =====
+function renderAllMessages() {
+  el.messagesContainer.innerHTML = '';
+
+  if (currentMessages.length === 0) {
+    el.messagesContainer.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">まだメッセージがありません。最初に話しかけてみましょう！</p>`;
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  let lastDateKey = null;
+  let lastMsg = null;
+
+  currentMessages.forEach((msg) => {
+    const dateKey = getDateKey(msg.created_at);
+    if (dateKey !== lastDateKey) {
+      frag.appendChild(createDateSeparator(msg.created_at));
+      lastDateKey = dateKey;
+      lastMsg = null; // 日付をまたいだらグルーピングをリセット
+    }
+
+    const isGrouped = isSameGroup(lastMsg, msg);
+    frag.appendChild(createMessageNode(msg, { isGrouped }));
+    lastMsg = msg;
+  });
+
+  el.messagesContainer.appendChild(frag);
+}
+
+// 同じ人が5分以内に連続投稿したか判定
+function isSameGroup(prev, curr) {
+  if (!prev || !curr) return false;
+  if (prev.user_id !== curr.user_id) return false;
+  const diffMs = new Date(curr.created_at) - new Date(prev.created_at);
+  return diffMs >= 0 && diffMs < 5 * 60 * 1000;
+}
+
+function createDateSeparator(iso) {
+  const wrap = document.createElement('div');
+  wrap.className = 'flex items-center gap-3 my-3 select-none';
+  wrap.innerHTML = `
+    <div class="flex-1 h-px bg-slate-200"></div>
+    <span class="text-[10px] font-bold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">${escapeHtml(formatDateLabel(iso))}</span>
+    <div class="flex-1 h-px bg-slate-200"></div>
+  `;
+  return wrap;
+}
+
 // ===== メッセージ描画 =====
-function createMessageNode(msg) {
+function createMessageNode(msg, { isGrouped = false } = {}) {
   const isMe = msg.user_id === currentUser.id;
   const senderName = isMe ? 'あなた' : getDisplayName(msg.user_id);
   const timeStr = formatTime(msg.created_at);
+  const formattedBody = formatMessageBody(msg.body);
 
   const row = document.createElement('div');
   row.dataset.msgId = msg.id;
-  row.className = `flex flex-col ${isMe ? 'items-end' : 'items-start'}`;
+  row.className = `flex flex-col ${isMe ? 'items-end' : 'items-start'} ${isGrouped ? '-mt-1.5' : ''}`;
 
   row.innerHTML = `
-    <span class="text-[10px] font-bold text-slate-400 mb-0.5 px-1">${escapeHtml(senderName)}</span>
+    ${isGrouped ? '' : `<span class="text-[10px] font-bold text-slate-400 mb-0.5 px-1">${escapeHtml(senderName)}</span>`}
     <div class="flex items-end gap-1.5 max-w-[82%] ${isMe ? 'flex-row-reverse' : 'flex-row'}">
       <div class="px-3.5 py-2 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-words shadow-2xs ${
         isMe
           ? 'bg-indigo-600 text-white rounded-br-sm'
           : 'bg-white text-slate-800 border border-slate-200 rounded-bl-sm'
-      }">${escapeHtml(msg.body)}</div>
+      }">${formattedBody}</div>
       <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'} shrink-0">
-        <span class="text-[10px] text-slate-400 tabular-nums">${timeStr}</span>
+        <span class="text-[10px] text-slate-400 tabular-nums">${timeStr}${msg.updated_at ? ' (編集済)' : ''}</span>
         ${isMe ? `<button type="button" class="delete-msg-btn text-[10px] text-slate-400 hover:text-rose-500 transition">削除</button>` : ''}
       </div>
     </div>
@@ -399,20 +446,43 @@ function createMessageNode(msg) {
   return row;
 }
 
-function appendMessageElement(msg, autoScroll = true) {
-  // 空メッセージ案内があれば消す
-  if (el.messagesContainer.children.length === 1 && !el.messagesContainer.firstElementChild.dataset.msgId) {
-    el.messagesContainer.innerHTML = '';
-  }
+function appendMessage(msg, autoScroll = true) {
   // 二重表示防止
-  if (el.messagesContainer.querySelector(`[data-msg-id="${msg.id}"]`)) return;
-
-  el.messagesContainer.appendChild(createMessageNode(msg));
+  if (currentMessages.some(m => m.id === msg.id)) return;
+  currentMessages.push(msg);
+  renderAllMessages();
   if (autoScroll) scrollToBottom();
 }
 
 function scrollToBottom() {
   el.messagesContainer.scrollTop = el.messagesContainer.scrollHeight;
+}
+
+// ===== メッセージ本文の安全フォーマット（URL自動リンク / 太字 / コード / 引用） =====
+function formatMessageBody(raw) {
+  // まず全体を完全にエスケープ（XSS対策）
+  let s = escapeHtml(raw);
+
+  // インラインコード `code`
+  s = s.replace(/`([^`\n]+)`/g, '<code class="px-1 py-0.5 rounded bg-black/10 font-mono text-[12px]">$1</code>');
+
+  // 太字 **bold**
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong class="font-extrabold">$1</strong>');
+
+  // URL自動リンク化 (http:// または https://)
+  s = s.replace(/(https?:\/\/[^\s<]+)/g, (url) => {
+    return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="underline break-all hover:opacity-80">${url}</a>`;
+  });
+
+  // 行頭の引用 (> text)
+  s = s.split('\n').map(line => {
+    if (line.startsWith('> ')) {
+      return `<span class="block border-l-2 border-current/40 pl-2 opacity-85 my-0.5">${line.slice(5)}</span>`;
+    }
+    return line;
+  }).join('\n');
+
+  return s;
 }
 
 // ===== メッセージ送信（1秒クールダウン付き） =====
@@ -483,8 +553,8 @@ async function deleteMessage(msgId) {
     alert('削除に失敗しました。');
     return;
   }
-  const node = el.messagesContainer.querySelector(`[data-msg-id="${msgId}"]`);
-  if (node) node.remove();
+  currentMessages = currentMessages.filter(m => m.id !== msgId);
+  renderAllMessages();
 }
 
 // ===== Realtime 購読 =====
@@ -499,16 +569,28 @@ function subscribeToRoom(roomId) {
       async (payload) => {
         const msg = payload.new;
         await fetchProfiles([msg.user_id]);
-        appendMessageElement(msg, true);
+        appendMessage(msg, true);
         if (msg.user_id !== currentUser.id) markRoomRead(roomId);
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'chat_messages', filter: `room_id=eq.${roomId}` },
+      (payload) => {
+        const updated = payload.new;
+        const idx = currentMessages.findIndex(m => m.id === updated.id);
+        if (idx !== -1) {
+          currentMessages[idx] = updated;
+          renderAllMessages();
+        }
       }
     )
     .on(
       'postgres_changes',
       { event: 'DELETE', schema: 'public', table: 'chat_messages', filter: `room_id=eq.${roomId}` },
       (payload) => {
-        const node = el.messagesContainer.querySelector(`[data-msg-id="${payload.old.id}"]`);
-        if (node) node.remove();
+        currentMessages = currentMessages.filter(m => m.id !== payload.old.id);
+        renderAllMessages();
       }
     )
     .subscribe((status) => {
@@ -612,13 +694,32 @@ function formatTime(iso) {
   return d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
 }
 
+function getDateKey(iso) {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
+function formatDateLabel(iso) {
+  const d = new Date(iso);
+  const now = new Date();
+  const todayKey = getDateKey(now.toISOString());
+  const yest = new Date(now);
+  yest.setDate(now.getDate() - 1);
+  const yestKey = getDateKey(yest.toISOString());
+  const key = getDateKey(iso);
+
+  if (key === todayKey) return '今日';
+  if (key === yestKey) return '昨日';
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+}
+
 function escapeHtml(str) {
   return String(str ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
+    .replaceAll('&', '&')
+    .replaceAll('<', '<')
+    .replaceAll('>', '>')
+    .replaceAll('"', '"')
+    .replaceAll("'", ''');
 }
 
 init();
