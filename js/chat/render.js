@@ -249,9 +249,28 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
   const timeStr = formatTime(msg.created_at);
   const isEditing = state.editingMessageId === msg.id;
 
+  // ★ @全員 / @あなた メンション判定 & マーカー
+  const myName = getDisplayName(state.currentUser?.id) || '';
+  const bodyText = msg.body || '';
+  const hasMentionAll = /(^|\s)(@全員|@all)(\s|$)/i.test(bodyText);
+  const hasMentionMe = myName && bodyText.includes(`@${myName}`);
+  const isMentionedToMe = !isMe && (hasMentionAll || hasMentionMe);
+
+  const mentionBadge = !isMentionedToMe
+    ? ''
+    : hasMentionAll
+      ? '<span class="ml-1 text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-200 text-amber-900">@全員</span>'
+      : '<span class="ml-1 text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-sky-200 text-sky-900">@あなた</span>';
+
   const row = document.createElement('div');
   row.dataset.msgId = msg.id;
-  row.className = `relative flex flex-col ${isMe ? 'items-end' : 'items-start'} ${isGrouped ? 'mt-0.5' : 'mt-2.5'} transition-colors rounded-lg`;
+  row.className = `relative flex flex-col ${isMe ? 'items-end' : 'items-start'} ${isGrouped ? 'mt-0.5' : 'mt-2.5'} transition-colors rounded-xl ${
+    isMentionedToMe
+      ? (hasMentionAll
+          ? 'bg-amber-50/70 border-l-4 border-amber-400 pl-2 pr-1.5 py-1'
+          : 'bg-sky-50/80 border-l-4 border-sky-400 pl-2 pr-1.5 py-1')
+      : ''
+  }`;
 
   let replyHtml = '';
   if (msg.reply_to_id) {
@@ -353,7 +372,7 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
     <div class="flex items-start gap-2 w-full ${isMe ? 'justify-end' : 'justify-start'}">
       ${avatarHtml}
       <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'} max-w-[82%] min-w-0">
-        ${isGrouped || isMe ? '' : `<span class="text-[10px] font-bold text-slate-500 mb-0.5 px-1">${msg.is_pinned ? '📌 ' : ''}${escapeHtml(senderName)}</span>`}
+        ${isGrouped || isMe ? '' : `<span class="text-[10px] font-bold text-slate-500 mb-0.5 px-1 flex items-center">${msg.is_pinned ? '📌 ' : ''}${escapeHtml(senderName)}${mentionBadge}</span>`}
         ${replyHtml}
         <div class="flex items-end gap-1.5 max-w-full ${isMe ? 'flex-row-reverse' : 'flex-row'}">
           <div class="group/bubble relative max-w-full">
