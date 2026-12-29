@@ -4,76 +4,131 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>チャット | StayCurious</title>
+  <link rel="icon" href="data:,">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
+    :root {
+      --bg-cloud: #f4f7fb;
+      --surface: #ffffff;
+      --ring-soft: rgba(14, 165, 233, 0.22);
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+      background:
+        radial-gradient(circle at 0% 0%, rgba(224, 242, 254, 0.55), transparent 42%),
+        radial-gradient(circle at 100% 100%, rgba(224, 231, 255, 0.45), transparent 40%),
+        var(--bg-cloud);
+    }
+
+    /* スクロールバー（細くて主張しない） */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
-    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.65); }
+
+    /* ホバーアクションバー：下からフワッと浮き上がる */
+    .msg-action-bar {
+      transform: translateY(4px);
+      transition: opacity 0.16s ease-out, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .group\/bubble:hover .msg-action-bar,
+    .group\/bubble.is-action-open .msg-action-bar {
+      transform: translateY(0);
+    }
+
+    /* 右サイド スレッドパネル：滑らかにスライドイン */
+    #thread-panel {
+      box-shadow: -12px 0 40px rgba(15, 23, 42, 0.08);
+      border-left: 1px solid rgba(226, 232, 240, 0.85);
+      animation: threadSlideIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes threadSlideIn {
+      from { transform: translateX(24px); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+
+    /* モーダルのポップイン */
+    #group-modal > div {
+      animation: modalPop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes modalPop {
+      from { transform: scale(0.96) translateY(8px); opacity: 0; }
+      to { transform: scale(1) translateY(0); opacity: 1; }
+    }
+
+    /* ボタン共通の心地よい押し感 */
+    .react-btn:active,
+    .thread-react-btn:active,
+    .home-room-row:active,
+    .home-thread-row:active {
+      transform: scale(0.96);
+    }
   </style>
 </head>
-<body class="h-[100dvh] flex flex-col bg-[#f8fafd] text-slate-800 overflow-hidden select-none sm:select-auto">
+<body class="h-[100dvh] flex flex-col text-slate-800 overflow-hidden select-none sm:select-auto">
 
   <!-- 上部ヘッダー -->
-  <header class="h-14 bg-[#f8fafd] px-3 sm:px-4 flex items-center justify-between shrink-0 z-10">
+  <header class="h-14 px-3 sm:px-5 flex items-center justify-between shrink-0 z-10">
     <div class="flex items-center gap-2 min-w-0">
       <a href="index.html"
-        class="px-3 py-1.5 rounded-full text-xs font-bold text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition shrink-0">
+        class="px-3 py-1.5 rounded-full text-xs font-bold text-slate-600 bg-white/70 hover:bg-white hover:text-slate-900 border border-slate-200/70 shadow-2xs transition active:scale-95 shrink-0">
         ← トップ
       </a>
       <h1 class="text-sm sm:text-base font-extrabold text-slate-900 truncate">
-        <a href="chat.html?view=home" id="chat-home-link" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-full hover:bg-slate-200/60 transition">
-          <span>💬</span>
-          <span>チャット</span>
+        <a href="chat.html?view=home" id="chat-home-link"
+          class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full hover:bg-white/70 transition">
+          <span class="w-7 h-7 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 text-white flex items-center justify-center text-sm shadow-sm">💬</span>
+          <span class="tracking-tight">チャット</span>
         </a>
       </h1>
     </div>
-
   </header>
 
   <!-- 本体レイアウト：左サイドバー ＋ 浮かぶ白いメインカード -->
-  <div class="flex-1 flex min-h-0 px-0 sm:px-3 pb-0 sm:pb-3 gap-0 sm:gap-3 overflow-hidden">
+  <div class="flex-1 flex min-h-0 px-0 sm:px-3.5 pb-0 sm:pb-3.5 gap-0 sm:gap-3.5 overflow-hidden">
 
     <!-- 左サイドバー -->
     <aside id="chat-sidebar"
-      class="w-full md:w-64 lg:w-72 bg-[#f8fafd] flex flex-col shrink-0 min-h-0 px-2 pb-2">
+      class="w-full md:w-64 lg:w-72 flex flex-col shrink-0 min-h-0 px-2 pb-2">
       <!-- ピル型検索ボックス -->
-      <div class="px-1 pt-1 pb-2.5 shrink-0">
+      <div class="px-1 pt-0.5 pb-2.5 shrink-0">
         <div class="relative">
-          <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">🔍</span>
+          <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs">🔍</span>
           <input id="room-search-input" type="text" placeholder="チャットを検索"
-            class="w-full pl-8 pr-3 py-2 text-xs bg-[#e9eef6] focus:bg-white rounded-full text-slate-800 placeholder:text-slate-500 border border-transparent focus:border-sky-300 focus:outline-none focus:ring-2 focus:ring-sky-200 transition" />
+            class="w-full pl-9 pr-3.5 py-2.5 text-xs bg-white/80 hover:bg-white focus:bg-white rounded-full text-slate-800 placeholder:text-slate-400 border border-slate-200/80 focus:border-sky-300 focus:outline-none focus:ring-4 focus:ring-sky-100 shadow-2xs transition" />
         </div>
       </div>
-      <!-- 新しいチャットボタン（Google Chat風） -->
-      <div class="px-1 pb-2.5 shrink-0">
+
+      <!-- 新しいチャットボタン（A×C：やわらかグラデーション＋立体感） -->
+      <div class="px-1 pb-3 shrink-0">
         <button type="button" id="open-group-modal-btn"
-          class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-[#c2e7ff] hover:bg-[#a8d8f8] text-[#001d35] text-xs font-extrabold shadow-2xs transition">
-          <span class="text-sm leading-none">＋</span>
+          class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-[#bfe4ff] via-[#c7e6ff] to-[#d9e4ff] hover:from-[#a8d8ff] hover:to-[#cad9ff] text-[#0b2545] text-xs font-extrabold shadow-sm shadow-sky-200/60 border border-white/80 transition active:scale-[0.98]">
+          <span class="w-5 h-5 rounded-full bg-white/80 flex items-center justify-center text-sm leading-none shadow-2xs">＋</span>
           <span>新しいチャット</span>
         </button>
       </div>
+
       <!-- ルーム一覧 -->
       <div id="room-list" class="flex-1 overflow-y-auto px-1 pb-4 space-y-1"></div>
     </aside>
 
-    <!-- 右メインエリア -->
+    <!-- 右メインエリア（フローティング・ホワイトカード） -->
     <main id="chat-main"
-      class="hidden md:flex flex-1 flex-col min-w-0 min-h-0 bg-white sm:rounded-3xl sm:border sm:border-slate-200/70 shadow-2xs overflow-hidden">
+      class="hidden md:flex flex-1 flex-col min-w-0 min-h-0 bg-white/95 backdrop-blur-sm sm:rounded-3xl sm:border sm:border-white sm:shadow-[0_8px_30px_rgba(15,23,42,0.06)] overflow-hidden">
 
       <!-- トーク / ホーム ヘッダー -->
-      <div class="h-14 px-3 sm:px-5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0 bg-white">
-        <div class="flex items-center gap-2 min-w-0">
+      <div class="h-15 py-2.5 px-3.5 sm:px-6 border-b border-slate-100/90 flex items-center justify-between gap-2 shrink-0 bg-white/90 backdrop-blur-md">
+        <div class="flex items-center gap-2.5 min-w-0">
           <button type="button" id="back-to-rooms-btn"
-            class="md:hidden w-8 h-8 rounded-full flex items-center justify-center text-slate-600 hover:bg-slate-100 transition shrink-0"
+            class="md:hidden w-8 h-8 rounded-full flex items-center justify-center text-slate-600 hover:bg-slate-100 transition active:scale-95 shrink-0"
             title="戻る">
             ←
           </button>
           <div class="min-w-0">
-            <h2 id="active-room-name" class="text-sm sm:text-base font-extrabold text-slate-900 truncate leading-tight">ホーム</h2>
-            <p id="active-room-meta" class="text-[10px] sm:text-[11px] text-slate-500 truncate leading-tight">未読・最近の会話</p>
+            <h2 id="active-room-name" class="text-sm sm:text-base font-extrabold text-slate-900 truncate leading-tight tracking-tight">ホーム</h2>
+            <p id="active-room-meta" class="text-[10px] sm:text-[11px] font-medium text-slate-400 truncate leading-tight mt-0.5">未読・最近の会話</p>
           </div>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
@@ -82,29 +137,29 @@
       </div>
 
       <!-- 過去ログ読み込み -->
-      <div id="load-more-wrap" class="hidden py-2 text-center bg-slate-50/70 border-b border-slate-100 shrink-0">
+      <div id="load-more-wrap" class="hidden py-2 text-center bg-slate-50/60 border-b border-slate-100 shrink-0">
         <button type="button" id="load-more-btn"
-          class="text-[11px] font-bold text-sky-700 hover:text-sky-900 px-3 py-1 rounded-full hover:bg-sky-50 transition">
+          class="text-[11px] font-bold text-sky-700 hover:text-sky-900 px-3.5 py-1 rounded-full bg-white hover:bg-sky-50 border border-slate-200/70 shadow-2xs transition active:scale-95">
           過去のメッセージを読み込む
         </button>
       </div>
 
       <!-- メッセージ / ホーム一覧コンテナ -->
-      <div id="messages-container" class="flex-1 overflow-y-auto px-3 sm:px-6 py-4 bg-white"></div>
+      <div id="messages-container" class="flex-1 overflow-y-auto px-3 sm:px-6 py-4 bg-gradient-to-b from-white to-[#fbfdff]"></div>
 
       <!-- 浮いているピル型メッセージ入力バー -->
-      <form id="message-form" class="hidden px-3 sm:px-5 pt-2 pb-3 bg-white shrink-0">
+      <form id="message-form" class="hidden px-3 sm:px-5 pt-2 pb-3.5 bg-white/95 shrink-0">
         <div class="max-w-4xl mx-auto">
-          <div class="flex items-end gap-2 bg-[#f0f4f9] focus-within:bg-white focus-within:ring-2 focus-within:ring-sky-200 border border-transparent focus-within:border-sky-300 rounded-3xl px-4 py-2 transition shadow-2xs">
-            <textarea id="message-input" rows="1" placeholder="メッセージを入力..." disabled
-              class="flex-1 bg-transparent text-sm text-slate-800 placeholder:text-slate-500 focus:outline-none resize-none max-h-32 leading-relaxed py-0.5 select-text"></textarea>
+          <div class="flex items-end gap-2 bg-[#f3f6fb] focus-within:bg-white focus-within:ring-4 focus-within:ring-sky-100 border border-slate-200/60 focus-within:border-sky-300 rounded-3xl px-4 py-2 transition shadow-xs">
+            <textarea id="message-input" rows="1" placeholder="メッセージを入力... (@でメンション)" disabled
+              class="flex-1 bg-transparent text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none resize-none max-h-32 leading-relaxed py-1 select-text"></textarea>
             <button type="submit" id="send-message-btn" disabled
-              class="w-9 h-9 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white flex items-center justify-center shrink-0 transition"
+              class="w-9 h-9 rounded-full bg-gradient-to-br from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 disabled:from-slate-300 disabled:to-slate-300 text-white flex items-center justify-center shrink-0 shadow-sm shadow-indigo-200/70 transition active:scale-95"
               title="送信">
               <span class="text-sm leading-none">➤</span>
             </button>
           </div>
-          <div class="flex items-center justify-between px-3 mt-1 text-[10px] text-slate-400">
+          <div class="flex items-center justify-between px-3.5 mt-1.5 text-[10px] text-slate-400">
             <span id="cooldown-notice" class="text-amber-600 font-bold"></span>
             <span id="char-count" class="tabular-nums ml-auto">0 / 1000</span>
           </div>
@@ -114,22 +169,22 @@
   </div>
 
   <!-- 新しいチャット（DM / スペース）作成モーダル -->
-  <div id="group-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
-    <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+  <div id="group-modal" class="hidden fixed inset-0 z-50 bg-slate-900/30 backdrop-blur-[3px] flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[85vh]">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-        <h3 class="text-sm font-extrabold text-slate-900">新しいチャット</h3>
+        <h3 class="text-sm font-extrabold text-slate-900 tracking-tight">新しいチャット</h3>
         <button type="button" id="close-group-modal-btn"
-          class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center text-sm font-bold transition">✕</button>
+          class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center text-sm font-bold transition active:scale-95">✕</button>
       </div>
 
       <!-- タブ切替 -->
-      <div class="px-5 pt-3 flex gap-1.5">
+      <div class="px-5 pt-3.5 flex gap-1.5">
         <button type="button" id="tab-new-dm"
-          class="flex-1 py-1.5 rounded-full text-xs font-bold bg-[#c2e7ff] text-[#001d35] transition">
+          class="flex-1 py-2 rounded-full text-xs font-bold bg-[#c2e7ff] text-[#001d35] transition">
           個人チャット (DM)
         </button>
         <button type="button" id="tab-new-space"
-          class="flex-1 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">
+          class="flex-1 py-2 rounded-full text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">
           スペースを作成
         </button>
       </div>
@@ -137,7 +192,7 @@
       <!-- DM 作成パネル -->
       <div id="panel-new-dm" class="p-5 flex-1 overflow-y-auto space-y-3">
         <p class="text-[11px] font-bold text-slate-500">メッセージを送る相手を選択</p>
-        <div id="dm-user-list" class="border border-slate-200 rounded-2xl max-h-60 overflow-y-auto divide-y divide-slate-100">
+        <div id="dm-user-list" class="border border-slate-200/80 rounded-2xl max-h-60 overflow-y-auto divide-y divide-slate-100">
           <!-- JSでメンバー一覧を描画 -->
         </div>
       </div>
@@ -147,17 +202,17 @@
         <div>
           <label for="group-name-input" class="block text-[11px] font-bold text-slate-600 mb-1.5">スペース名</label>
           <input id="group-name-input" type="text" required placeholder="例：〇〇プロジェクト"
-            class="w-full text-sm bg-[#f0f4f9] focus:bg-white border border-transparent focus:border-sky-300 rounded-2xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-sky-200 transition" />
+            class="w-full text-sm bg-[#f3f6fb] focus:bg-white border border-transparent focus:border-sky-300 rounded-2xl px-3.5 py-2.5 focus:outline-none focus:ring-4 focus:ring-sky-100 transition" />
         </div>
         <div>
           <p class="text-[11px] font-bold text-slate-600 mb-1.5">招待するメンバー</p>
-          <div id="group-member-list" class="border border-slate-200 rounded-2xl max-h-48 overflow-y-auto divide-y divide-slate-100"></div>
+          <div id="group-member-list" class="border border-slate-200/80 rounded-2xl max-h-48 overflow-y-auto divide-y divide-slate-100"></div>
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" id="cancel-group-modal-btn"
             class="px-4 py-2 rounded-full text-xs font-bold text-slate-600 hover:bg-slate-100 transition">キャンセル</button>
           <button type="submit" id="submit-group-create-btn"
-            class="px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition disabled:opacity-50">作成</button>
+            class="px-5 py-2 rounded-full bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white text-xs font-bold shadow-sm transition active:scale-95 disabled:opacity-50">作成</button>
         </div>
       </form>
     </div>
