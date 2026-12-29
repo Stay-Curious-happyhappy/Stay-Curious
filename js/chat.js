@@ -1,5 +1,5 @@
 import { state, el, PAGE_SIZE, COOLDOWN_MS, MAX_LENGTH, getDisplayName } from './chat/state.js';
-import { escapeHtml, formatTime } from './chat/utils.js';
+import { escapeHtml, formatMessageBody, formatTime } from './chat/utils.js';
 import {
   supabase,
   getSessionUser,
@@ -21,7 +21,8 @@ import {
   addRoomMembersApi,
   leaveRoomApi,
   searchRoomMessagesApi,
-  fetchReadByForMessage
+  fetchReadByForMessage,
+  fetchThreadMessagesApi
 } from './chat/api.js';
 import { renderRoomList, renderAllMessages, renderHomeView, setRealtimeStatus, scrollToBottom } from './chat/render.js';
 import { showAlertModal } from './ui.js';
@@ -32,10 +33,12 @@ let searchResults = null;
 let membersBtn = null;
 let searchToggleBtn = null;
 let memberModal = null;
+let threadPanelEl = null;
 
 const messageHandlers = {
   onJump: jumpToMessage,
   onReply: startReply,
+  onOpenThread: (msg) => openThreadPanel(msg),
   onToggleReaction: toggleReaction,
   onTogglePin: togglePin,
   onShowReadInfo: showReadInfo,
@@ -81,7 +84,6 @@ async function applyRouteFromUrl({ replace = true } = {}) {
   const spaceId = params.get('space');
   const dmParam = params.get('dm');
   const roomIdParam = params.get('room');
-
   // ?space=<room_id> または互換 ?room=<room_id>
   const targetRoomId = spaceId || roomIdParam;
   if (targetRoomId) {
@@ -91,7 +93,6 @@ async function applyRouteFromUrl({ replace = true } = {}) {
       return;
     }
   }
-
   // ?dm=<room_id> または互換 ?dm=<user_id>
   if (dmParam) {
     const existingDm = state.allRooms.find(r => r.id === dmParam);
@@ -104,13 +105,13 @@ async function applyRouteFromUrl({ replace = true } = {}) {
       return;
     }
   }
-
   // どれにも該当しない場合はホーム表示
   showHomeView({ updateUrl: replace ? 'replace' : false });
 }
 
 function showHomeView({ updateUrl = 'push' } = {}) {
   cleanupChannel();
+  closeThreadPanel();
   state.activeRoom = null;
   state.currentMessages = [];
   state.reactionsMap.clear();
@@ -152,7 +153,6 @@ async function init() {
   await loadRooms();
   subscribeGlobalNotifications();
   await applyRouteFromUrl({ replace: true });
-
   // ブラウザの「戻る / 進む」ボタン対応
   window.addEventListener('popstate', () => {
     applyRouteFromUrl({ replace: false });
@@ -212,8 +212,8 @@ function setupPhase4UI() {
     <div id="room-msg-search-results" class="hidden mt-2 max-h-44 overflow-y-auto divide-y divide-slate-100 bg-white border border-slate-200 rounded-lg"></div>
   `;
   el.pinnedBar.parentNode.insertBefore(searchBar, el.pinnedBar);
-  searchResults = searchBar.querySelector('#room-msg-search-results');
 
+  searchResults = searchBar.querySelector('#room-msg-search-results');
   const searchInput = searchBar.querySelector('#room-msg-search-input');
   searchBar.querySelector('#room-msg-search-btn').addEventListener('click', runMessageSearch);
   searchBar.querySelector('#room-msg-search-close').addEventListener('click', toggleSearchBar);
@@ -369,6 +369,7 @@ async function openRoom(room, { updateUrl = 'push' } = {}) {
   if (updateUrl === 'push') updateUrlForRoom(room);
   else if (updateUrl === 'replace') updateUrlForRoom(room, { replace: true });
   cleanupChannel();
+  closeThreadPanel();
   state.activeRoom = room;
   state.currentMessages = [];
   state.reactionsMap.clear();
@@ -376,23 +377,19 @@ async function openRoom(room, { updateUrl = 'push' } = {}) {
   state.editingMessageId = null;
   state.earliestMessageAt = null;
   state.hasMoreMessages = false;
-
   el.sidebar.classList.add('hidden');
   el.sidebar.classList.add('md:flex');
   el.main.classList.remove('hidden');
   el.main.classList.add('flex');
-
   el.activeName.textContent = room.displayName;
   el.activeMeta.textContent =
     room.type === 'global' ? '全ユーザーが参加できるチャット' :
     room.type === 'class' ? 'クラスメンバー専用' :
     room.type === 'group' ? 'グループチャット' : '1対1のダイレクトメッセージ';
-
   searchToggleBtn.classList.remove('hidden');
   membersBtn.classList.toggle('hidden', room.type !== 'group' && room.type !== 'class');
   searchBar.classList.add('hidden');
   searchResults.classList.add('hidden');
-
   el.input.disabled = false;
   el.sendBtn.disabled = false;
   el.form.classList.remove('hidden');
@@ -400,7 +397,6 @@ async function openRoom(room, { updateUrl = 'push' } = {}) {
   room.hasMention = false;
   renderRoomList(openRoom, () => showHomeView({ updateUrl: 'push' }));
   markRoomRead(room.id);
-
   el.messagesContainer.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">読み込み中...</p>`;
   await fetchMessages(room.id, { initial: true });
   subscribeToRoom(room.id);
@@ -459,14 +455,11 @@ async function openMembersModal() {
   const inviteList = memberModal.querySelector('#invite-members-list');
   const inviteSection = memberModal.querySelector('#invite-members-section');
   const leaveSection = memberModal.querySelector('#leave-room-section');
-
   currentList.innerHTML = `<p class="text-xs text-slate-400">読み込み中...</p>`;
   inviteList.innerHTML = `<p class="text-xs text-slate-400 p-2">読み込み中...</p>`;
-
   const isGroup = state.activeRoom.type === 'group';
   inviteSection.classList.toggle('hidden', !isGroup);
   leaveSection.classList.toggle('hidden', !isGroup);
-
   try {
     const memberIds = await fetchRoomMembers(state.activeRoom.id);
     currentList.innerHTML = memberIds.map(uid => `
@@ -474,7 +467,6 @@ async function openMembersModal() {
         ${escapeHtml(getDisplayName(uid))}${uid === state.currentUser.id ? ' (あなた)' : ''}
       </div>
     `).join('') || `<p class="text-xs text-slate-400">メンバーがいません</p>`;
-
     if (isGroup) {
       const candidates = await fetchCandidateProfiles();
       const nonMembers = candidates.filter(p => !memberIds.includes(p.id));
@@ -533,7 +525,6 @@ async function fetchMessages(roomId, { initial = false, before = null } = {}) {
     const list = raw.reverse();
     state.hasMoreMessages = raw.length === PAGE_SIZE;
     el.loadMoreWrap.classList.toggle('hidden', !state.hasMoreMessages);
-
     if (list.length > 0) {
       state.earliestMessageAt = list[0].created_at;
       await fetchProfiles(list.map(m => m.user_id));
@@ -546,7 +537,6 @@ async function fetchMessages(roomId, { initial = false, before = null } = {}) {
         }
       });
     }
-
     if (initial) {
       state.currentMessages = list;
       rerenderMessages();
@@ -714,11 +704,21 @@ function subscribeToRoom(roomId) {
       { event: 'INSERT', schema: 'public', table: 'chat_messages', filter: `room_id=eq.${roomId}` },
       async (payload) => {
         const msg = payload.new;
-        if (state.currentMessages.some(m => m.id === msg.id)) return;
-        await fetchProfiles([msg.user_id]);
-        state.currentMessages.push(msg);
-        rerenderMessages();
-        scrollToBottom();
+        if (!state.currentMessages.some(m => m.id === msg.id)) {
+          await fetchProfiles([msg.user_id]);
+          state.currentMessages.push(msg);
+          rerenderMessages();
+          if (!msg.thread_root_id) {
+            scrollToBottom();
+          }
+        }
+        // 開いているスレッドパネル宛てなら即反映
+        if (state.activeThreadRoot && msg.thread_root_id === state.activeThreadRoot.id) {
+          if (!state.threadMessages.some(m => m.id === msg.id)) {
+            state.threadMessages.push(msg);
+            renderThreadPanel();
+          }
+        }
         if (msg.user_id !== state.currentUser.id) markRoomRead(roomId);
       }
     )
@@ -846,7 +846,6 @@ function setupNewChatModal() {
   const formSpace = document.getElementById('group-create-form');
   const dmUserList = document.getElementById('dm-user-list');
   const openBtn = document.getElementById('open-group-modal-btn');
-
   if (!tabDm || !tabSpace || !panelDm || !formSpace) return;
 
   const ACTIVE_TAB = 'flex-1 py-1.5 rounded-full text-xs font-bold bg-[#c2e7ff] text-[#001d35] transition';
@@ -876,14 +875,12 @@ function setupNewChatModal() {
         dmUserList.innerHTML = `<p class="text-[11px] text-slate-400 text-center py-6">表示できるユーザーがいません</p>`;
         return;
       }
-
       dmUserList.innerHTML = users.map(u => {
         const name = u.display_name || 'ユーザー';
         const initial = Array.from(name.trim())[0] || '?';
         const avatar = u.avatar_url
           ? `<img src="${escapeHtml(u.avatar_url)}" alt="" class="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0" />`
           : `<div class="w-8 h-8 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center text-xs font-extrabold shrink-0">${escapeHtml(initial)}</div>`;
-
         return `
           <button type="button" data-dm-uid="${escapeHtml(u.id)}"
             class="dm-pick-btn w-full text-left px-3.5 py-2.5 flex items-center gap-3 hover:bg-slate-50 transition">
@@ -893,7 +890,6 @@ function setupNewChatModal() {
           </button>
         `;
       }).join('');
-
       dmUserList.querySelectorAll('.dm-pick-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const uid = btn.dataset.dmUid;
@@ -914,12 +910,10 @@ function setupNewChatModal() {
 
   tabDm.addEventListener('click', () => switchTab('dm'));
   tabSpace.addEventListener('click', () => switchTab('space'));
-
   if (openBtn) {
     openBtn.addEventListener('click', () => switchTab('dm'));
   }
 }
-
 
 async function showReadInfo(msg) {
   if (!state.activeRoom) return;
@@ -928,7 +922,6 @@ async function showReadInfo(msg) {
     const readers = rows
       .filter(r => r.user_id !== msg.user_id)
       .map(r => getDisplayName(r.user_id));
-
     if (readers.length === 0) {
       await showAlertModal('まだ誰も既読にしていません。', 'info');
     } else {
@@ -1047,7 +1040,6 @@ function setupMentionAutocomplete() {
     candidates = list
       .filter(u => u.name.toLowerCase().includes(query) || (u.isAll && 'all'.includes(query)))
       .slice(0, 8);
-
     activeIndex = 0;
     renderMenu();
   });
@@ -1076,6 +1068,135 @@ function setupMentionAutocomplete() {
   document.addEventListener('click', (e) => {
     if (!menu.contains(e.target) && e.target !== input) hideMenu();
   });
+}
+
+// ===== スレッド右サイドパネル =====
+function ensureThreadPanel() {
+  if (threadPanelEl) return threadPanelEl;
+  threadPanelEl = document.createElement('aside');
+  threadPanelEl.id = 'thread-panel';
+  threadPanelEl.className = 'hidden fixed inset-y-0 right-0 z-40 w-full sm:w-96 bg-white border-l border-slate-200 shadow-2xl flex flex-col';
+  threadPanelEl.innerHTML = `
+    <div class="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50/80">
+      <div class="min-w-0">
+        <h3 class="text-sm font-extrabold text-slate-900">スレッド</h3>
+        <p id="thread-panel-count" class="text-[11px] text-slate-500">0件の返信</p>
+      </div>
+      <button type="button" id="thread-panel-close" class="w-8 h-8 rounded-full hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold transition" title="閉じる">✕</button>
+    </div>
+    <div id="thread-panel-body" class="flex-1 overflow-y-auto p-3 space-y-2.5"></div>
+    <form id="thread-panel-form" class="p-3 border-t border-slate-200 bg-white flex items-end gap-2">
+      <textarea id="thread-panel-input" rows="1" placeholder="スレッドに返信..." class="flex-1 text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400 resize-none max-h-28"></textarea>
+      <button type="submit" id="thread-panel-send" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 transition">送信</button>
+    </form>
+  `;
+  document.body.appendChild(threadPanelEl);
+
+  threadPanelEl.querySelector('#thread-panel-close').addEventListener('click', closeThreadPanel);
+
+  const form = threadPanelEl.querySelector('#thread-panel-form');
+  const input = threadPanelEl.querySelector('#thread-panel-input');
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const root = state.activeThreadRoot;
+    const body = input.value.trim();
+    if (!root || !body || !state.activeRoom) return;
+
+    input.disabled = true;
+    try {
+      const inserted = await sendMessageApi({
+        roomId: state.activeRoom.id,
+        body,
+        threadRootId: root.id,
+      });
+      input.value = '';
+      if (inserted && !state.threadMessages.some(m => m.id === inserted.id)) {
+        state.threadMessages.push(inserted);
+      }
+      if (inserted && !state.currentMessages.some(m => m.id === inserted.id)) {
+        state.currentMessages.push(inserted);
+      }
+      renderThreadPanel();
+      rerenderMessages();
+    } catch (err) {
+      console.error('スレッド返信エラー:', err);
+      await showAlertModal('返信の送信に失敗しました。', 'error');
+    } finally {
+      input.disabled = false;
+      input.focus();
+    }
+  });
+
+  return threadPanelEl;
+}
+
+function renderThreadPanel() {
+  const panel = ensureThreadPanel();
+  const root = state.activeThreadRoot;
+  if (!root) return;
+
+  const countEl = panel.querySelector('#thread-panel-count');
+  const bodyEl = panel.querySelector('#thread-panel-body');
+  const replies = state.threadMessages || [];
+  countEl.textContent = `${replies.length}件の返信`;
+
+  const renderItem = (m, isRoot = false) => {
+    const isMe = m.user_id === state.currentUser?.id;
+    const name = isMe ? 'あなた' : getDisplayName(m.user_id);
+    const timeStr = formatTime(m.created_at);
+    return `
+      <div class="${isRoot ? 'bg-slate-50 border border-slate-200/80 rounded-2xl p-3' : 'pl-2 border-l-2 border-indigo-200 py-1'}">
+        <div class="flex items-center justify-between gap-2 mb-0.5">
+          <span class="text-[11px] font-extrabold ${isMe ? 'text-indigo-700' : 'text-slate-700'}">${escapeHtml(name)}</span>
+          <span class="text-[10px] text-slate-400 tabular-nums">${timeStr}</span>
+        </div>
+        <div class="text-sm text-slate-800 whitespace-pre-wrap break-words leading-snug">${formatMessageBody(m.body)}</div>
+      </div>
+    `;
+  };
+
+  bodyEl.innerHTML =
+    renderItem(root, true) +
+    `<div class="flex items-center gap-2 py-1">
+       <div class="flex-1 h-px bg-slate-200"></div>
+       <span class="text-[10px] font-bold text-slate-400">${replies.length}件の返信</span>
+       <div class="flex-1 h-px bg-slate-200"></div>
+     </div>` +
+    (replies.length === 0
+      ? '<p class="text-xs text-slate-400 text-center py-6">まだ返信がありません</p>'
+      : replies.map(r => renderItem(r, false)).join(''));
+
+  bodyEl.scrollTop = bodyEl.scrollHeight;
+}
+
+async function openThreadPanel(rootMsg) {
+  state.activeThreadRoot = rootMsg;
+  state.threadMessages = [];
+  const panel = ensureThreadPanel();
+  panel.classList.remove('hidden');
+  renderThreadPanel();
+  try {
+    const replies = await fetchThreadMessagesApi(rootMsg.id);
+    if (state.activeThreadRoot?.id === rootMsg.id) {
+      state.threadMessages = replies;
+      renderThreadPanel();
+    }
+  } catch (err) {
+    console.error('スレッド取得エラー:', err);
+  }
+}
+
+function closeThreadPanel() {
+  state.activeThreadRoot = null;
+  state.threadMessages = [];
+  if (threadPanelEl) threadPanelEl.classList.add('hidden');
 }
 
 init();
