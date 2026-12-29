@@ -326,8 +326,8 @@ function createMessageNode(msg, { isGrouped = false, threadCount = 0 }, handlers
   const actionsHtml = `
     <div class="msg-action-bar pointer-events-none opacity-0 group-hover/bubble:opacity-100 group-hover/bubble:pointer-events-auto group-[.is-action-open]/bubble:opacity-100 group-[.is-action-open]/bubble:pointer-events-auto transition-opacity duration-150 absolute -top-7 ${isMe ? 'right-0' : 'left-0'} z-20 flex items-center gap-0.5 bg-white border border-slate-200 rounded-full px-1.5 py-0.5 shadow-md">
       ${QUICK_EMOJIS.map(em => `<button type="button" data-emoji="${em}" class="react-btn text-xs hover:scale-125 transition px-1" title="${em}">${em}</button>`).join('')}
-      <button type="button" class="reply-btn text-[10px] font-bold text-slate-500 hover:text-sky-600 px-1.5 border-l border-slate-200">返信</button>
-      <button type="button" class="thread-btn text-[10px] font-bold text-slate-500 hover:text-indigo-600 px-1.5 border-l border-slate-200">スレッド</button>
+      <button type="button" class="reply-btn text-[10px] font-bold text-slate-500 hover:text-sky-600 px-1.5 border-l border-slate-200 whitespace-nowrap shrink-0" title="返信">↩</button>
+      <button type="button" class="thread-btn text-[10px] font-bold text-slate-500 hover:text-indigo-600 px-1.5 border-l border-slate-200 whitespace-nowrap shrink-0" title="スレッドで返信">💬</button>
       <div class="relative border-l border-slate-200 pl-0.5">
         <button type="button" class="more-btn text-[11px] font-extrabold text-slate-500 hover:text-slate-800 px-1.5 leading-none" title="その他">•••</button>
         <div class="more-menu hidden absolute ${isMe ? 'right-0' : 'left-0'} top-6 z-30 w-36 bg-white border border-slate-200 rounded-xl shadow-lg py-1 text-[11px] font-bold text-slate-700">
