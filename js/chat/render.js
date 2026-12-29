@@ -420,7 +420,7 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
   return row;
 }
 
-export function renderHomeView(onSelectRoom, { onlyUnread = false } = {}) {
+export function renderHomeView(onSelectRoom, { onlyUnread = false, showThreads = false } = {}) {
   const container = el.messagesContainer;
   if (!container) return;
 
@@ -430,6 +430,7 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false } = {}) {
     .sort((a, b) => new Date(b.sortTime || 0) - new Date(a.sortTime || 0));
 
   const unreadCount = state.allRooms.filter(r => r.hasUnread).length;
+  const threadCount = (state.allThreads || []).length;
   const todayKey = getDateKey(new Date().toISOString());
 
   const todayRooms = list.filter(r => r.lastMsg && getDateKey(r.lastMsg.created_at) === todayKey);
@@ -486,19 +487,29 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false } = {}) {
 
   container.innerHTML = `
     <div class="max-w-3xl mx-auto w-full py-2 space-y-4">
-      <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
         <div>
           <h2 class="text-base font-extrabold text-slate-900">ホーム</h2>
           <p class="text-[11px] text-slate-500">未読や最近の会話をまとめて確認できます</p>
         </div>
-        <button id="home-unread-toggle" type="button"
-          class="text-xs font-bold px-3 py-1.5 rounded-full border transition ${
-            onlyUnread
-              ? 'bg-[#c2e7ff] text-[#001d35] border-sky-200'
-              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-          }">
-          未読のみ ${unreadCount > 0 ? `(${unreadCount})` : ''}
-        </button>
+        <div class="flex items-center gap-1.5">
+          <button id="home-unread-toggle" type="button"
+            class="text-xs font-bold px-3 py-1.5 rounded-full border transition ${
+              onlyUnread
+                ? 'bg-[#c2e7ff] text-[#001d35] border-sky-200'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+            }">
+            未読のみ ${unreadCount > 0 ? `(${unreadCount})` : ''}
+          </button>
+          <button id="home-thread-toggle" type="button"
+            class="text-xs font-bold px-3 py-1.5 rounded-full border transition ${
+              showThreads
+                ? 'bg-[#c2e7ff] text-[#001d35] border-sky-200'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+            }">
+            スレッドも表示 ${threadCount > 0 ? `(${threadCount})` : ''}
+          </button>
+        </div>
       </div>
       ${list.length === 0
         ? `<div class="bg-white rounded-2xl border border-slate-200/80 py-12 text-center text-xs text-slate-400">
@@ -510,7 +521,10 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false } = {}) {
   `;
 
   container.querySelector('#home-unread-toggle').addEventListener('click', () => {
-    renderHomeView(onSelectRoom, { onlyUnread: !onlyUnread });
+    renderHomeView(onSelectRoom, { onlyUnread: !onlyUnread, showThreads });
+  });
+  container.querySelector('#home-thread-toggle').addEventListener('click', () => {
+    renderHomeView(onSelectRoom, { onlyUnread, showThreads: !showThreads });
   });
 
   container.querySelectorAll('.home-room-row').forEach(btn => {
