@@ -26,6 +26,15 @@ export function formatMessageBody(raw) {
     }
     return line;
   }).join('\n');
+
+  // ★ここに追加：@全員 と @名前 のマーカー表示
+  s = s.replace(/(^|\s)(@[^\s@<]+)/g, (match, prefix, mention) => {
+    if (mention === '@全員' || mention.toLowerCase() === '@all') {
+      return `${prefix}<span class="inline-block px-1.5 py-0.2 rounded-md bg-amber-200/80 text-amber-950 font-extrabold text-[13px] border-b-2 border-amber-500">${mention}</span>`;
+    }
+    return `${prefix}<span class="inline-block px-1.5 py-0.2 rounded-md bg-sky-100 text-sky-900 font-bold text-[13px] border-b-2 border-sky-400">${mention}</span>`;
+  });
+
   return s;
 }
 
