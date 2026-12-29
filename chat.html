@@ -3,12 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <title>チャット | StayCurious</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    /* Google Chat風の控えめなスクロールバー */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
@@ -18,7 +16,7 @@
 </head>
 <body class="h-[100dvh] flex flex-col bg-[#f8fafd] text-slate-800 overflow-hidden select-none sm:select-auto">
 
-  <!-- 上部ヘッダー（#f8fafd でメインカードと面を分ける） -->
+  <!-- 上部ヘッダー -->
   <header class="h-14 bg-[#f8fafd] px-3 sm:px-4 flex items-center justify-between shrink-0 z-10">
     <div class="flex items-center gap-2 min-w-0">
       <a href="index.html"
@@ -50,33 +48,32 @@
       <div class="px-1 pt-1 pb-2.5 shrink-0">
         <div class="relative">
           <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">🔍</span>
-          <input id="room-search" type="text" placeholder="チャットを検索"
+          <input id="room-search-input" type="text" placeholder="チャットを検索"
             class="w-full pl-8 pr-3 py-2 text-xs bg-[#e9eef6] focus:bg-white rounded-full text-slate-800 placeholder:text-slate-500 border border-transparent focus:border-sky-300 focus:outline-none focus:ring-2 focus:ring-sky-200 transition" />
         </div>
       </div>
-      <!-- ルーム一覧（renderRoomList が描画） -->
+      <!-- ルーム一覧 -->
       <div id="room-list" class="flex-1 overflow-y-auto px-1 pb-4 space-y-1"></div>
     </aside>
 
-    <!-- 右メインエリア（Google Chat風の角丸ホワイトカード） -->
+    <!-- 右メインエリア -->
     <main id="chat-main"
       class="hidden md:flex flex-1 flex-col min-w-0 min-h-0 bg-white sm:rounded-3xl sm:border sm:border-slate-200/70 shadow-2xs overflow-hidden">
 
       <!-- トーク / ホーム ヘッダー -->
       <div class="h-14 px-3 sm:px-5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0 bg-white">
         <div class="flex items-center gap-2 min-w-0">
-          <button type="button" id="back-btn"
+          <button type="button" id="back-to-rooms-btn"
             class="md:hidden w-8 h-8 rounded-full flex items-center justify-center text-slate-600 hover:bg-slate-100 transition shrink-0"
             title="戻る">
             ←
           </button>
           <div class="min-w-0">
-            <h2 id="active-name" class="text-sm sm:text-base font-extrabold text-slate-900 truncate leading-tight">ホーム</h2>
-            <p id="active-meta" class="text-[10px] sm:text-[11px] text-slate-500 truncate leading-tight">未読・最近の会話</p>
+            <h2 id="active-room-name" class="text-sm sm:text-base font-extrabold text-slate-900 truncate leading-tight">ホーム</h2>
+            <p id="active-room-meta" class="text-[10px] sm:text-[11px] text-slate-500 truncate leading-tight">未読・最近の会話</p>
           </div>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <!-- setupPhase4UI() がここに 🔍検索 / 👥メンバー ボタンを挿入 -->
           <span id="realtime-status" class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 shrink-0">未接続</span>
         </div>
       </div>
@@ -93,12 +90,12 @@
       <div id="messages-container" class="flex-1 overflow-y-auto px-3 sm:px-6 py-4 bg-white"></div>
 
       <!-- 浮いているピル型メッセージ入力バー -->
-      <form id="chat-form" class="hidden px-3 sm:px-5 pt-2 pb-3 bg-white shrink-0">
+      <form id="message-form" class="hidden px-3 sm:px-5 pt-2 pb-3 bg-white shrink-0">
         <div class="max-w-4xl mx-auto">
           <div class="flex items-end gap-2 bg-[#f0f4f9] focus-within:bg-white focus-within:ring-2 focus-within:ring-sky-200 border border-transparent focus-within:border-sky-300 rounded-3xl px-4 py-2 transition shadow-2xs">
-            <textarea id="chat-input" rows="1" placeholder="メッセージを入力..." disabled
+            <textarea id="message-input" rows="1" placeholder="メッセージを入力..." disabled
               class="flex-1 bg-transparent text-sm text-slate-800 placeholder:text-slate-500 focus:outline-none resize-none max-h-32 leading-relaxed py-0.5 select-text"></textarea>
-            <button type="submit" id="send-btn" disabled
+            <button type="submit" id="send-message-btn" disabled
               class="w-9 h-9 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white flex items-center justify-center shrink-0 transition"
               title="送信">
               <span class="text-sm leading-none">➤</span>
@@ -121,7 +118,7 @@
         <button type="button" id="close-group-modal-btn"
           class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center text-sm font-bold transition">✕</button>
       </div>
-      <form id="group-form" class="p-5 flex-1 overflow-y-auto space-y-4">
+      <form id="group-create-form" class="p-5 flex-1 overflow-y-auto space-y-4">
         <div>
           <label for="group-name-input" class="block text-[11px] font-bold text-slate-600 mb-1.5">グループ名</label>
           <input id="group-name-input" type="text" required placeholder="例：〇〇プロジェクト"
@@ -134,7 +131,7 @@
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" id="cancel-group-modal-btn"
             class="px-4 py-2 rounded-full text-xs font-bold text-slate-600 hover:bg-slate-100 transition">キャンセル</button>
-          <button type="submit" id="submit-group-btn"
+          <button type="submit" id="submit-group-create-btn"
             class="px-5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition disabled:opacity-50">作成</button>
         </div>
       </form>
