@@ -7,8 +7,6 @@ function setUnreadUI(count) {
   const badge = document.getElementById('drawer-chat-badge');
   const dot = document.getElementById('header-menu-notif-dot');
 
-  console.log('[chatBadge] setUnreadUI:', { count, hasBadge: !!badge, hasDot: !!dot });
-
   if (badge) {
     if (count > 0) {
       badge.textContent = count > 99 ? '99+' : String(count);
@@ -25,72 +23,64 @@ function setUnreadUI(count) {
 
 export async function refreshChatUnreadBadge() {
   try {
-    const { data: { session }, error: sessErr } = await supabaseClient.auth.getSession();
-    if (sessErr) {
-      console.warn('[chatBadge] session error:', sessErr);
-      return 0;
-    }
+    const { data: { session } } = await supabaseClient.auth.getSession();
     if (!session?.user) {
-      console.log('[chatBadge] 未ログインのためスキップ');
       setUnreadUI(0);
       return 0;
     }
     const userId = session.user.id;
 
-    // 自分が参加しているルーム（DM / グループ / クラス）
-    const { data: memberships, error: memErr } = await supabaseClient
-      .from('chat_room_members')
-      .select('room_id, last_read_at')
-      .eq('user_id', userId);
+    // 1. 参加中のルーム（DM / グループ / クラス / 既読済みの全体チャット）
+    const [{ data: memberships }, { data: globalRooms }] = await Promise.all([
+      supabaseClient
+        .from('chat_room_members')
+        .select('room_id, last_read_at')
+        .eq('user_id', userId),
+      supabaseClient
+        .from('chat_rooms')
+        .select('id')
+        .eq('type', 'global'),
+    ]);
 
-    if (memErr) {
-      console.warn('[chatBadge] chat_room_members error:', memErr);
-      return 0;
-    }
+    // room_id -> last_read_at のマップに統合
+    const readMap = new Map();
+    (memberships || []).forEach(m => {
+      readMap.set(m.room_id, m.last_read_at || null);
+    });
+    // 全体チャットが memberships に無ければ null（未読ありなら表示）で追加
+    (globalRooms || []).forEach(g => {
+      if (!readMap.has(g.id)) {
+        readMap.set(g.id, null);
+      }
+    });
 
-    console.log('[chatBadge] memberships:', memberships);
-
-    if (!memberships || memberships.length === 0) {
+    if (readMap.size === 0) {
       setUnreadUI(0);
       return 0;
     }
 
     let unreadRooms = 0;
 
-    await Promise.all(memberships.map(async (m) => {
-      const { data: latest, error: msgErr } = await supabaseClient
+    await Promise.all([...readMap.entries()].map(async ([roomId, lastReadAt]) => {
+      const { data: latest } = await supabaseClient
         .from('chat_messages')
         .select('created_at, user_id')
-        .eq('room_id', m.room_id)
+        .eq('room_id', roomId)
         .order('created_at', { ascending: false })
         .limit(1);
 
-      if (msgErr) {
-        console.warn('[chatBadge] chat_messages error:', m.room_id, msgErr);
-        return;
-      }
-
       const lastMsg = latest?.[0];
-      const isUnread =
-        !!lastMsg &&
-        lastMsg.user_id !== userId &&
-        (!m.last_read_at || new Date(lastMsg.created_at) > new Date(m.last_read_at));
+      if (!lastMsg || lastMsg.user_id === userId) return;
 
-      console.log('[chatBadge] room check:', {
-        room_id: m.room_id,
-        last_read_at: m.last_read_at,
-        last_msg_at: lastMsg?.created_at || null,
-        is_mine: lastMsg ? lastMsg.user_id === userId : null,
-        isUnread,
-      });
-
-      if (isUnread) unreadRooms += 1;
+      if (!lastReadAt || new Date(lastMsg.created_at) > new Date(lastReadAt)) {
+        unreadRooms += 1;
+      }
     }));
-    
+
     setUnreadUI(unreadRooms);
     return unreadRooms;
   } catch (err) {
-    console.error('[chatBadge] unexpected error:', err);
+    console.error('[chatBadge] error:', err);
     return 0;
   }
 }
@@ -98,9 +88,10 @@ export async function refreshChatUnreadBadge() {
 export async function initChatUnreadBadge() {
   await refreshChatUnreadBadge();
 
-  // セッション復元が後から完了するケースにも対応
-  supabaseClient.auth.onAuthStateChange((_event, session) => {
-    if (session?.user) refreshChatUnreadBadge();
+  supabaseClient.auth.onAuthStateChange((event, session) => {
+    if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session?.user) {
+      refreshChatUnreadBadge();
+    }
   });
 
   if (chatBadgeChannel) return;
