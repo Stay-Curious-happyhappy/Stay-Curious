@@ -535,7 +535,7 @@ function createMessageNode(msg, { isGrouped = false, threadCount = 0 }, handlers
   return row;
 }
 
-export function renderHomeView(onSelectRoom, { onlyUnread = false, onlyMention = false, showThreads = false } = {}) {
+export function renderHomeView(onSelectRoom, { onlyUnread = false, onlyMention = false, showThreads = false, onSelectThread = null } = {}) {
   const container = el.messagesContainer;
   if (!container) return;
 
@@ -548,9 +548,10 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false, onlyMention =
     .slice()
     .sort((a, b) => new Date(b.sortTime || 0) - new Date(a.sortTime || 0));
 
+  const threads = state.allThreads || [];
   const unreadCount = state.allRooms.filter(r => r.hasUnread).length;
   const mentionCount = state.allRooms.filter(r => r.hasMention).length;
-  const threadCount = (state.allThreads || []).length;
+  const threadCount = threads.length;
   const todayKey = getDateKey(new Date().toISOString());
   const todayRooms = list.filter(r => r.lastMsg && getDateKey(r.lastMsg.created_at) === todayKey);
   const earlierRooms = list.filter(r => !r.lastMsg || getDateKey(r.lastMsg.created_at) !== todayKey);
@@ -608,6 +609,58 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false, onlyMention =
     `;
   };
 
+  const renderThreadsSection = () => {
+    if (!showThreads) return '';
+    if (threads.length === 0) {
+      return `
+        <section class="space-y-1.5">
+          <div class="flex items-center gap-2 px-1">
+            <h3 class="text-[11px] font-extrabold tracking-wider text-indigo-600">スレッド</h3>
+            <div class="flex-1 h-px bg-slate-200/80"></div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200/80 py-6 text-center text-xs text-slate-400">
+            表示できるスレッドはありません
+          </div>
+        </section>
+      `;
+    }
+    const rowsHtml = threads.map((t) => {
+      const room = state.allRooms.find(r => r.id === t.roomId);
+      const roomName = room ? room.displayName : 'ルーム';
+      const lastAuthor = getDisplayName(t.lastReply?.user_id);
+      const timeLabel = t.lastReply ? formatTime(t.lastReply.created_at) : '';
+      return `
+        <button type="button" data-thread-root-id="${t.rootId}"
+          class="home-thread-row w-full text-left px-4 py-2.5 flex items-center gap-3 transition hover:bg-indigo-50/40">
+          <div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-extrabold shrink-0">💬</div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-extrabold text-slate-800 truncate">${escapeHtml(t.rootMsg.body || '')}</span>
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">${escapeHtml(roomName)}</span>
+            </div>
+            <p class="text-[11px] text-slate-500 truncate">
+              <span class="font-bold text-indigo-700">${t.replyCount}件の返信</span> ・ 最新: ${escapeHtml(lastAuthor)}: ${escapeHtml(t.lastReply?.body || '')}
+            </p>
+          </div>
+          <span class="text-[10px] text-slate-400 tabular-nums shrink-0">${timeLabel}</span>
+        </button>
+      `;
+    }).join('');
+
+    return `
+      <section class="space-y-1.5">
+        <div class="flex items-center gap-2 px-1">
+          <h3 class="text-[11px] font-extrabold tracking-wider text-indigo-600">スレッド</h3>
+          <span class="text-[10px] font-bold text-slate-400">${threads.length}</span>
+          <div class="flex-1 h-px bg-slate-200/80"></div>
+        </div>
+        <div class="divide-y divide-slate-100 bg-white rounded-2xl border border-indigo-200/70 overflow-hidden shadow-2xs">
+          ${rowsHtml}
+        </div>
+      </section>
+    `;
+  };
+
   container.innerHTML = `
     <div class="max-w-3xl mx-auto w-full py-2 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
@@ -642,6 +695,7 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false, onlyMention =
           </button>
         </div>
       </div>
+      ${renderThreadsSection()}
       ${list.length === 0
         ? `<div class="bg-white rounded-2xl border border-slate-200/80 py-12 text-center text-xs text-slate-400">
              ${onlyMention ? 'メンションされた会話はありません' : onlyUnread ? '未読の会話はありません 🎉' : '表示できる会話がありません'}
@@ -651,19 +705,26 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false, onlyMention =
     </div>
   `;
 
+  const opts = { onlyUnread, onlyMention, showThreads, onSelectThread };
   container.querySelector('#home-unread-toggle').addEventListener('click', () => {
-    renderHomeView(onSelectRoom, { onlyUnread: !onlyUnread, onlyMention, showThreads });
+    renderHomeView(onSelectRoom, { ...opts, onlyUnread: !onlyUnread });
   });
   container.querySelector('#home-mention-toggle').addEventListener('click', () => {
-    renderHomeView(onSelectRoom, { onlyUnread, onlyMention: !onlyMention, showThreads });
+    renderHomeView(onSelectRoom, { ...opts, onlyMention: !onlyMention });
   });
   container.querySelector('#home-thread-toggle').addEventListener('click', () => {
-    renderHomeView(onSelectRoom, { onlyUnread, onlyMention, showThreads: !showThreads });
+    renderHomeView(onSelectRoom, { ...opts, showThreads: !showThreads });
   });
   container.querySelectorAll('.home-room-row').forEach(btn => {
     btn.addEventListener('click', () => {
       const target = state.allRooms.find(r => r.id === btn.dataset.roomId);
       if (target) onSelectRoom(target);
+    });
+  });
+  container.querySelectorAll('.home-thread-row').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const thread = threads.find(t => t.rootId === btn.dataset.threadRootId);
+      if (thread && typeof onSelectThread === 'function') onSelectThread(thread);
     });
   });
 }
