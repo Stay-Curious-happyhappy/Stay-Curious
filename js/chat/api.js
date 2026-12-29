@@ -65,8 +65,8 @@ export async function fetchAllRooms() {
     const lastReadAt = lastReadMap.get(r.id);
 
     let hasUnread = false;
-    if (lastMsg && lastMsg.user_id !== state.currentUser.id && lastReadAt) {
-      hasUnread = new Date(lastMsg.created_at) > new Date(lastReadAt);
+    if (lastMsg && lastMsg.user_id !== state.currentUser.id) {
+      hasUnread = !lastReadAt || new Date(lastMsg.created_at) > new Date(lastReadAt);
     }
 
     return {
