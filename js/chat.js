@@ -1,4 +1,4 @@
-import { state, el, PAGE_SIZE, COOLDOWN_MS, MAX_LENGTH, getDisplayName } from './chat/state.js';
+import { state, el, PAGE_SIZE, COOLDOWN_MS, MAX_LENGTH, QUICK_EMOJIS, getDisplayName } from './chat/state.js';
 import { escapeHtml, formatMessageBody, formatTime } from './chat/utils.js';
 import {
   supabase,
@@ -35,6 +35,7 @@ let membersBtn = null;
 let searchToggleBtn = null;
 let memberModal = null;
 let threadPanelEl = null;
+let editingThreadMsgId = null;
 
 const messageHandlers = {
   onJump: jumpToMessage,
@@ -146,7 +147,6 @@ function showHomeView({ updateUrl = 'push' } = {}) {
   else if (updateUrl === 'replace') updateUrlForRoom(null, { replace: true });
 }
 
-  
 // ===== 初期化 =====
 async function init() {
   const user = await getSessionUser();
@@ -744,14 +744,31 @@ function subscribeToRoom(roomId) {
           state.currentMessages[idx] = updated;
           rerenderMessages();
         }
+        if (state.activeThreadRoot?.id === updated.id) {
+          state.activeThreadRoot = updated;
+          renderThreadPanel();
+        } else {
+          const tIdx = state.threadMessages.findIndex(m => m.id === updated.id);
+          if (tIdx !== -1) {
+            state.threadMessages[tIdx] = updated;
+            renderThreadPanel();
+          }
+        }
       }
     )
     .on(
       'postgres_changes',
       { event: 'DELETE', schema: 'public', table: 'chat_messages', filter: `room_id=eq.${roomId}` },
       (payload) => {
-        state.currentMessages = state.currentMessages.filter(m => m.id !== payload.old.id);
+        const delId = payload.old.id;
+        state.currentMessages = state.currentMessages.filter(m => m.id !== delId);
         rerenderMessages();
+        if (state.activeThreadRoot?.id === delId) {
+          closeThreadPanel();
+        } else if (state.threadMessages.some(m => m.id === delId)) {
+          state.threadMessages = state.threadMessages.filter(m => m.id !== delId);
+          renderThreadPanel();
+        }
       }
     )
     .on(
@@ -759,12 +776,15 @@ function subscribeToRoom(roomId) {
       { event: 'INSERT', schema: 'public', table: 'chat_reactions' },
       (payload) => {
         const r = payload.new;
-        if (!state.currentMessages.some(m => m.id === r.message_id)) return;
+        const inMain = state.currentMessages.some(m => m.id === r.message_id);
+        const inThread = state.activeThreadRoot?.id === r.message_id || state.threadMessages.some(m => m.id === r.message_id);
+        if (!inMain && !inThread) return;
         const list = state.reactionsMap.get(r.message_id) || [];
         if (!list.some(x => x.id === r.id)) {
           list.push(r);
           state.reactionsMap.set(r.message_id, list);
           rerenderMessages();
+          if (inThread) renderThreadPanel();
         }
       }
     )
@@ -777,6 +797,7 @@ function subscribeToRoom(roomId) {
           if (list.some(x => x.id === oldId)) {
             state.reactionsMap.set(msgId, list.filter(x => x.id !== oldId));
             rerenderMessages();
+            if (state.activeThreadRoot) renderThreadPanel();
             break;
           }
         }
@@ -945,19 +966,16 @@ async function showReadInfo(msg) {
   }
 }
 
-// ===== @メンション補完 =====
-function setupMentionAutocomplete() {
-  const input = el.input;
-  const form = el.form;
-  if (!input || !form) return;
+// ===== @メンション補完（メイン入力欄 & スレッド入力欄 共通） =====
+function setupMentionAutocomplete(targetInput = el.input, targetWrap = null) {
+  const input = targetInput;
+  const wrap = targetWrap || input?.closest('.max-w-4xl') || el.form;
+  if (!input || !wrap) return;
 
-  // 入力欄のすぐ上に表示する候補ボックス
-  const wrap = input.closest('.max-w-4xl') || form;
   wrap.classList.add('relative');
 
   const menu = document.createElement('div');
-  menu.id = 'mention-autocomplete-menu';
-  menu.className = 'hidden absolute left-2 right-2 sm:right-auto sm:w-64 bottom-full mb-2 z-40 bg-white border border-slate-200 rounded-2xl shadow-xl py-1.5 max-h-56 overflow-y-auto';
+  menu.className = 'hidden absolute left-2 right-2 sm:right-auto sm:w-64 bottom-full mb-2 z-50 bg-white border border-slate-200 rounded-2xl shadow-xl py-1.5 max-h-56 overflow-y-auto';
   wrap.appendChild(menu);
 
   let candidates = [];
@@ -1021,7 +1039,6 @@ function setupMentionAutocomplete() {
   input.addEventListener('input', () => {
     const cursor = input.selectionStart ?? input.value.length;
     const textBeforeCursor = input.value.slice(0, cursor);
-    // 直前の @〜（空白や改行を含まない）を検出
     const match = textBeforeCursor.match(/(?:^|\s)@([^\s@]*)$/);
     if (!match) {
       hideMenu();
@@ -1096,9 +1113,9 @@ function ensureThreadPanel() {
       </div>
       <button type="button" id="thread-panel-close" class="w-8 h-8 rounded-full hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold transition" title="閉じる">✕</button>
     </div>
-    <div id="thread-panel-body" class="flex-1 overflow-y-auto p-3 space-y-2.5"></div>
-    <form id="thread-panel-form" class="p-3 border-t border-slate-200 bg-white flex items-end gap-2">
-      <textarea id="thread-panel-input" rows="1" placeholder="スレッドに返信..." class="flex-1 text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400 resize-none max-h-28"></textarea>
+    <div id="thread-panel-body" class="flex-1 overflow-y-auto px-3 py-2 space-y-2"></div>
+    <form id="thread-panel-form" class="relative p-3 border-t border-slate-200 bg-white flex items-end gap-2">
+      <textarea id="thread-panel-input" rows="1" placeholder="スレッドに返信... (@でメンション)" class="flex-1 text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400 resize-none max-h-28"></textarea>
       <button type="submit" id="thread-panel-send" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 transition">送信</button>
     </form>
   `;
@@ -1108,6 +1125,10 @@ function ensureThreadPanel() {
 
   const form = threadPanelEl.querySelector('#thread-panel-form');
   const input = threadPanelEl.querySelector('#thread-panel-input');
+
+  // ★ スレッド入力欄でも @メンション補完を有効化
+  setupMentionAutocomplete(input, form);
+
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
@@ -1159,24 +1180,74 @@ function renderThreadPanel() {
   const replies = state.threadMessages || [];
   countEl.textContent = `${replies.length}件の返信`;
 
+  const renderReactionsHtml = (msgId) => {
+    const list = state.reactionsMap.get(msgId) || [];
+    const counts = new Map();
+    list.forEach(r => {
+      const entry = counts.get(r.emoji) || { count: 0, mine: false };
+      entry.count += 1;
+      if (r.user_id === state.currentUser.id) entry.mine = true;
+      counts.set(r.emoji, entry);
+    });
+    if (counts.size === 0) return '';
+    return `<div class="flex flex-wrap gap-1 mt-1">` +
+      [...counts.entries()].map(([emoji, info]) => `
+        <button type="button" data-msg-id="${msgId}" data-emoji="${emoji}"
+          class="thread-react-btn inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full border transition ${
+            info.mine
+              ? 'bg-sky-50 border-sky-300 text-sky-700 font-bold'
+              : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+          }">${emoji}<span>${info.count}</span></button>
+      `).join('') +
+      `</div>`;
+  };
+
   const renderItem = (m, isRoot = false) => {
     const isMe = m.user_id === state.currentUser?.id;
     const name = isMe ? 'あなた' : getDisplayName(m.user_id);
     const timeStr = formatTime(m.created_at);
-    return `
-      <div class="${isRoot ? 'bg-slate-50 border border-slate-200/80 rounded-2xl p-3' : 'pl-2 border-l-2 border-indigo-200 py-1'}">
-        <div class="flex items-center justify-between gap-2 mb-0.5">
-          <span class="text-[11px] font-extrabold ${isMe ? 'text-indigo-700' : 'text-slate-700'}">${escapeHtml(name)}</span>
-          <span class="text-[10px] text-slate-400 tabular-nums">${timeStr}</span>
+    const isEditing = editingThreadMsgId === m.id;
+
+    const actionsHtml = isEditing ? '' : `
+      <div class="opacity-0 group-hover/tmsg:opacity-100 transition-opacity flex items-center gap-0.5 bg-white border border-slate-200 rounded-full px-1 py-0.5 shadow-sm whitespace-nowrap shrink-0">
+        ${QUICK_EMOJIS.map(em => `<button type="button" data-msg-id="${m.id}" data-emoji="${em}" class="thread-react-btn text-[11px] hover:scale-125 transition px-0.5" title="${em}">${em}</button>`).join('')}
+        ${isMe ? `
+          <button type="button" data-msg-id="${m.id}" class="thread-edit-btn text-[10px] text-slate-500 hover:text-sky-600 px-1 border-l border-slate-200" title="編集">✏️</button>
+          <button type="button" data-msg-id="${m.id}" class="thread-del-btn text-[10px] text-slate-500 hover:text-rose-600 px-1" title="削除">🗑</button>
+        ` : ''}
+      </div>
+    `;
+
+    const bodyHtml = isEditing
+      ? `
+        <div class="mt-1 space-y-1.5">
+          <textarea class="thread-edit-textarea w-full text-xs text-slate-800 border border-indigo-300 rounded-lg p-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-400 resize-none" rows="2">${escapeHtml(m.body)}</textarea>
+          <div class="flex justify-end gap-1.5">
+            <button type="button" class="thread-edit-cancel text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200">キャンセル</button>
+            <button type="button" data-msg-id="${m.id}" class="thread-edit-save text-[10px] px-2.5 py-0.5 rounded-full bg-indigo-600 text-white font-bold hover:bg-indigo-700">保存</button>
+          </div>
         </div>
-        <div class="text-sm text-slate-800 whitespace-pre-wrap break-words leading-snug">${formatMessageBody(m.body)}</div>
+      `
+      : `<div class="text-xs text-slate-800 whitespace-pre-wrap break-words leading-snug">${formatMessageBody(m.body)}</div>`;
+
+    return `
+      <div class="group/tmsg ${isRoot ? 'bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-2' : 'pl-2 border-l-2 border-indigo-200 py-1'}">
+        <div class="flex items-center justify-between gap-2 mb-0.5">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-[11px] font-extrabold ${isMe ? 'text-indigo-700' : 'text-slate-700'} truncate">${escapeHtml(name)}</span>
+            <span class="text-[10px] text-slate-400 tabular-nums shrink-0">${timeStr}${m.updated_at ? ' 編' : ''}</span>
+          </div>
+          ${actionsHtml}
+        </div>
+        ${bodyHtml}
+        ${renderReactionsHtml(m.id)}
       </div>
     `;
   };
 
   bodyEl.innerHTML =
     renderItem(root, true) +
-    `<div class="flex items-center gap-2 py-1">
+    `<div class="flex items-center gap-2 py-0.5">
        <div class="flex-1 h-px bg-slate-200"></div>
        <span class="text-[10px] font-bold text-slate-400">${replies.length}件の返信</span>
        <div class="flex-1 h-px bg-slate-200"></div>
@@ -1185,10 +1256,90 @@ function renderThreadPanel() {
       ? '<p class="text-xs text-slate-400 text-center py-6">まだ返信がありません</p>'
       : replies.map(r => renderItem(r, false)).join(''));
 
-  bodyEl.scrollTop = bodyEl.scrollHeight;
+  // リアクション
+  bodyEl.querySelectorAll('.thread-react-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      await toggleReaction(btn.dataset.msgId, btn.dataset.emoji);
+      renderThreadPanel();
+    });
+  });
+
+  // 編集開始
+  bodyEl.querySelectorAll('.thread-edit-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      editingThreadMsgId = btn.dataset.msgId;
+      renderThreadPanel();
+      const ta = bodyEl.querySelector('.thread-edit-textarea');
+      if (ta) {
+        ta.focus();
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+      }
+    });
+  });
+
+  // 編集キャンセル
+  bodyEl.querySelectorAll('.thread-edit-cancel').forEach(btn => {
+    btn.addEventListener('click', () => {
+      editingThreadMsgId = null;
+      renderThreadPanel();
+    });
+  });
+
+  // 編集保存
+  bodyEl.querySelectorAll('.thread-edit-save').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const msgId = btn.dataset.msgId;
+      const ta = bodyEl.querySelector('.thread-edit-textarea');
+      const body = ta ? ta.value.trim() : '';
+      if (!body) return;
+      try {
+        const updatedAt = await updateMessageApi(msgId, body);
+        editingThreadMsgId = null;
+        if (state.activeThreadRoot?.id === msgId) {
+          state.activeThreadRoot = { ...state.activeThreadRoot, body, updated_at: updatedAt };
+        }
+        const tIdx = state.threadMessages.findIndex(m => m.id === msgId);
+        if (tIdx !== -1) state.threadMessages[tIdx] = { ...state.threadMessages[tIdx], body, updated_at: updatedAt };
+        const cIdx = state.currentMessages.findIndex(m => m.id === msgId);
+        if (cIdx !== -1) state.currentMessages[cIdx] = { ...state.currentMessages[cIdx], body, updated_at: updatedAt };
+        renderThreadPanel();
+        rerenderMessages();
+      } catch (err) {
+        console.error(err);
+        await showAlertModal('編集の保存に失敗しました。', 'error');
+      }
+    });
+  });
+
+  // 削除
+  bodyEl.querySelectorAll('.thread-del-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const msgId = btn.dataset.msgId;
+      if (!confirm('このメッセージを削除しますか？')) return;
+      try {
+        await deleteMessageApi(msgId);
+        state.threadMessages = state.threadMessages.filter(m => m.id !== msgId);
+        state.currentMessages = state.currentMessages.filter(m => m.id !== msgId);
+        if (state.activeThreadRoot?.id === msgId) {
+          closeThreadPanel();
+        } else {
+          renderThreadPanel();
+        }
+        rerenderMessages();
+      } catch (err) {
+        console.error(err);
+        await showAlertModal('削除に失敗しました。', 'error');
+      }
+    });
+  });
+
+  if (!editingThreadMsgId) {
+    bodyEl.scrollTop = bodyEl.scrollHeight;
+  }
 }
 
 async function openThreadPanel(rootMsg) {
+  editingThreadMsgId = null;
   state.activeThreadRoot = rootMsg;
   state.threadMessages = [];
   const panel = ensureThreadPanel();
@@ -1198,6 +1349,15 @@ async function openThreadPanel(rootMsg) {
     const replies = await fetchThreadMessagesApi(rootMsg.id);
     if (state.activeThreadRoot?.id === rootMsg.id) {
       state.threadMessages = replies;
+      // スレッド返信のリアクションも取得
+      const reactions = await fetchReactionsForMessages(replies.map(m => m.id));
+      reactions.forEach(r => {
+        const arr = state.reactionsMap.get(r.message_id) || [];
+        if (!arr.some(x => x.id === r.id)) {
+          arr.push(r);
+          state.reactionsMap.set(r.message_id, arr);
+        }
+      });
       renderThreadPanel();
     }
   } catch (err) {
@@ -1206,6 +1366,7 @@ async function openThreadPanel(rootMsg) {
 }
 
 function closeThreadPanel() {
+  editingThreadMsgId = null;
   state.activeThreadRoot = null;
   state.threadMessages = [];
   if (threadPanelEl) threadPanelEl.classList.add('hidden');
