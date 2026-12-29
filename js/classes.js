@@ -68,6 +68,75 @@ async function ensureClassChatButton(classId) {
   chatBtn.classList.remove('hidden');
 }
 
+/**
+ * クラス作成後に「クラスチャットも作成しますか？」ポップアップを表示
+ */
+function showCreateClassChatModal(cls) {
+  return new Promise((resolve) => {
+    const existing = document.getElementById('class-chat-confirm-modal');
+    if (existing) existing.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'class-chat-confirm-modal';
+    modal.className = 'fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4';
+    modal.innerHTML = `
+      <div class="bg-white w-full max-w-sm rounded-2xl shadow-xl border border-slate-100 p-5 space-y-4">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-xl shrink-0">💬</div>
+          <div>
+            <h3 class="text-sm font-extrabold text-slate-900">クラスチャットも作成しますか？</h3>
+            <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+              「${escapeHtml(cls.name)}」のメンバー専用チャットルームを同時に作成できます。
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button type="button" id="skip-class-chat-btn" class="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">
+            あとで
+          </button>
+          <button type="button" id="confirm-create-class-chat-btn" class="px-4 py-2 rounded-xl text-xs font-extrabold text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs transition">
+            作成する
+          </button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const cleanup = (result) => {
+      modal.remove();
+      resolve(result);
+    };
+
+    modal.querySelector('#skip-class-chat-btn').addEventListener('click', () => cleanup(false));
+    modal.querySelector('#confirm-create-class-chat-btn').addEventListener('click', () => cleanup(true));
+  });
+}
+
+async function createClassChatRoom(cls) {
+  const { data: room, error: roomErr } = await supabaseClient
+    .from('chat_rooms')
+    .insert([{
+      type: 'class',
+      name: `${cls.name} チャット`,
+      class_id: cls.id,
+      created_by: state.currentUser.id,
+    }])
+    .select('id')
+    .single();
+
+  if (roomErr || !room) {
+    console.warn('クラスチャット作成エラー:', roomErr);
+    showToast('クラスチャットの作成に失敗しました', 'error');
+    return null;
+  }
+
+  await supabaseClient
+    .from('chat_room_members')
+    .insert([{ room_id: room.id, user_id: state.currentUser.id }]);
+
+  return room.id;
+}
+
 export async function getUserClasses() {
   if (!state.currentUser) return [];
   const { data: memberships } = await supabaseClient
@@ -396,23 +465,11 @@ export async function joinClassByCode(rawCode, skipPushState = false) {
 
 export function initClassEvents() {
   const createClassBtn = document.getElementById('create-class-btn');
-  if (createClassBtn && !document.getElementById('new-class-with-chat')) {
-    const wrap = document.createElement('label');
-    wrap.className = 'flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none my-2';
-    wrap.innerHTML = `
-      <input type="checkbox" id="new-class-with-chat" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
-      <span>💬 クラスチャットも同時に作成する（任意）</span>
-    `;
-    createClassBtn.insertAdjacentElement('beforebegin', wrap);
-  }
-
   createClassBtn?.addEventListener('click', async () => {
     const nameEl = document.getElementById('new-class-name');
     const descEl = document.getElementById('new-class-desc');
-    const withChatEl = document.getElementById('new-class-with-chat');
     const name = nameEl.value.trim();
     const desc = descEl.value.trim();
-    const withChat = !!withChatEl?.checked;
 
     if (!name) return showToast('クラス名を入力してください', 'warning');
     if (!state.currentUser) return;
@@ -432,31 +489,15 @@ export function initClassEvents() {
       .from('class_members')
       .insert([{ class_id: created.id, user_id: state.currentUser.id, role: 'owner' }]);
 
-    // 任意：クラスチャットも同時作成
-    if (withChat) {
-      const { data: room, error: roomErr } = await supabaseClient
-        .from('chat_rooms')
-        .insert([{
-          type: 'class',
-          name: `${name} チャット`,
-          class_id: created.id,
-          created_by: state.currentUser.id,
-        }])
-        .select('id')
-        .single();
-
-      if (!roomErr && room) {
-        await supabaseClient
-          .from('chat_room_members')
-          .insert([{ room_id: room.id, user_id: state.currentUser.id }]);
-      } else {
-        console.warn('クラスチャット作成エラー:', roomErr);
-      }
-    }
-
     nameEl.value = '';
     descEl.value = '';
-    if (withChatEl) withChatEl.checked = false;
+
+    // フォームの見た目を崩さず、ポップアップでクラスチャット作成を確認
+    const shouldCreateChat = await showCreateClassChatModal(created);
+    if (shouldCreateChat) {
+      await createClassChatRoom(created);
+    }
+
     await openClassPage(created.id);
   });
 
