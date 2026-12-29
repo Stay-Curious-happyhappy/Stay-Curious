@@ -10,6 +10,21 @@ function getRoomBadge(type) {
   }
 }
 
+function renderAvatarHtml(
+  userId,
+  fallbackText,
+  { size = 'w-9 h-9', textCls = 'text-xs', fallbackCls = 'bg-slate-100 text-slate-600' } = {}
+) {
+  const profile = userId ? state.profileCache.get(userId) : null;
+  const avatarUrl = profile?.avatar_url;
+
+  if (avatarUrl) {
+    return `<img src="${escapeHtml(avatarUrl)}" alt="" class="${size} rounded-full object-cover shrink-0 border border-slate-200 bg-white" loading="lazy" />`;
+  }
+  const initial = escapeHtml((fallbackText || '?').slice(0, 1));
+  return `<div class="${size} rounded-full flex items-center justify-center ${textCls} font-extrabold shrink-0 ${fallbackCls}">${initial}</div>`;
+}
+
 export function renderRoomList(onSelectRoom) {
   const q = el.roomSearch.value.trim().toLowerCase();
   const filtered = q
@@ -186,15 +201,30 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
       `</div>`;
   }
 
+  const avatarHtml = isMe
+    ? ''
+    : (isGrouped
+        ? '<div class="w-7 shrink-0"></div>'
+        : renderAvatarHtml(msg.user_id, senderName, {
+            size: 'w-7 h-7',
+            textCls: 'text-[10px]',
+            fallbackCls: 'bg-slate-200 text-slate-600',
+          }));
+
   row.innerHTML = `
-    ${isGrouped ? '' : `<span class="text-[10px] font-bold text-slate-400 mb-0.5 px-1">${msg.is_pinned ? '📌 ' : ''}${escapeHtml(senderName)}</span>`}
-    ${replyHtml}
-    <div class="flex items-end gap-1.5 max-w-[85%] ${isMe ? 'flex-row-reverse' : 'flex-row'}">
-      ${bubbleHtml}
-      <span class="text-[10px] text-slate-400 tabular-nums shrink-0">${timeStr}${msg.updated_at ? ' (編集済)' : ''}</span>
+    <div class="flex items-start gap-2 w-full ${isMe ? 'justify-end' : 'justify-start'}">
+      ${avatarHtml}
+      <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'} max-w-[82%] min-w-0">
+        ${isGrouped ? '' : `<span class="text-[10px] font-bold text-slate-400 mb-0.5 px-1">${msg.is_pinned ? '📌 ' : ''}${escapeHtml(senderName)}</span>`}
+        ${replyHtml}
+        <div class="flex items-end gap-1.5 max-w-full ${isMe ? 'flex-row-reverse' : 'flex-row'}">
+          ${bubbleHtml}
+          <span class="text-[10px] text-slate-400 tabular-nums shrink-0">${timeStr}${msg.updated_at ? ' (編集済)' : ''}</span>
+        </div>
+        ${reactionsHtml}
+        ${isEditing ? '' : actionsHtml}
+      </div>
     </div>
-    ${reactionsHtml}
-    ${isEditing ? '' : actionsHtml}
   `;
 
   row.querySelectorAll('.react-btn').forEach(btn => {
@@ -228,15 +258,6 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
   return row;
 }
 
-export function setRealtimeStatus(text, cls) {
-  el.realtimeStatus.textContent = text;
-  el.realtimeStatus.className = `text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${cls}`;
-}
-
-export function scrollToBottom() {
-  el.messagesContainer.scrollTop = el.messagesContainer.scrollHeight;
-}
-
 export function renderHomeView(onSelectRoom, { onlyUnread = false } = {}) {
   const container = el.messagesContainer;
   if (!container) return;
@@ -247,9 +268,62 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false } = {}) {
     .sort((a, b) => new Date(b.sortTime || 0) - new Date(a.sortTime || 0));
 
   const unreadCount = state.allRooms.filter(r => r.hasUnread).length;
+  const todayKey = getDateKey(new Date().toISOString());
+
+  const todayRooms = list.filter(r => r.lastMsg && getDateKey(r.lastMsg.created_at) === todayKey);
+  const earlierRooms = list.filter(r => !r.lastMsg || getDateKey(r.lastMsg.created_at) !== todayKey);
+
+  const createRowHtml = (room) => {
+    const badge = getRoomBadge(room.type);
+    const preview = room.lastMsg ? room.lastMsg.body : 'まだメッセージはありません';
+    const timeLabel = room.lastMsg ? formatTime(room.lastMsg.created_at) : '';
+    const avatarHtml = room.type === 'dm'
+      ? renderAvatarHtml(room.partnerId, room.displayName, { fallbackCls: badge.cls })
+      : renderAvatarHtml(null, badge.label, { fallbackCls: badge.cls });
+
+    return `
+      <button type="button" data-room-id="${room.id}"
+        class="home-room-row w-full text-left px-4 py-3 flex items-center gap-3 transition hover:bg-slate-50 ${
+          room.hasUnread ? 'bg-indigo-50/40' : ''
+        }">
+        ${avatarHtml}
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="text-sm truncate ${room.hasUnread ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-700'}">
+              ${escapeHtml(room.displayName)}
+            </span>
+            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${badge.cls} shrink-0">${badge.label}</span>
+          </div>
+          <p class="text-xs truncate ${room.hasUnread ? 'text-slate-800 font-semibold' : 'text-slate-500'}">
+            ${escapeHtml(preview)}
+          </p>
+        </div>
+        <div class="flex flex-col items-end gap-1 shrink-0">
+          <span class="text-[10px] text-slate-400 tabular-nums">${timeLabel}</span>
+          ${room.hasUnread ? '<span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>' : ''}
+        </div>
+      </button>
+    `;
+  };
+
+  const renderSection = (title, rooms) => {
+    if (rooms.length === 0) return '';
+    return `
+      <section class="space-y-2">
+        <div class="flex items-center gap-2 px-1">
+          <h3 class="text-[11px] font-extrabold tracking-wider text-slate-500">${title}</h3>
+          <span class="text-[10px] font-bold text-slate-400">${rooms.length}</span>
+          <div class="flex-1 h-px bg-slate-200/80"></div>
+        </div>
+        <div class="divide-y divide-slate-100 bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-2xs">
+          ${rooms.map(createRowHtml).join('')}
+        </div>
+      </section>
+    `;
+  };
 
   container.innerHTML = `
-    <div class="max-w-3xl mx-auto w-full py-2 space-y-4">
+    <div class="max-w-3xl mx-auto w-full py-2 space-y-5">
       <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
         <div>
           <h2 class="text-base font-extrabold text-slate-900">ホーム</h2>
@@ -264,7 +338,12 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false } = {}) {
           未読のみ ${unreadCount > 0 ? `(${unreadCount})` : ''}
         </button>
       </div>
-      <div id="home-feed-list" class="divide-y divide-slate-100 bg-white rounded-2xl border border-slate-200/80 overflow-hidden"></div>
+      ${list.length === 0
+        ? `<div class="bg-white rounded-2xl border border-slate-200/80 py-12 text-center text-xs text-slate-400">
+             ${onlyUnread ? '未読の会話はありません 🎉' : '表示できる会話がありません'}
+           </div>`
+        : `${renderSection('今日', todayRooms)}${renderSection('それ以前', earlierRooms)}`
+      }
     </div>
   `;
 
@@ -272,49 +351,19 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false } = {}) {
     renderHomeView(onSelectRoom, { onlyUnread: !onlyUnread });
   });
 
-  const feed = container.querySelector('#home-feed-list');
-  if (list.length === 0) {
-    feed.innerHTML = `
-      <p class="text-xs text-slate-400 text-center py-10">
-        ${onlyUnread ? '未読の会話はありません 🎉' : '表示できる会話がありません'}
-      </p>
-    `;
-    return;
-  }
-
-  list.forEach(room => {
-    const badge = getRoomBadge(room.type);
-    const preview = room.lastMsg ? room.lastMsg.body : 'まだメッセージはありません';
-    const timeLabel = room.lastMsg ? formatTime(room.lastMsg.created_at) : '';
-
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = `w-full text-left px-4 py-3 flex items-center gap-3 transition hover:bg-slate-50 ${
-      room.hasUnread ? 'bg-indigo-50/40' : ''
-    }`;
-
-    row.innerHTML = `
-      <div class="w-9 h-9 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 ${badge.cls}">
-        ${badge.label === 'DM' ? escapeHtml(room.displayName.slice(0, 1)) : badge.label.slice(0, 1)}
-      </div>
-      <div class="flex-1 min-w-0">
-        <div class="flex items-center gap-2">
-          <span class="text-sm truncate ${room.hasUnread ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-700'}">
-            ${escapeHtml(room.displayName)}
-          </span>
-          <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${badge.cls} shrink-0">${badge.label}</span>
-        </div>
-        <p class="text-xs truncate ${room.hasUnread ? 'text-slate-800 font-semibold' : 'text-slate-500'}">
-          ${escapeHtml(preview)}
-        </p>
-      </div>
-      <div class="flex flex-col items-end gap-1 shrink-0">
-        <span class="text-[10px] text-slate-400 tabular-nums">${timeLabel}</span>
-        ${room.hasUnread ? '<span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>' : ''}
-      </div>
-    `;
-
-    row.addEventListener('click', () => onSelectRoom(room));
-    feed.appendChild(row);
+  container.querySelectorAll('.home-room-row').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = state.allRooms.find(r => r.id === btn.dataset.roomId);
+      if (target) onSelectRoom(target);
+    });
   });
+}
+
+export function setRealtimeStatus(text, cls) {
+  el.realtimeStatus.textContent = text;
+  el.realtimeStatus.className = `text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${cls}`;
+}
+
+export function scrollToBottom() {
+  el.messagesContainer.scrollTop = el.messagesContainer.scrollHeight;
 }
