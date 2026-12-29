@@ -309,3 +309,59 @@ export async function fetchThreadMessagesApi(threadRootId) {
   await fetchProfiles(list.map(m => m.user_id));
   return list;
 }
+
+
+// ホーム画面用：全ルームのスレッド一覧を取得
+export async function fetchAllThreadsApi(roomIds) {
+  if (!roomIds || roomIds.length === 0) return [];
+
+  // 1. スレッド返信のあるメッセージを取得（新しい順）
+  const { data: replies, error } = await supabase
+    .from('chat_messages')
+    .select('id, room_id, user_id, body, created_at, thread_root_id')
+    .in('room_id', roomIds)
+    .not('thread_root_id', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(100);
+
+  if (error || !replies || replies.length === 0) return [];
+
+  // 2. thread_root_id ごとに集計
+  const threadMap = new Map();
+  replies.forEach((r) => {
+    const existing = threadMap.get(r.thread_root_id);
+    if (!existing) {
+      threadMap.set(r.thread_root_id, {
+        rootId: r.thread_root_id,
+        roomId: r.room_id,
+        replyCount: 1,
+        lastReply: r,
+        sortTime: r.created_at,
+      });
+    } else {
+      existing.replyCount += 1;
+    }
+  });
+
+  // 3. 親メッセージを取得
+  const rootIds = [...threadMap.keys()];
+  const { data: roots } = await supabase
+    .from('chat_messages')
+    .select('id, room_id, user_id, body, created_at, updated_at, reply_to_id, is_pinned, thread_root_id')
+    .in('id', rootIds);
+
+  const rootMap = new Map((roots || []).map(m => [m.id, m]));
+
+  // 4. プロフィールを補完
+  const uids = [
+    ...replies.map(r => r.user_id),
+    ...(roots || []).map(m => m.user_id),
+  ];
+  await fetchProfiles(uids);
+
+  // 5. 整形して新しい順に返す
+  return [...threadMap.values()]
+    .map(t => ({ ...t, rootMsg: rootMap.get(t.rootId) || null }))
+    .filter(t => t.rootMsg)
+    .sort((a, b) => new Date(b.sortTime) - new Date(a.sortTime));
+}
