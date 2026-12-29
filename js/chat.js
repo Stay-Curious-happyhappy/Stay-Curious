@@ -908,4 +908,24 @@ function setupNewChatModal() {
   }
 }
 
+
+async function showReadInfo(msg) {
+  if (!state.activeRoom) return;
+  try {
+    const rows = await fetchReadByForMessage(state.activeRoom.id, msg.created_at);
+    const readers = rows
+      .filter(r => r.user_id !== msg.user_id)
+      .map(r => getDisplayName(r.user_id));
+
+    if (readers.length === 0) {
+      alert('まだ誰も既読にしていません。');
+    } else {
+      alert(`既読（${readers.length}人）:\n・${readers.join('\n・')}`);
+    }
+  } catch (err) {
+    console.error(err);
+    alert('既読情報の取得に失敗しました。');
+  }
+}
+
 init();
