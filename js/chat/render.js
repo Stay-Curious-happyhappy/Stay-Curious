@@ -460,11 +460,15 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
   // 既読を確認
   const readInfoBtn = row.querySelector('.read-info-btn');
   if (readInfoBtn) {
-    readInfoBtn.addEventListener('click', () => {
+    readInfoBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
       moreMenu?.classList.add('hidden');
       bubbleWrap?.classList.remove('is-action-open');
       if (typeof handlers.onShowReadInfo === 'function') {
         handlers.onShowReadInfo(msg);
+      } else {
+        console.warn('onShowReadInfo が handlers に渡されていません');
+        alert('既読確認のハンドラーが未接続です（chat.js の messageHandlers を確認してください）');
       }
     });
   }
