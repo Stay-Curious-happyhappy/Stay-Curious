@@ -1,0 +1,238 @@
+import { state, el, QUICK_EMOJIS, getDisplayName } from './state.js';
+import { escapeHtml, formatMessageBody, formatTime, getDateKey, formatDateLabel } from './utils.js';
+
+function getRoomBadge(type) {
+  switch (type) {
+    case 'global': return { label: '全体', cls: 'bg-emerald-100 text-emerald-700' };
+    case 'class': return { label: 'クラス', cls: 'bg-amber-100 text-amber-700' };
+    case 'group': return { label: 'グループ', cls: 'bg-indigo-100 text-indigo-700' };
+    default: return { label: 'DM', cls: 'bg-slate-100 text-slate-600' };
+  }
+}
+
+export function renderRoomList(onSelectRoom) {
+  const q = el.roomSearch.value.trim().toLowerCase();
+  const filtered = q
+    ? state.allRooms.filter(r => r.displayName.toLowerCase().includes(q))
+    : state.allRooms;
+
+  if (filtered.length === 0) {
+    el.roomList.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">ルームがありません</p>`;
+    return;
+  }
+
+  el.roomList.innerHTML = '';
+  filtered.forEach(room => {
+    const isActive = state.activeRoom?.id === room.id;
+    const badge = getRoomBadge(room.type);
+    const preview = room.lastMsg ? room.lastMsg.body : 'まだメッセージはありません';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `w-full text-left px-3 py-2.5 rounded-xl transition flex items-start gap-2.5 ${
+      isActive ? 'bg-indigo-50 ring-1 ring-indigo-200' : 'hover:bg-slate-50'
+    }`;
+
+    btn.innerHTML = `
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center gap-1.5 mb-0.5">
+          <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${badge.cls} shrink-0">${badge.label}</span>
+          <span class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(room.displayName)}</span>
+          ${room.hasUnread ? '<span class="w-2 h-2 rounded-full bg-rose-500 shrink-0 ml-auto" title="未読"></span>' : ''}
+        </div>
+        <p class="text-[11px] text-slate-500 truncate">${escapeHtml(preview)}</p>
+      </div>
+    `;
+    btn.addEventListener('click', () => onSelectRoom(room));
+    el.roomList.appendChild(btn);
+  });
+}
+
+export function renderPinnedBar(onJump) {
+  const pinned = state.currentMessages.filter(m => m.is_pinned);
+  if (pinned.length === 0) {
+    el.pinnedBar.classList.add('hidden');
+    el.pinnedBar.innerHTML = '';
+    return;
+  }
+  const latest = pinned[pinned.length - 1];
+  el.pinnedBar.classList.remove('hidden');
+  el.pinnedBar.innerHTML = `
+    <span class="shrink-0 font-bold">📌 ピン留め (${pinned.length})</span>
+    <button type="button" class="flex-1 text-left truncate hover:underline">${escapeHtml(latest.body)}</button>
+  `;
+  el.pinnedBar.querySelector('button').addEventListener('click', () => onJump(latest.id));
+}
+
+export function renderAllMessages(handlers) {
+  renderPinnedBar(handlers.onJump);
+  el.messagesContainer.innerHTML = '';
+
+  if (state.currentMessages.length === 0) {
+    el.messagesContainer.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">まだメッセージがありません。最初に話しかけてみましょう！</p>`;
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  let lastDateKey = null;
+  let lastMsg = null;
+
+  state.currentMessages.forEach((msg) => {
+    const dateKey = getDateKey(msg.created_at);
+    if (dateKey !== lastDateKey) {
+      frag.appendChild(createDateSeparator(msg.created_at));
+      lastDateKey = dateKey;
+      lastMsg = null;
+    }
+
+    const isGrouped = isSameGroup(lastMsg, msg);
+    frag.appendChild(createMessageNode(msg, { isGrouped }, handlers));
+    lastMsg = msg;
+  });
+
+  el.messagesContainer.appendChild(frag);
+}
+
+function isSameGroup(prev, curr) {
+  if (!prev || !curr) return false;
+  if (prev.user_id !== curr.user_id) return false;
+  if (curr.reply_to_id) return false;
+  const diffMs = new Date(curr.created_at) - new Date(prev.created_at);
+  return diffMs >= 0 && diffMs < 5 * 60 * 1000;
+}
+
+function createDateSeparator(iso) {
+  const wrap = document.createElement('div');
+  wrap.className = 'flex items-center gap-3 my-3 select-none';
+  wrap.innerHTML = `
+    <div class="flex-1 h-px bg-slate-200"></div>
+    <span class="text-[10px] font-bold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">${escapeHtml(formatDateLabel(iso))}</span>
+    <div class="flex-1 h-px bg-slate-200"></div>
+  `;
+  return wrap;
+}
+
+function createMessageNode(msg, { isGrouped = false }, handlers) {
+  const isMe = msg.user_id === state.currentUser.id;
+  const senderName = isMe ? 'あなた' : getDisplayName(msg.user_id);
+  const timeStr = formatTime(msg.created_at);
+  const isEditing = state.editingMessageId === msg.id;
+
+  const row = document.createElement('div');
+  row.dataset.msgId = msg.id;
+  row.className = `group flex flex-col ${isMe ? 'items-end' : 'items-start'} ${isGrouped ? '-mt-1' : 'mt-1'} transition-colors rounded-lg`;
+
+  let replyHtml = '';
+  if (msg.reply_to_id) {
+    const parent = state.currentMessages.find(m => m.id === msg.reply_to_id);
+    const parentText = parent ? `${getDisplayName(parent.user_id)}: ${parent.body}` : '元のメッセージ';
+    replyHtml = `
+      <button type="button" data-jump-id="${msg.reply_to_id}" class="jump-reply-btn max-w-[78%] text-[11px] text-slate-500 bg-slate-100 hover:bg-slate-200 border-l-2 border-indigo-400 px-2 py-0.5 rounded mb-0.5 truncate text-left">
+        ↩ ${escapeHtml(parentText)}
+      </button>
+    `;
+  }
+
+  let bubbleHtml = '';
+  if (isEditing) {
+    bubbleHtml = `
+      <div class="w-full max-w-[360px] bg-white border border-indigo-300 rounded-xl p-2 shadow-sm">
+        <textarea class="edit-textarea w-full text-sm text-slate-800 border border-slate-200 rounded-lg p-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-400 resize-none" rows="2">${escapeHtml(msg.body)}</textarea>
+        <div class="flex justify-end gap-1.5 mt-1.5">
+          <button type="button" class="cancel-edit-btn text-[11px] px-2 py-1 rounded bg-slate-100 text-slate-600 hover:bg-slate-200">キャンセル</button>
+          <button type="button" class="save-edit-btn text-[11px] px-2.5 py-1 rounded bg-indigo-600 text-white font-bold hover:bg-indigo-700">保存</button>
+        </div>
+      </div>
+    `;
+  } else {
+    bubbleHtml = `
+      <div class="px-3.5 py-2 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-words shadow-2xs ${
+        isMe
+          ? 'bg-indigo-600 text-white rounded-br-sm'
+          : 'bg-white text-slate-800 border border-slate-200 rounded-bl-sm'
+      } ${msg.is_pinned ? 'ring-2 ring-amber-300' : ''}">${formatMessageBody(msg.body)}</div>
+    `;
+  }
+
+  const actionsHtml = `
+    <div class="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition bg-white border border-slate-200 rounded-full px-1 py-0.5 shadow-xs mt-0.5">
+      ${QUICK_EMOJIS.map(em => `<button type="button" data-emoji="${em}" class="react-btn text-xs hover:scale-125 transition px-1" title="${em}">${em}</button>`).join('')}
+      <button type="button" class="reply-btn text-[10px] text-slate-500 hover:text-indigo-600 px-1.5 border-l border-slate-200">返信</button>
+      ${isMe ? `<button type="button" class="pin-btn text-[10px] text-slate-500 hover:text-amber-600 px-1">${msg.is_pinned ? '解除' : 'ピン'}</button>` : ''}
+      ${isMe ? `<button type="button" class="edit-btn text-[10px] text-slate-500 hover:text-indigo-600 px-1">編集</button>` : ''}
+      ${isMe ? `<button type="button" class="delete-msg-btn text-[10px] text-slate-500 hover:text-rose-500 px-1">削除</button>` : ''}
+    </div>
+  `;
+
+  const reactionList = state.reactionsMap.get(msg.id) || [];
+  const counts = new Map();
+  reactionList.forEach(r => {
+    const entry = counts.get(r.emoji) || { count: 0, mine: false };
+    entry.count += 1;
+    if (r.user_id === state.currentUser.id) entry.mine = true;
+    counts.set(r.emoji, entry);
+  });
+
+  let reactionsHtml = '';
+  if (counts.size > 0) {
+    reactionsHtml = `<div class="flex flex-wrap gap-1 mt-1 px-1">` +
+      [...counts.entries()].map(([emoji, info]) => `
+        <button type="button" data-emoji="${emoji}" class="react-btn inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded-full border transition ${
+          info.mine
+            ? 'bg-indigo-50 border-indigo-300 text-indigo-700 font-bold'
+            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+        }">${emoji}<span>${info.count}</span></button>
+      `).join('') +
+      `</div>`;
+  }
+
+  row.innerHTML = `
+    ${isGrouped ? '' : `<span class="text-[10px] font-bold text-slate-400 mb-0.5 px-1">${msg.is_pinned ? '📌 ' : ''}${escapeHtml(senderName)}</span>`}
+    ${replyHtml}
+    <div class="flex items-end gap-1.5 max-w-[85%] ${isMe ? 'flex-row-reverse' : 'flex-row'}">
+      ${bubbleHtml}
+      <span class="text-[10px] text-slate-400 tabular-nums shrink-0">${timeStr}${msg.updated_at ? ' (編集済)' : ''}</span>
+    </div>
+    ${reactionsHtml}
+    ${isEditing ? '' : actionsHtml}
+  `;
+
+  row.querySelectorAll('.react-btn').forEach(btn => {
+    btn.addEventListener('click', () => handlers.onToggleReaction(msg.id, btn.dataset.emoji));
+  });
+  const replyBtn = row.querySelector('.reply-btn');
+  if (replyBtn) replyBtn.addEventListener('click', () => handlers.onReply(msg));
+
+  const jumpBtn = row.querySelector('.jump-reply-btn');
+  if (jumpBtn) jumpBtn.addEventListener('click', () => handlers.onJump(jumpBtn.dataset.jumpId));
+
+  if (isMe) {
+    const pinBtn = row.querySelector('.pin-btn');
+    if (pinBtn) pinBtn.addEventListener('click', () => handlers.onTogglePin(msg));
+
+    const editBtn = row.querySelector('.edit-btn');
+    if (editBtn) editBtn.addEventListener('click', () => handlers.onStartEdit(msg.id));
+
+    const delBtn = row.querySelector('.delete-msg-btn');
+    if (delBtn) delBtn.addEventListener('click', () => handlers.onDelete(msg.id));
+  }
+
+  if (isEditing) {
+    const textarea = row.querySelector('.edit-textarea');
+    textarea.focus();
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+    row.querySelector('.cancel-edit-btn').addEventListener('click', () => handlers.onCancelEdit());
+    row.querySelector('.save-edit-btn').addEventListener('click', () => handlers.onSaveEdit(msg.id, textarea.value));
+  }
+
+  return row;
+}
+
+export function setRealtimeStatus(text, cls) {
+  el.realtimeStatus.textContent = text;
+  el.realtimeStatus.className = `text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${cls}`;
+}
+
+export function scrollToBottom() {
+  el.messagesContainer.scrollTop = el.messagesContainer.scrollHeight;
+}
