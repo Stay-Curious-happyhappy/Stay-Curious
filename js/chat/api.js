@@ -118,7 +118,7 @@ export async function markRoomRead(roomId) {
 export async function fetchRoomMessages(roomId, { before = null } = {}) {
   let query = supabase
     .from('chat_messages')
-    .select('id, room_id, user_id, body, created_at, updated_at, reply_to_id, is_pinned')
+    .select('id, room_id, user_id, body, created_at, updated_at, reply_to_id, is_pinned, thread_root_id')
     .eq('room_id', roomId)
     .order('created_at', { ascending: false })
     .limit(PAGE_SIZE);
@@ -144,14 +144,20 @@ export async function fetchReactionsForMessages(messageIds) {
   return data || [];
 }
 
-export async function sendMessageApi({ roomId, body, replyToId = null }) {
-  const { error } = await supabase.from('chat_messages').insert({
-    room_id: roomId,
-    user_id: state.currentUser.id,
-    body,
-    reply_to_id: replyToId,
-  });
+export async function sendMessageApi({ roomId, body, replyToId = null, threadRootId = null }) {
+  const { data, error } = await supabase
+    .from('chat_messages')
+    .insert({
+      room_id: roomId,
+      user_id: state.currentUser.id,
+      body,
+      reply_to_id: replyToId,
+      thread_root_id: threadRootId,
+    })
+    .select('id, room_id, user_id, body, created_at, updated_at, reply_to_id, is_pinned, thread_root_id')
+    .single();
   if (error) throw error;
+  return data;
 }
 
 export async function updateMessageApi(msgId, body) {
@@ -233,7 +239,6 @@ export async function createGroupRoomApi(name, memberIds) {
   return room.id;
 }
 
-
 // ===== Phase 4: グループメンバー管理 & 検索 =====
 export async function fetchRoomMembers(roomId) {
   const { data, error } = await supabase
@@ -276,7 +281,6 @@ export async function searchRoomMessagesApi(roomId, keyword) {
   return list;
 }
 
-
 // 指定したメッセージ以降を既読にしたメンバーIDを取得
 export async function fetchReadByForMessage(roomId, messageCreatedAt) {
   const { data, error } = await supabase
@@ -290,4 +294,18 @@ export async function fetchReadByForMessage(roomId, messageCreatedAt) {
     return [];
   }
   return data || [];
+}
+
+// 指定した親メッセージのスレッド返信一覧を取得
+export async function fetchThreadMessagesApi(threadRootId) {
+  const { data, error } = await supabase
+    .from('chat_messages')
+    .select('id, room_id, user_id, body, created_at, updated_at, reply_to_id, is_pinned, thread_root_id')
+    .eq('thread_root_id', threadRootId)
+    .order('created_at', { ascending: true });
+
+  if (error) throw error;
+  const list = data || [];
+  await fetchProfiles(list.map(m => m.user_id));
+  return list;
 }
