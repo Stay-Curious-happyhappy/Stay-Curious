@@ -322,6 +322,13 @@ function subscribeGlobalNotifications() {
         room.sortTime = msg.created_at;
         if (state.activeRoom?.id !== msg.room_id && msg.user_id !== state.currentUser.id) {
           room.hasUnread = true;
+          const myName = getDisplayName(state.currentUser?.id) || '';
+          const bodyText = msg.body || '';
+          const isMentionAll = /(^|\s)(@全員|@all)(\s|$)/i.test(bodyText);
+          const isMentionMe = myName && bodyText.includes(`@${myName}`);
+          if (isMentionAll || isMentionMe) {
+            room.hasMention = true;
+          }
         }
         state.allRooms.sort((a, b) => {
           if (a.type === 'global' && b.type !== 'global') return -1;
@@ -390,6 +397,7 @@ async function openRoom(room, { updateUrl = 'push' } = {}) {
   el.sendBtn.disabled = false;
   el.form.classList.remove('hidden');
   room.hasUnread = false;
+  room.hasMention = false;
   renderRoomList(openRoom, () => showHomeView({ updateUrl: 'push' }));
   markRoomRead(room.id);
 
