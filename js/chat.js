@@ -269,6 +269,15 @@ function bindEvents() {
     showHomeView({ updateUrl: 'push' });
   });
 
+  // ヘッダーの「💬 チャット」を押したときにリロードなしでホーム（?view=home）へ
+  const chatHomeLink = document.getElementById('chat-home-link');
+  if (chatHomeLink) {
+    chatHomeLink.addEventListener('click', (e) => {
+      e.preventDefault();
+      showHomeView({ updateUrl: 'push' });
+    });
+  }
+
   el.loadMoreBtn.addEventListener('click', () => {
     if (state.activeRoom && state.earliestMessageAt) {
       fetchMessages(state.activeRoom.id, { before: state.earliestMessageAt });
