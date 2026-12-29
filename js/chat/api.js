@@ -1,0 +1,228 @@
+import { supabaseClient as supabase } from '../config.js';
+import { state, PAGE_SIZE, getDisplayName } from './state.js';
+
+export { supabase };
+
+export async function getSessionUser() {
+  const { data: { session }, error } = await supabase.auth.getSession();
+  if (error || !session) return null;
+  return session.user;
+}
+
+export async function fetchProfiles(userIds) {
+  const missing = [...new Set(userIds.filter(id => id && !state.profileCache.has(id)))];
+  if (missing.length === 0) return;
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, display_name, avatar_url')
+    .in('id', missing);
+
+  if (error) {
+    console.warn('profiles取得エラー:', error);
+    return;
+  }
+  (data || []).forEach(p => state.profileCache.set(p.id, p));
+}
+
+export async function fetchAllRooms() {
+  const { data: rooms, error } = await supabase
+    .from('chat_rooms')
+    .select('id, type, name, class_id, dm_key, created_at')
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+
+  const { data: myMemberships } = await supabase
+    .from('chat_room_members')
+    .select('room_id, last_read_at')
+    .eq('user_id', state.currentUser.id);
+
+  const lastReadMap = new Map((myMemberships || []).map(m => [m.room_id, m.last_read_at]));
+
+  const dmPartnerIds = [];
+  (rooms || []).forEach(r => {
+    if (r.type === 'dm' && r.dm_key) {
+      const ids = r.dm_key.split(':');
+      const partnerId = ids.find(id => id !== state.currentUser.id);
+      if (partnerId) {
+        r.partnerId = partnerId;
+        dmPartnerIds.push(partnerId);
+      }
+    }
+  });
+  await fetchProfiles(dmPartnerIds);
+
+  const enriched = await Promise.all((rooms || []).map(async (r) => {
+    const { data: latest } = await supabase
+      .from('chat_messages')
+      .select('body, created_at, user_id')
+      .eq('room_id', r.id)
+      .order('created_at', { ascending: false })
+      .limit(1);
+
+    const lastMsg = latest?.[0] || null;
+    const lastReadAt = lastReadMap.get(r.id);
+
+    let hasUnread = false;
+    if (lastMsg && lastMsg.user_id !== state.currentUser.id && lastReadAt) {
+      hasUnread = new Date(lastMsg.created_at) > new Date(lastReadAt);
+    }
+
+    return {
+      ...r,
+      displayName: getRoomTitle(r),
+      lastMsg,
+      hasUnread,
+      sortTime: lastMsg?.created_at || r.created_at,
+    };
+  }));
+
+  enriched.sort((a, b) => {
+    if (a.type === 'global' && b.type !== 'global') return -1;
+    if (b.type === 'global' && a.type !== 'global') return 1;
+    return new Date(b.sortTime) - new Date(a.sortTime);
+  });
+
+  return enriched;
+}
+
+function getRoomTitle(room) {
+  if (room.type === 'global') return room.name || '🌐 全体チャット';
+  if (room.type === 'dm') return getDisplayName(room.partnerId);
+  return room.name || (room.type === 'class' ? 'クラスチャット' : 'グループチャット');
+}
+
+export async function getOrCreateDmRoom(targetUserId) {
+  const { data: roomId, error } = await supabase.rpc('get_or_create_dm_room', {
+    target_user_id: targetUserId,
+  });
+  if (error) throw error;
+  return roomId;
+}
+
+export async function markRoomRead(roomId) {
+  await supabase
+    .from('chat_room_members')
+    .update({ last_read_at: new Date().toISOString() })
+    .eq('room_id', roomId)
+    .eq('user_id', state.currentUser.id);
+}
+
+export async function fetchRoomMessages(roomId, { before = null } = {}) {
+  let query = supabase
+    .from('chat_messages')
+    .select('id, room_id, user_id, body, created_at, updated_at, reply_to_id, is_pinned')
+    .eq('room_id', roomId)
+    .order('created_at', { ascending: false })
+    .limit(PAGE_SIZE);
+
+  if (before) query = query.lt('created_at', before);
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return data || [];
+}
+
+export async function fetchReactionsForMessages(messageIds) {
+  if (!messageIds || messageIds.length === 0) return [];
+  const { data, error } = await supabase
+    .from('chat_reactions')
+    .select('id, message_id, user_id, emoji')
+    .in('message_id', messageIds);
+
+  if (error) {
+    console.warn('reactions取得エラー:', error);
+    return [];
+  }
+  return data || [];
+}
+
+export async function sendMessageApi({ roomId, body, replyToId = null }) {
+  const { error } = await supabase.from('chat_messages').insert({
+    room_id: roomId,
+    user_id: state.currentUser.id,
+    body,
+    reply_to_id: replyToId,
+  });
+  if (error) throw error;
+}
+
+export async function updateMessageApi(msgId, body) {
+  const updatedAt = new Date().toISOString();
+  const { error } = await supabase
+    .from('chat_messages')
+    .update({ body, updated_at: updatedAt })
+    .eq('id', msgId)
+    .eq('user_id', state.currentUser.id);
+  if (error) throw error;
+  return updatedAt;
+}
+
+export async function deleteMessageApi(msgId) {
+  const { error } = await supabase
+    .from('chat_messages')
+    .delete()
+    .eq('id', msgId)
+    .eq('user_id', state.currentUser.id);
+  if (error) throw error;
+}
+
+export async function togglePinApi(msgId, nextVal) {
+  const { error } = await supabase
+    .from('chat_messages')
+    .update({ is_pinned: nextVal })
+    .eq('id', msgId)
+    .eq('user_id', state.currentUser.id);
+  if (error) throw error;
+}
+
+export async function addReactionApi(messageId, emoji) {
+  const { data, error } = await supabase
+    .from('chat_reactions')
+    .insert({ message_id: messageId, user_id: state.currentUser.id, emoji })
+    .select('id, message_id, user_id, emoji')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function removeReactionApi(reactionId) {
+  const { error } = await supabase
+    .from('chat_reactions')
+    .delete()
+    .eq('id', reactionId)
+    .eq('user_id', state.currentUser.id);
+  if (error) throw error;
+}
+
+export async function fetchCandidateProfiles() {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, display_name')
+    .neq('id', state.currentUser.id)
+    .order('display_name', { ascending: true })
+    .limit(50);
+  if (error) throw error;
+  return data || [];
+}
+
+export async function createGroupRoomApi(name, memberIds) {
+  const { data: room, error: roomError } = await supabase
+    .from('chat_rooms')
+    .insert({ type: 'group', name, created_by: state.currentUser.id })
+    .select('id')
+    .single();
+
+  if (roomError || !room) throw roomError || new Error('ルーム作成失敗');
+
+  const memberRows = [state.currentUser.id, ...memberIds].map(uid => ({
+    room_id: room.id,
+    user_id: uid,
+  }));
+
+  const { error: memberError } = await supabase.from('chat_room_members').insert(memberRows);
+  if (memberError) console.error(memberError);
+
+  return room.id;
+}
