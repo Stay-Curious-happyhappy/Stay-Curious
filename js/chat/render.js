@@ -13,19 +13,85 @@ function getRoomBadge(type) {
 function renderAvatarHtml(
   userId,
   fallbackText,
-  { size = 'w-9 h-9', textCls = 'text-xs', fallbackCls = 'bg-slate-100 text-slate-600' } = {}
+  { size = 'w-8 h-8', textCls = 'text-xs', fallbackCls = 'bg-slate-100 text-slate-600', clickable = false } = {}
 ) {
   const profile = userId ? state.profileCache.get(userId) : null;
   const avatarUrl = profile?.avatar_url;
+  const attrs = clickable && userId ? `data-profile-uid="${escapeHtml(userId)}" role="button" tabindex="0" title="プロフィールを表示"` : '';
+  const cursorCls = clickable && userId ? 'cursor-pointer hover:ring-2 hover:ring-sky-300 transition' : '';
 
   if (avatarUrl) {
-    return `<img src="${escapeHtml(avatarUrl)}" alt="" class="${size} rounded-full object-cover shrink-0 border border-slate-200 bg-white" loading="lazy" />`;
+    return `<img src="${escapeHtml(avatarUrl)}" alt="" ${attrs} class="${size} rounded-full object-cover shrink-0 border border-slate-200 bg-white ${cursorCls}" loading="lazy" />`;
   }
-  // 絵文字（サロゲートペア）でも文字化けしないように Array.from で1文字目を取得
   const initial = escapeHtml(Array.from((fallbackText || '?').trim())[0] || '?');
-  return `<div class="${size} rounded-full flex items-center justify-center ${textCls} font-extrabold shrink-0 ${fallbackCls}">${initial}</div>`;
+  return `<div ${attrs} class="${size} rounded-full flex items-center justify-center ${textCls} font-extrabold shrink-0 ${fallbackCls} ${cursorCls}">${initial}</div>`;
 }
 
+// ===== ミニプロフィール・ポップアップ =====
+let profilePopupEl = null;
+
+function ensureProfilePopup() {
+  if (profilePopupEl) return profilePopupEl;
+  profilePopupEl = document.createElement('div');
+  profilePopupEl.id = 'mini-profile-popup';
+  profilePopupEl.className = 'hidden fixed z-50 w-64 bg-white rounded-2xl shadow-xl border border-slate-200/80 p-4 transition-opacity';
+  document.body.appendChild(profilePopupEl);
+
+  document.addEventListener('click', (e) => {
+    if (!profilePopupEl || profilePopupEl.classList.contains('hidden')) return;
+    if (!profilePopupEl.contains(e.target) && !e.target.closest('[data-profile-uid]')) {
+      profilePopupEl.classList.add('hidden');
+    }
+  });
+  return profilePopupEl;
+}
+
+function showMiniProfile(anchorEl, userId) {
+  const popup = ensureProfilePopup();
+  const profile = state.profileCache.get(userId) || {};
+  const name = profile.display_name || getDisplayName(userId) || 'ユーザー';
+  const bio = profile.bio || profile.status_message || '';
+  const isMe = userId === state.currentUser?.id;
+
+  popup.innerHTML = `
+    <div class="flex items-center gap-3 mb-3">
+      ${renderAvatarHtml(userId, name, { size: 'w-12 h-12', textCls: 'text-base', fallbackCls: 'bg-sky-100 text-sky-700' })}
+      <div class="min-w-0 flex-1">
+        <p class="text-sm font-extrabold text-slate-900 truncate">${escapeHtml(name)}</p>
+        <p class="text-[11px] text-slate-500">${isMe ? 'あなた' : 'StayCurious メンバー'}</p>
+      </div>
+    </div>
+    ${bio ? `<p class="text-xs text-slate-600 mb-3 line-clamp-3 leading-relaxed">${escapeHtml(bio)}</p>` : ''}
+    <div class="flex flex-col gap-1.5">
+      ${isMe ? '' : `
+        <a href="chat.html?dm=${encodeURIComponent(userId)}"
+          class="w-full text-center text-xs font-bold py-2 rounded-full bg-[#c2e7ff] hover:bg-[#a8d8f8] text-[#001d35] transition">
+          メッセージを送る
+        </a>
+      `}
+      <a href="index.html?profile=${encodeURIComponent(userId)}"
+        class="w-full text-center text-xs font-bold py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+        StayCuriousでプロフィールを見る
+      </a>
+    </div>
+  `;
+
+  popup.classList.remove('hidden');
+
+  // 画面からはみ出さないように位置調整
+  const rect = anchorEl.getBoundingClientRect();
+  const popupWidth = 256;
+  let left = rect.right + 8;
+  if (left + popupWidth > window.innerWidth - 12) {
+    left = Math.max(12, rect.left - popupWidth - 8);
+  }
+  let top = Math.min(rect.top, window.innerHeight - 220);
+  top = Math.max(12, top);
+  popup.style.left = `${left}px`;
+  popup.style.top = `${top}px`;
+}
+
+// ===== サイドバー（Google Chat風） =====
 export function renderRoomList(onSelectRoom, onSelectHome) {
   const q = el.roomSearch.value.trim().toLowerCase();
   const filtered = q
@@ -40,16 +106,16 @@ export function renderRoomList(onSelectRoom, onSelectHome) {
 
   el.roomList.innerHTML = '';
 
-  // 1. ホームボタン
+  // 1. ホームボタン（ピル型）
   const homeBtn = document.createElement('button');
   homeBtn.type = 'button';
-  homeBtn.className = `w-full text-left px-3 py-2 rounded-xl transition flex items-center gap-2.5 mb-3 ${
-    isHomeActive ? 'bg-indigo-50 text-indigo-700 font-extrabold ring-1 ring-indigo-200' : 'text-slate-700 hover:bg-slate-50 font-semibold'
+  homeBtn.className = `w-full text-left px-3 py-2 rounded-full transition flex items-center gap-2.5 mb-3 ${
+    isHomeActive
+      ? 'bg-[#c2e7ff] text-[#001d35] font-extrabold'
+      : 'text-slate-700 hover:bg-slate-200/60 font-semibold'
   }`;
   homeBtn.innerHTML = `
-    <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs shrink-0 ${
-      isHomeActive ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'
-    }">🏠</span>
+    <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs shrink-0">🏠</span>
     <span class="text-xs flex-1 truncate">ホーム</span>
     ${unreadTotal > 0 ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-rose-500 text-white tabular-nums">${unreadTotal}</span>` : ''}
   `;
@@ -58,22 +124,23 @@ export function renderRoomList(onSelectRoom, onSelectHome) {
   });
   el.roomList.appendChild(homeBtn);
 
-  // ルーム1行を作るヘルパー
   const createRoomBtn = (room) => {
     const isActive = state.activeRoom?.id === room.id;
     const badge = getRoomBadge(room.type);
     const avatarHtml = room.type === 'dm'
-      ? renderAvatarHtml(room.partnerId, room.displayName, { size: 'w-7 h-7', textCls: 'text-[10px]', fallbackCls: badge.cls })
-      : renderAvatarHtml(null, room.displayName, { size: 'w-7 h-7', textCls: 'text-[10px]', fallbackCls: badge.cls });
+      ? renderAvatarHtml(room.partnerId, room.displayName, { size: 'w-6 h-6', textCls: 'text-[10px]', fallbackCls: badge.cls })
+      : renderAvatarHtml(null, room.displayName, { size: 'w-6 h-6', textCls: 'text-[10px]', fallbackCls: badge.cls });
 
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `w-full text-left px-2.5 py-1.5 rounded-xl transition flex items-center gap-2.5 ${
-      isActive ? 'bg-indigo-50 ring-1 ring-indigo-200' : 'hover:bg-slate-50'
+    btn.className = `w-full text-left px-3 py-1.5 rounded-full transition flex items-center gap-2.5 ${
+      isActive
+        ? 'bg-[#c2e7ff] text-[#001d35] font-extrabold'
+        : 'text-slate-700 hover:bg-slate-200/60'
     }`;
     btn.innerHTML = `
       ${avatarHtml}
-      <span class="text-xs flex-1 truncate ${room.hasUnread ? 'font-extrabold text-slate-900' : 'font-medium text-slate-700'}">
+      <span class="text-xs flex-1 truncate ${room.hasUnread ? 'font-extrabold text-slate-900' : ''}">
         ${escapeHtml(room.displayName)}
       </span>
       ${room.hasUnread ? '<span class="w-2 h-2 rounded-full bg-rose-500 shrink-0" title="未読"></span>' : ''}
@@ -82,20 +149,19 @@ export function renderRoomList(onSelectRoom, onSelectHome) {
     return btn;
   };
 
-  // セクションを作るヘルパー
   const appendSection = (title, rooms, emptyText) => {
     const sec = document.createElement('div');
     sec.className = 'mb-3';
     sec.innerHTML = `
-      <div class="px-2.5 pb-1 flex items-center justify-between">
-        <span class="text-[10px] font-extrabold tracking-wider text-slate-400">${title}</span>
+      <div class="px-3 pb-1 flex items-center justify-between">
+        <span class="text-[10px] font-extrabold tracking-wider text-slate-500">${title}</span>
         <span class="text-[10px] text-slate-400">${rooms.length}</span>
       </div>
     `;
     const listWrap = document.createElement('div');
     listWrap.className = 'space-y-0.5';
     if (rooms.length === 0) {
-      listWrap.innerHTML = `<p class="text-[11px] text-slate-400 px-2.5 py-1.5">${emptyText}</p>`;
+      listWrap.innerHTML = `<p class="text-[11px] text-slate-400 px-3 py-1.5">${emptyText}</p>`;
     } else {
       rooms.forEach(r => listWrap.appendChild(createRoomBtn(r)));
     }
@@ -103,10 +169,7 @@ export function renderRoomList(onSelectRoom, onSelectHome) {
     el.roomList.appendChild(sec);
   };
 
-  // 2. ダイレクトメッセージ
   appendSection('ダイレクトメッセージ', dmRooms, q ? '一致するDMはありません' : 'DMはありません');
-
-  // 3. スペース（全体・クラス・グループ）
   appendSection('スペース', spaceRooms, q ? '一致するスペースはありません' : 'スペースはありません');
 }
 
@@ -125,6 +188,15 @@ export function renderPinnedBar(onJump) {
   `;
   el.pinnedBar.querySelector('button').addEventListener('click', () => onJump(latest.id));
 }
+
+// スマホ長押しで開いたアクションバーを閉じる用
+let activeTouchMsgRow = null;
+document.addEventListener('click', (e) => {
+  if (activeTouchMsgRow && !activeTouchMsgRow.contains(e.target)) {
+    activeTouchMsgRow.classList.remove('is-action-open');
+    activeTouchMsgRow = null;
+  }
+});
 
 export function renderAllMessages(handlers) {
   renderPinnedBar(handlers.onJump);
@@ -165,11 +237,11 @@ function isSameGroup(prev, curr) {
 
 function createDateSeparator(iso) {
   const wrap = document.createElement('div');
-  wrap.className = 'flex items-center gap-3 my-3 select-none';
+  wrap.className = 'flex items-center gap-3 my-2.5 select-none';
   wrap.innerHTML = `
-    <div class="flex-1 h-px bg-slate-200"></div>
+    <div class="flex-1 h-px bg-slate-200/80"></div>
     <span class="text-[10px] font-bold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">${escapeHtml(formatDateLabel(iso))}</span>
-    <div class="flex-1 h-px bg-slate-200"></div>
+    <div class="flex-1 h-px bg-slate-200/80"></div>
   `;
   return wrap;
 }
@@ -182,14 +254,15 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
 
   const row = document.createElement('div');
   row.dataset.msgId = msg.id;
-  row.className = `group flex flex-col ${isMe ? 'items-end' : 'items-start'} ${isGrouped ? '-mt-1' : 'mt-1'} transition-colors rounded-lg`;
+  // 余白をギュッと詰める（連投は mt-0.5、別発言者は mt-2.5）
+  row.className = `group relative flex flex-col ${isMe ? 'items-end' : 'items-start'} ${isGrouped ? 'mt-0.5' : 'mt-2.5'} transition-colors rounded-lg`;
 
   let replyHtml = '';
   if (msg.reply_to_id) {
     const parent = state.currentMessages.find(m => m.id === msg.reply_to_id);
     const parentText = parent ? `${getDisplayName(parent.user_id)}: ${parent.body}` : '元のメッセージ';
     replyHtml = `
-      <button type="button" data-jump-id="${msg.reply_to_id}" class="jump-reply-btn max-w-[78%] text-[11px] text-slate-500 bg-slate-100 hover:bg-slate-200 border-l-2 border-indigo-400 px-2 py-0.5 rounded mb-0.5 truncate text-left">
+      <button type="button" data-jump-id="${msg.reply_to_id}" class="jump-reply-btn max-w-[90%] text-[11px] text-slate-500 bg-slate-100 hover:bg-slate-200 border-l-2 border-sky-400 px-2 py-0.5 rounded mb-0.5 truncate text-left">
         ↩ ${escapeHtml(parentText)}
       </button>
     `;
@@ -198,31 +271,32 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
   let bubbleHtml = '';
   if (isEditing) {
     bubbleHtml = `
-      <div class="w-full max-w-[360px] bg-white border border-indigo-300 rounded-xl p-2 shadow-sm">
-        <textarea class="edit-textarea w-full text-sm text-slate-800 border border-slate-200 rounded-lg p-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-400 resize-none" rows="2">${escapeHtml(msg.body)}</textarea>
+      <div class="w-full max-w-[360px] bg-white border border-sky-300 rounded-xl p-2 shadow-sm">
+        <textarea class="edit-textarea w-full text-sm text-slate-800 border border-slate-200 rounded-lg p-1.5 focus:outline-none focus:ring-2 focus:ring-sky-400 resize-none" rows="2">${escapeHtml(msg.body)}</textarea>
         <div class="flex justify-end gap-1.5 mt-1.5">
-          <button type="button" class="cancel-edit-btn text-[11px] px-2 py-1 rounded bg-slate-100 text-slate-600 hover:bg-slate-200">キャンセル</button>
-          <button type="button" class="save-edit-btn text-[11px] px-2.5 py-1 rounded bg-indigo-600 text-white font-bold hover:bg-indigo-700">保存</button>
+          <button type="button" class="cancel-edit-btn text-[11px] px-2 py-1 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200">キャンセル</button>
+          <button type="button" class="save-edit-btn text-[11px] px-2.5 py-1 rounded-full bg-indigo-600 text-white font-bold hover:bg-indigo-700">保存</button>
         </div>
       </div>
     `;
   } else {
     bubbleHtml = `
-      <div class="px-3.5 py-2 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-words shadow-2xs ${
+      <div class="px-3 py-1.5 rounded-2xl text-sm leading-snug whitespace-pre-wrap break-words ${
         isMe
-          ? 'bg-indigo-600 text-white rounded-br-sm'
-          : 'bg-white text-slate-800 border border-slate-200 rounded-bl-sm'
+          ? 'bg-[#c2e7ff] text-[#001d35] rounded-br-sm'
+          : 'bg-white text-slate-800 border border-slate-200/80 rounded-bl-sm shadow-2xs'
       } ${msg.is_pinned ? 'ring-2 ring-amber-300' : ''}">${formatMessageBody(msg.body)}</div>
     `;
   }
 
+  // フローティング・アクションバー（高さ0で余白を作らない。PCはhover、スマホは長押し）
   const actionsHtml = `
-    <div class="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition bg-white border border-slate-200 rounded-full px-1 py-0.5 shadow-xs mt-0.5">
+    <div class="msg-action-bar pointer-events-none opacity-0 group-hover:opacity-100 group-hover:pointer-events-auto group-[.is-action-open]:opacity-100 group-[.is-action-open]:pointer-events-auto transition-opacity duration-150 absolute -top-7 ${isMe ? 'right-1' : 'left-9'} z-20 flex items-center gap-0.5 bg-white border border-slate-200 rounded-full px-1.5 py-0.5 shadow-md">
       ${QUICK_EMOJIS.map(em => `<button type="button" data-emoji="${em}" class="react-btn text-xs hover:scale-125 transition px-1" title="${em}">${em}</button>`).join('')}
-      <button type="button" class="reply-btn text-[10px] text-slate-500 hover:text-indigo-600 px-1.5 border-l border-slate-200">返信</button>
-      ${isMe ? `<button type="button" class="pin-btn text-[10px] text-slate-500 hover:text-amber-600 px-1">${msg.is_pinned ? '解除' : 'ピン'}</button>` : ''}
-      ${isMe ? `<button type="button" class="edit-btn text-[10px] text-slate-500 hover:text-indigo-600 px-1">編集</button>` : ''}
-      ${isMe ? `<button type="button" class="delete-msg-btn text-[10px] text-slate-500 hover:text-rose-500 px-1">削除</button>` : ''}
+      <button type="button" class="reply-btn text-[10px] font-bold text-slate-500 hover:text-sky-600 px-1.5 border-l border-slate-200">返信</button>
+      ${isMe ? `<button type="button" class="pin-btn text-[10px] font-bold text-slate-500 hover:text-amber-600 px-1">${msg.is_pinned ? '解除' : 'ピン'}</button>` : ''}
+      ${isMe ? `<button type="button" class="edit-btn text-[10px] font-bold text-slate-500 hover:text-sky-600 px-1">編集</button>` : ''}
+      ${isMe ? `<button type="button" class="delete-msg-btn text-[10px] font-bold text-slate-500 hover:text-rose-500 px-1">削除</button>` : ''}
     </div>
   `;
 
@@ -237,11 +311,11 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
 
   let reactionsHtml = '';
   if (counts.size > 0) {
-    reactionsHtml = `<div class="flex flex-wrap gap-1 mt-1 px-1">` +
+    reactionsHtml = `<div class="flex flex-wrap gap-1 mt-0.5 px-1">` +
       [...counts.entries()].map(([emoji, info]) => `
         <button type="button" data-emoji="${emoji}" class="react-btn inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded-full border transition ${
           info.mine
-            ? 'bg-indigo-50 border-indigo-300 text-indigo-700 font-bold'
+            ? 'bg-sky-50 border-sky-300 text-sky-700 font-bold'
             : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
         }">${emoji}<span>${info.count}</span></button>
       `).join('') +
@@ -256,29 +330,68 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
             size: 'w-7 h-7',
             textCls: 'text-[10px]',
             fallbackCls: 'bg-slate-200 text-slate-600',
+            clickable: true,
           }));
 
   row.innerHTML = `
+    ${isEditing ? '' : actionsHtml}
     <div class="flex items-start gap-2 w-full ${isMe ? 'justify-end' : 'justify-start'}">
       ${avatarHtml}
       <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'} max-w-[82%] min-w-0">
-        ${isGrouped ? '' : `<span class="text-[10px] font-bold text-slate-400 mb-0.5 px-1">${msg.is_pinned ? '📌 ' : ''}${escapeHtml(senderName)}</span>`}
+        ${isGrouped || isMe ? '' : `<span class="text-[10px] font-bold text-slate-500 mb-0.5 px-1">${msg.is_pinned ? '📌 ' : ''}${escapeHtml(senderName)}</span>`}
         ${replyHtml}
         <div class="flex items-end gap-1.5 max-w-full ${isMe ? 'flex-row-reverse' : 'flex-row'}">
           ${bubbleHtml}
-          <span class="text-[10px] text-slate-400 tabular-nums shrink-0">${timeStr}${msg.updated_at ? ' (編集済)' : ''}</span>
+          <span class="text-[9px] text-slate-400 tabular-nums shrink-0 leading-none pb-0.5">${timeStr}${msg.updated_at ? ' 編' : ''}</span>
         </div>
         ${reactionsHtml}
-        ${isEditing ? '' : actionsHtml}
       </div>
     </div>
   `;
 
+  // スマホ / iPad 長押しでアクションバー表示
+  if (!isEditing) {
+    let pressTimer = null;
+    const clearPress = () => {
+      if (pressTimer) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+    };
+    row.addEventListener('touchstart', () => {
+      clearPress();
+      pressTimer = setTimeout(() => {
+        if (activeTouchMsgRow && activeTouchMsgRow !== row) {
+          activeTouchMsgRow.classList.remove('is-action-open');
+        }
+        row.classList.add('is-action-open');
+        activeTouchMsgRow = row;
+      }, 420);
+    }, { passive: true });
+    row.addEventListener('touchend', clearPress, { passive: true });
+    row.addEventListener('touchmove', clearPress, { passive: true });
+  }
+
+  // アイコンクリックでミニプロフィール表示
+  const avatarBtn = row.querySelector('[data-profile-uid]');
+  if (avatarBtn) {
+    avatarBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      showMiniProfile(avatarBtn, avatarBtn.dataset.profileUid);
+    });
+  }
+
   row.querySelectorAll('.react-btn').forEach(btn => {
-    btn.addEventListener('click', () => handlers.onToggleReaction(msg.id, btn.dataset.emoji));
+    btn.addEventListener('click', () => {
+      row.classList.remove('is-action-open');
+      handlers.onToggleReaction(msg.id, btn.dataset.emoji);
+    });
   });
   const replyBtn = row.querySelector('.reply-btn');
-  if (replyBtn) replyBtn.addEventListener('click', () => handlers.onReply(msg));
+  if (replyBtn) replyBtn.addEventListener('click', () => {
+    row.classList.remove('is-action-open');
+    handlers.onReply(msg);
+  });
 
   const jumpBtn = row.querySelector('.jump-reply-btn');
   if (jumpBtn) jumpBtn.addEventListener('click', () => handlers.onJump(jumpBtn.dataset.jumpId));
@@ -327,11 +440,11 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false } = {}) {
     const avatarHtml = room.type === 'dm'
       ? renderAvatarHtml(room.partnerId, room.displayName, { fallbackCls: badge.cls })
       : renderAvatarHtml(null, room.displayName, { fallbackCls: badge.cls });
-    
+
     return `
       <button type="button" data-room-id="${room.id}"
-        class="home-room-row w-full text-left px-4 py-3 flex items-center gap-3 transition hover:bg-slate-50 ${
-          room.hasUnread ? 'bg-indigo-50/40' : ''
+        class="home-room-row w-full text-left px-4 py-2.5 flex items-center gap-3 transition hover:bg-slate-50 ${
+          room.hasUnread ? 'bg-sky-50/50' : ''
         }">
         ${avatarHtml}
         <div class="flex-1 min-w-0">
@@ -347,7 +460,7 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false } = {}) {
         </div>
         <div class="flex flex-col items-end gap-1 shrink-0">
           <span class="text-[10px] text-slate-400 tabular-nums">${timeLabel}</span>
-          ${room.hasUnread ? '<span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>' : ''}
+          ${room.hasUnread ? '<span class="w-2 h-2 rounded-full bg-sky-600"></span>' : ''}
         </div>
       </button>
     `;
@@ -356,7 +469,7 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false } = {}) {
   const renderSection = (title, rooms) => {
     if (rooms.length === 0) return '';
     return `
-      <section class="space-y-2">
+      <section class="space-y-1.5">
         <div class="flex items-center gap-2 px-1">
           <h3 class="text-[11px] font-extrabold tracking-wider text-slate-500">${title}</h3>
           <span class="text-[10px] font-bold text-slate-400">${rooms.length}</span>
@@ -370,7 +483,7 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false } = {}) {
   };
 
   container.innerHTML = `
-    <div class="max-w-3xl mx-auto w-full py-2 space-y-5">
+    <div class="max-w-3xl mx-auto w-full py-2 space-y-4">
       <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
         <div>
           <h2 class="text-base font-extrabold text-slate-900">ホーム</h2>
@@ -379,7 +492,7 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false } = {}) {
         <button id="home-unread-toggle" type="button"
           class="text-xs font-bold px-3 py-1.5 rounded-full border transition ${
             onlyUnread
-              ? 'bg-indigo-600 text-white border-indigo-600'
+              ? 'bg-[#c2e7ff] text-[#001d35] border-sky-200'
               : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
           }">
           未読のみ ${unreadCount > 0 ? `(${unreadCount})` : ''}
