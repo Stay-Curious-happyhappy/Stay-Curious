@@ -978,16 +978,19 @@ function setupMentionAutocomplete() {
     }
     menu.innerHTML = candidates.map((u, idx) => {
       const initial = Array.from(u.name.trim())[0] || '?';
-      const avatar = u.avatar_url
-        ? `<img src="${escapeHtml(u.avatar_url)}" alt="" class="w-6 h-6 rounded-full object-cover border border-slate-200 shrink-0" />`
-        : `<div class="w-6 h-6 rounded-full bg-sky-100 text-sky-700 flex items-center justify-center text-[10px] font-extrabold shrink-0">${escapeHtml(initial)}</div>`;
+      const avatar = u.isAll
+        ? `<div class="w-6 h-6 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-xs font-extrabold shrink-0">📢</div>`
+        : u.avatar_url
+          ? `<img src="${escapeHtml(u.avatar_url)}" alt="" class="w-6 h-6 rounded-full object-cover border border-slate-200 shrink-0" />`
+          : `<div class="w-6 h-6 rounded-full bg-sky-100 text-sky-700 flex items-center justify-center text-[10px] font-extrabold shrink-0">${escapeHtml(initial)}</div>`;
       return `
         <button type="button" data-idx="${idx}"
           class="mention-item w-full text-left px-3 py-2 flex items-center gap-2.5 text-xs transition ${
             idx === activeIndex ? 'bg-[#e8f0fe] text-[#001d35] font-bold' : 'text-slate-700 hover:bg-slate-50 font-medium'
           }">
           ${avatar}
-          <span class="truncate">@${escapeHtml(u.name)}</span>
+          <span class="truncate flex-1">@${escapeHtml(u.name)}</span>
+          ${u.isAll ? '<span class="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-full">全員</span>' : ''}
         </button>
       `;
     }).join('');
@@ -1015,15 +1018,26 @@ function setupMentionAutocomplete() {
     mentionStart = textBeforeCursor.lastIndexOf('@');
 
     const myId = state.currentUser?.id;
-    candidates = [...state.profileCache.entries()]
+    const allMembers = [...state.profileCache.entries()]
       .filter(([uid, p]) => uid && uid !== myId && p?.display_name)
       .map(([uid, p]) => ({
         id: uid,
         name: p.display_name,
         avatar_url: p.avatar_url || null,
+        isAll: false,
       }))
-      .filter(u => u.name.toLowerCase().includes(query))
-      .sort((a, b) => a.name.localeCompare(b.name, 'ja'))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+
+    const allOption = {
+      id: '__all__',
+      name: '全員',
+      avatar_url: null,
+      isAll: true,
+    };
+
+    const list = [allOption, ...allMembers];
+    candidates = list
+      .filter(u => u.name.toLowerCase().includes(query) || (u.isAll && 'all'.includes(query)))
       .slice(0, 8);
 
     activeIndex = 0;
