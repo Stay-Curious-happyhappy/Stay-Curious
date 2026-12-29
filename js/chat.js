@@ -24,6 +24,7 @@ import {
   fetchReadByForMessage
 } from './chat/api.js';
 import { renderRoomList, renderAllMessages, renderHomeView, setRealtimeStatus, scrollToBottom } from './chat/render.js';
+import { showAlertModal } from './ui.js';
 
 let globalRoomChannel = null;
 let searchBar = null;
@@ -920,13 +921,13 @@ async function showReadInfo(msg) {
       .map(r => getDisplayName(r.user_id));
 
     if (readers.length === 0) {
-      alert('まだ誰も既読にしていません。');
+      await showAlertModal('まだ誰も既読にしていません。', 'info');
     } else {
-      alert(`既読（${readers.length}人）:\n・${readers.join('\n・')}`);
+      await showAlertModal(`既読（${readers.length}人）:\n・${readers.join('\n・')}`, 'info');
     }
   } catch (err) {
     console.error(err);
-    alert('既読情報の取得に失敗しました。');
+    await showAlertModal('既読情報の取得に失敗しました。', 'error');
   }
 }
 
