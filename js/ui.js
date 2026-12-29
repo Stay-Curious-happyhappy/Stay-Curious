@@ -51,15 +51,20 @@ export function showToast(message, type = 'info', duration = 3200) {
 // --------------------------------------------------
 export function showAlertModal(message, type = 'warning') {
   const isError = type === 'error';
-  const title = isError ? 'エラー' : '確認してください';
+  const isInfo = type === 'info';
+  const title = isError ? 'エラー' : isInfo ? 'お知らせ' : '確認してください';
   const badgeClass = isError
     ? 'bg-rose-100 text-rose-600'
-    : 'bg-amber-100 text-amber-600';
+    : isInfo
+      ? 'bg-sky-100 text-sky-600'
+      : 'bg-amber-100 text-amber-600';
   const btnClass = isError
     ? 'bg-rose-600 hover:bg-rose-700 text-white'
-    : 'bg-amber-500 hover:bg-amber-600 text-white';
-  const symbol = isError ? '!' : '!';
-
+    : isInfo
+      ? 'bg-sky-600 hover:bg-sky-700 text-white'
+      : 'bg-amber-500 hover:bg-amber-600 text-white';
+  const symbol = isInfo ? 'i' : '!';
+  
   return new Promise(resolve => {
     const overlay = document.createElement('div');
     overlay.className = 'fixed inset-0 z-[10001] flex items-center justify-center bg-slate-900/45 backdrop-blur-[2px] p-4 opacity-0 transition-opacity duration-150';
