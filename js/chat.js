@@ -846,4 +846,91 @@ async function handleCreateGroup(e) {
   }
 }
 
+// ===== 新しいチャット（DM / スペース）モーダルのタブ切替 & DM一覧 =====
+function setupNewChatModal() {
+  const tabDm = document.getElementById('tab-new-dm');
+  const tabSpace = document.getElementById('tab-new-space');
+  const panelDm = document.getElementById('panel-new-dm');
+  const formSpace = document.getElementById('group-create-form');
+  const dmUserList = document.getElementById('dm-user-list');
+  const openBtn = document.getElementById('open-group-modal-btn');
+
+  if (!tabDm || !tabSpace || !panelDm || !formSpace) return;
+
+  const ACTIVE_TAB = 'flex-1 py-1.5 rounded-full text-xs font-bold bg-[#c2e7ff] text-[#001d35] transition';
+  const INACTIVE_TAB = 'flex-1 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+
+  const switchTab = (mode) => {
+    if (mode === 'dm') {
+      tabDm.className = ACTIVE_TAB;
+      tabSpace.className = INACTIVE_TAB;
+      panelDm.classList.remove('hidden');
+      formSpace.classList.add('hidden');
+      renderDmUserList();
+    } else {
+      tabDm.className = INACTIVE_TAB;
+      tabSpace.className = ACTIVE_TAB;
+      panelDm.classList.add('hidden');
+      formSpace.classList.remove('hidden');
+    }
+  };
+
+  const renderDmUserList = () => {
+    if (!dmUserList) return;
+    const myId = state.currentUser?.id;
+    // profileCache に入っている自分以外のユーザーを一覧化
+    const users = [...state.profileCache.entries()]
+      .filter(([uid]) => uid && uid !== myId)
+      .map(([uid, p]) => ({
+        id: uid,
+        name: p?.display_name || 'ユーザー',
+        avatar_url: p?.avatar_url || null,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+
+    if (users.length === 0) {
+      dmUserList.innerHTML = `<p class="text-[11px] text-slate-400 text-center py-6">表示できるユーザーがいません</p>`;
+      return;
+    }
+
+    dmUserList.innerHTML = users.map(u => {
+      const initial = Array.from(u.name.trim())[0] || '?';
+      const avatar = u.avatar_url
+        ? `<img src="${u.avatar_url}" alt="" class="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0" />`
+        : `<div class="w-8 h-8 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center text-xs font-extrabold shrink-0">${initial}</div>`;
+
+      return `
+        <button type="button" data-dm-uid="${u.id}"
+          class="dm-pick-btn w-full text-left px-3.5 py-2.5 flex items-center gap-3 hover:bg-slate-50 transition">
+          ${avatar}
+          <span class="text-xs font-bold text-slate-800 truncate flex-1">${u.name}</span>
+          <span class="text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-full">DM</span>
+        </button>
+      `;
+    }).join('');
+
+    dmUserList.querySelectorAll('.dm-pick-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const uid = btn.dataset.dmUid;
+        // 既存のDMルームがあればそのまま開く、なければ ?dm= で遷移して作成/表示
+        const existing = state.allRooms.find(r => r.type === 'dm' && r.partnerId === uid);
+        el.groupModal?.classList.add('hidden');
+        if (existing) {
+          openRoom(existing);
+        } else {
+          window.location.href = `chat.html?dm=${encodeURIComponent(uid)}`;
+        }
+      });
+    });
+  };
+
+  tabDm.addEventListener('click', () => switchTab('dm'));
+  tabSpace.addEventListener('click', () => switchTab('space'));
+
+  // モーダルを開いたときに毎回DM一覧を最新化して初期タブを DM にする
+  if (openBtn) {
+    openBtn.addEventListener('click', () => switchTab('dm'));
+  }
+}
+
 init();
