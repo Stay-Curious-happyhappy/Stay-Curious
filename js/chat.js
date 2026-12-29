@@ -263,8 +263,7 @@ function setupPhase4UI() {
 }
 
 function bindEvents() {
-  el.roomSearch.addEventListener('input', () => renderRoomList(openRoom, () => showHomeView({ updateUrl: 'push' })););
-
+  el.roomSearch.addEventListener('input', () => renderRoomList(openRoom, () => showHomeView({ updateUrl: 'push' })));
   el.backBtn.addEventListener('click', () => {
     showHomeView({ updateUrl: 'push' });
   });
