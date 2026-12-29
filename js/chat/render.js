@@ -427,6 +427,48 @@ function createMessageNode(msg, { isGrouped = false }, handlers) {
     handlers.onReply(msg);
   });
 
+  // ••• メニュー開閉
+  const moreBtn = row.querySelector('.more-btn');
+  const moreMenu = row.querySelector('.more-menu');
+  if (moreBtn && moreMenu) {
+    moreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      // 他に開いているメニューがあれば閉じる
+      document.querySelectorAll('.more-menu').forEach(m => {
+        if (m !== moreMenu) m.classList.add('hidden');
+      });
+      moreMenu.classList.toggle('hidden');
+    });
+  }
+
+  // コピー
+  const copyBtn = row.querySelector('.copy-btn');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', async () => {
+      moreMenu?.classList.add('hidden');
+      bubbleWrap?.classList.remove('is-action-open');
+      try {
+        await navigator.clipboard.writeText(msg.body || '');
+        copyBtn.textContent = '✓ コピー済み';
+        setTimeout(() => { copyBtn.innerHTML = '<span>📋</span><span>コピー</span>'; }, 1200);
+      } catch {
+        alert('コピーに失敗しました');
+      }
+    });
+  }
+
+  // 既読を確認
+  const readInfoBtn = row.querySelector('.read-info-btn');
+  if (readInfoBtn) {
+    readInfoBtn.addEventListener('click', () => {
+      moreMenu?.classList.add('hidden');
+      bubbleWrap?.classList.remove('is-action-open');
+      if (typeof handlers.onShowReadInfo === 'function') {
+        handlers.onShowReadInfo(msg);
+      }
+    });
+  }
+
   const jumpBtn = row.querySelector('.jump-reply-btn');
   if (jumpBtn) jumpBtn.addEventListener('click', () => handlers.onJump(jumpBtn.dataset.jumpId));
 
