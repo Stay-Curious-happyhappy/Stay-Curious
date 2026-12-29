@@ -16,8 +16,17 @@ function setUnreadUI(count) {
     }
   }
 
-  if (dot && count > 0) {
-    dot.classList.remove('hidden');
+  if (dot) {
+    if (count > 0) {
+      dot.classList.remove('hidden');
+    } else {
+      // 通知センター側の未読が残っている場合はドットを消さない
+      const notifBadge = document.getElementById('notif-unread-badge');
+      const hasNotifUnread = notifBadge && !notifBadge.classList.contains('hidden');
+      if (!hasNotifUnread) {
+        dot.classList.add('hidden');
+      }
+    }
   }
 }
 
@@ -30,7 +39,8 @@ export async function refreshChatUnreadBadge() {
     }
     const userId = session.user.id;
 
-    // 1. 参加中のルーム（DM / グループ / クラス / 既読済みの全体チャット）
+    // 1. 参加中のルーム（DM / グループ / クラス / 既読済みの全体チャット）と
+    // 2. 全体チャット（type = 'global'）を両方取得して統合
     const [{ data: memberships }, { data: globalRooms }] = await Promise.all([
       supabaseClient
         .from('chat_room_members')
@@ -42,13 +52,11 @@ export async function refreshChatUnreadBadge() {
         .eq('type', 'global'),
     ]);
 
-    // room_id -> last_read_at のマップに統合
     const readMap = new Map();
-    (memberships || []).forEach(m => {
+    (memberships || []).forEach((m) => {
       readMap.set(m.room_id, m.last_read_at || null);
     });
-    // 全体チャットが memberships に無ければ null（未読ありなら表示）で追加
-    (globalRooms || []).forEach(g => {
+    (globalRooms || []).forEach((g) => {
       if (!readMap.has(g.id)) {
         readMap.set(g.id, null);
       }
@@ -92,6 +100,12 @@ export async function initChatUnreadBadge() {
     if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session?.user) {
       refreshChatUnreadBadge();
     }
+  });
+
+  // chat.html から戻ったとき（bfcache / タブ復帰）にも即座に再チェック
+  window.addEventListener('pageshow', () => refreshChatUnreadBadge());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshChatUnreadBadge();
   });
 
   if (chatBadgeChannel) return;
