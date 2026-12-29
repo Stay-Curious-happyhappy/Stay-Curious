@@ -71,14 +71,22 @@ export async function refreshChatUnreadBadge() {
       }
 
       const lastMsg = latest?.[0];
-      if (!lastMsg) return;
-      if (lastMsg.user_id === userId) return;
+      const isUnread =
+        !!lastMsg &&
+        lastMsg.user_id !== userId &&
+        (!m.last_read_at || new Date(lastMsg.created_at) > new Date(m.last_read_at));
 
-      if (!m.last_read_at || new Date(lastMsg.created_at) > new Date(m.last_read_at)) {
-        unreadRooms += 1;
-      }
+      console.log('[chatBadge] room check:', {
+        room_id: m.room_id,
+        last_read_at: m.last_read_at,
+        last_msg_at: lastMsg?.created_at || null,
+        is_mine: lastMsg ? lastMsg.user_id === userId : null,
+        isUnread,
+      });
+
+      if (isUnread) unreadRooms += 1;
     }));
-
+    
     setUnreadUI(unreadRooms);
     return unreadRooms;
   } catch (err) {
