@@ -102,11 +102,17 @@ export async function getOrCreateDmRoom(targetUserId) {
 }
 
 export async function markRoomRead(roomId) {
-  await supabase
+  if (!state.currentUser) return;
+  const now = new Date().toISOString();
+  const { error } = await supabase
     .from('chat_room_members')
-    .update({ last_read_at: new Date().toISOString() })
-    .eq('room_id', roomId)
-    .eq('user_id', state.currentUser.id);
+    .upsert(
+      { room_id: roomId, user_id: state.currentUser.id, last_read_at: now },
+      { onConflict: 'room_id,user_id' }
+    );
+  if (error) {
+    console.warn('markRoomRead error:', error);
+  }
 }
 
 export async function fetchRoomMessages(roomId, { before = null } = {}) {
