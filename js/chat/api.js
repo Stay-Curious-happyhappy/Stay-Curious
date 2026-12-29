@@ -275,3 +275,19 @@ export async function searchRoomMessagesApi(roomId, keyword) {
   await fetchProfiles(list.map(m => m.user_id));
   return list;
 }
+
+
+// 指定したメッセージ以降を既読にしたメンバーIDを取得
+export async function fetchReadByForMessage(roomId, messageCreatedAt) {
+  const { data, error } = await supabase
+    .from('chat_room_members')
+    .select('user_id, last_read_at')
+    .eq('room_id', roomId)
+    .gte('last_read_at', messageCreatedAt);
+
+  if (error) {
+    console.warn('既読情報の取得に失敗:', error);
+    return [];
+  }
+  return data || [];
+}
