@@ -142,6 +142,10 @@ function showHomeView({ updateUrl = 'push' } = {}) {
       }
     },
   });
+  if (updateUrl === 'push') updateUrlForRoom(null);
+  else if (updateUrl === 'replace') updateUrlForRoom(null, { replace: true });
+}
+
   
 // ===== 初期化 =====
 async function init() {
