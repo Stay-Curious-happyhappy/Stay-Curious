@@ -52,6 +52,81 @@ function rerenderMessages() {
   renderAllMessages(messageHandlers);
 }
 
+// ===== Google Chat風 URLルーティング =====
+function updateUrlForRoom(room, { replace = false } = {}) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('view');
+  url.searchParams.delete('dm');
+  url.searchParams.delete('space');
+  url.searchParams.delete('room');
+
+  if (!room) {
+    url.searchParams.set('view', 'home');
+  } else if (room.type === 'dm') {
+    url.searchParams.set('dm', room.id);
+  } else {
+    url.searchParams.set('space', room.id);
+  }
+
+  if (replace) {
+    history.replaceState({ roomId: room?.id || null }, '', url);
+  } else {
+    history.pushState({ roomId: room?.id || null }, '', url);
+  }
+}
+
+async function applyRouteFromUrl({ replace = true } = {}) {
+  const params = new URLSearchParams(window.location.search);
+  const spaceId = params.get('space');
+  const dmParam = params.get('dm');
+  const roomIdParam = params.get('room');
+
+  // ?space=<room_id> または互換 ?room=<room_id>
+  const targetRoomId = spaceId || roomIdParam;
+  if (targetRoomId) {
+    const found = state.allRooms.find(r => r.id === targetRoomId);
+    if (found) {
+      await openRoom(found, { updateUrl: replace ? 'replace' : false });
+      return;
+    }
+  }
+
+  // ?dm=<room_id> または互換 ?dm=<user_id>
+  if (dmParam) {
+    const existingDm = state.allRooms.find(r => r.id === dmParam);
+    if (existingDm) {
+      await openRoom(existingDm, { updateUrl: replace ? 'replace' : false });
+      return;
+    }
+    if (dmParam !== state.currentUser.id) {
+      await openOrCreateDm(dmParam);
+      return;
+    }
+  }
+
+  // どれにも該当しない場合はホーム表示
+  showHomeView({ updateUrl: replace ? 'replace' : false });
+}
+
+function showHomeView({ updateUrl = 'push' } = {}) {
+  cleanupChannel();
+  state.activeRoom = null;
+  state.currentMessages = [];
+  state.reactionsMap.clear();
+  clearReply();
+  state.editingMessageId = null;
+  el.pinnedBar.classList.add('hidden');
+  searchBar.classList.add('hidden');
+  searchToggleBtn.classList.add('hidden');
+  membersBtn.classList.add('hidden');
+  el.main.classList.add('hidden');
+  el.main.classList.remove('flex');
+  el.sidebar.classList.remove('hidden');
+
+  if (updateUrl === 'push') updateUrlForRoom(null);
+  else if (updateUrl === 'replace') updateUrlForRoom(null, { replace: true });
+}
+
 // ===== 初期化 =====
 async function init() {
   const user = await getSessionUser();
@@ -65,19 +140,16 @@ async function init() {
   setupDynamicBars();
   setupPhase4UI();
   bindEvents();
+
   await loadRooms();
   subscribeGlobalNotifications();
 
-  const params = new URLSearchParams(window.location.search);
-  const dmTargetId = params.get('dm');
-  const roomIdParam = params.get('room');
+  await applyRouteFromUrl({ replace: true });
 
-  if (dmTargetId && dmTargetId !== state.currentUser.id) {
-    await openOrCreateDm(dmTargetId);
-  } else if (roomIdParam) {
-    const found = state.allRooms.find(r => r.id === roomIdParam);
-    if (found) await openRoom(found);
-  }
+  // ブラウザの「戻る / 進む」ボタン対応
+  window.addEventListener('popstate', () => {
+    applyRouteFromUrl({ replace: false });
+  });
 
   window.addEventListener('beforeunload', () => {
     cleanupChannel();
@@ -134,8 +206,8 @@ function setupPhase4UI() {
     <div id="room-msg-search-results" class="hidden mt-2 max-h-44 overflow-y-auto divide-y divide-slate-100 bg-white border border-slate-200 rounded-lg"></div>
   `;
   el.pinnedBar.parentNode.insertBefore(searchBar, el.pinnedBar);
-  searchResults = searchBar.querySelector('#room-msg-search-results');
 
+  searchResults = searchBar.querySelector('#room-msg-search-results');
   const searchInput = searchBar.querySelector('#room-msg-search-input');
   searchBar.querySelector('#room-msg-search-btn').addEventListener('click', runMessageSearch);
   searchBar.querySelector('#room-msg-search-close').addEventListener('click', toggleSearchBar);
@@ -172,6 +244,7 @@ function setupPhase4UI() {
     </div>
   `;
   document.body.appendChild(memberModal);
+
   memberModal.querySelector('#close-member-modal-btn').addEventListener('click', () => memberModal.classList.add('hidden'));
   memberModal.querySelector('#confirm-invite-btn').addEventListener('click', handleInviteMembers);
   memberModal.querySelector('#leave-room-btn').addEventListener('click', handleLeaveRoom);
@@ -181,19 +254,7 @@ function bindEvents() {
   el.roomSearch.addEventListener('input', () => renderRoomList(openRoom));
 
   el.backBtn.addEventListener('click', () => {
-    cleanupChannel();
-    state.activeRoom = null;
-    state.currentMessages = [];
-    state.reactionsMap.clear();
-    clearReply();
-    state.editingMessageId = null;
-    el.pinnedBar.classList.add('hidden');
-    searchBar.classList.add('hidden');
-    searchToggleBtn.classList.add('hidden');
-    membersBtn.classList.add('hidden');
-    el.main.classList.add('hidden');
-    el.main.classList.remove('flex');
-    el.sidebar.classList.remove('hidden');
+    showHomeView({ updateUrl: 'push' });
   });
 
   el.loadMoreBtn.addEventListener('click', () => {
@@ -242,7 +303,7 @@ function subscribeGlobalNotifications() {
         const msg = payload.new;
         const room = state.allRooms.find(r => r.id === msg.room_id);
         if (!room) {
-          loadRooms(); // 新規グループ/DMに招待された可能性
+          loadRooms();
           return;
         }
         room.lastMsg = { body: msg.body, created_at: msg.created_at, user_id: msg.user_id };
@@ -278,14 +339,17 @@ async function openOrCreateDm(targetUserId) {
     const roomId = await getOrCreateDmRoom(targetUserId);
     await loadRooms();
     const room = state.allRooms.find(r => r.id === roomId);
-    if (room) await openRoom(room);
+    if (room) await openRoom(room, { updateUrl: 'replace' });
   } catch (err) {
     console.error(err);
     alert('チャットルームの作成に失敗しました。');
   }
 }
 
-async function openRoom(room) {
+async function openRoom(room, { updateUrl = 'push' } = {}) {
+  if (updateUrl === 'push') updateUrlForRoom(room);
+  else if (updateUrl === 'replace') updateUrlForRoom(room, { replace: true });
+
   cleanupChannel();
   state.activeRoom = room;
   state.currentMessages = [];
@@ -374,7 +438,6 @@ async function runMessageSearch() {
 async function openMembersModal() {
   if (!state.activeRoom) return;
   memberModal.classList.remove('hidden');
-
   const currentList = memberModal.querySelector('#current-members-list');
   const inviteList = memberModal.querySelector('#invite-members-list');
   const inviteSection = memberModal.querySelector('#invite-members-section');
@@ -436,11 +499,10 @@ async function handleInviteMembers() {
 async function handleLeaveRoom() {
   if (!state.activeRoom) return;
   if (!confirm(`「${state.activeRoom.displayName}」から退出しますか？`)) return;
-
   try {
     await leaveRoomApi(state.activeRoom.id);
     memberModal.classList.add('hidden');
-    el.backBtn.click();
+    showHomeView({ updateUrl: 'push' });
     await loadRooms();
   } catch (err) {
     console.error(err);
@@ -490,14 +552,12 @@ async function fetchMessages(roomId, { initial = false, before = null } = {}) {
 async function handleSendMessage(e) {
   e.preventDefault();
   if (!state.activeRoom) return;
-
   const body = el.input.value.trim();
   if (!body) return;
   if (body.length > MAX_LENGTH) {
     alert(`メッセージは${MAX_LENGTH}文字以内で入力してください。`);
     return;
   }
-
   if (Date.now() - state.lastSentAt < COOLDOWN_MS) {
     showCooldownNotice();
     return;
@@ -632,7 +692,6 @@ async function toggleReaction(messageId, emoji) {
 // ===== Realtime 購読 =====
 function subscribeToRoom(roomId) {
   setRealtimeStatus('接続中...', 'bg-amber-100 text-amber-700');
-
   state.activeChannel = supabase
     .channel(`chat-room-${roomId}`)
     .on(
@@ -725,7 +784,6 @@ async function openGroupModal() {
       el.groupMemberList.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">招待できるユーザーがいません</p>`;
       return;
     }
-
     el.groupMemberList.innerHTML = '';
     data.forEach(p => {
       const label = document.createElement('label');
