@@ -17,6 +17,8 @@ export const state = {
   replyingTo: null,
   editingMessageId: null,
   profileCache: new Map(),
+  activeThreadRoot: null,   // 現在右パネルで開いている親メッセージ
+  threadMessages: [],       // そのスレッド内の返信一覧
 };
 
 export const el = {
