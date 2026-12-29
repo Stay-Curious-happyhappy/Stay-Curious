@@ -148,6 +148,7 @@ async function init() {
   setupPhase4UI();
   bindEvents();
   setupNewChatModal();
+  setupMentionAutocomplete();
   await loadRooms();
   subscribeGlobalNotifications();
   await applyRouteFromUrl({ replace: true });
@@ -929,6 +930,130 @@ async function showReadInfo(msg) {
     console.error(err);
     await showAlertModal('既読情報の取得に失敗しました。', 'error');
   }
+}
+
+// ===== @メンション補完 =====
+function setupMentionAutocomplete() {
+  const input = el.input;
+  const form = el.form;
+  if (!input || !form) return;
+
+  // 入力欄のすぐ上に表示する候補ボックス
+  const wrap = input.closest('.max-w-4xl') || form;
+  wrap.classList.add('relative');
+
+  const menu = document.createElement('div');
+  menu.id = 'mention-autocomplete-menu';
+  menu.className = 'hidden absolute left-2 right-2 sm:right-auto sm:w-64 bottom-full mb-2 z-40 bg-white border border-slate-200 rounded-2xl shadow-xl py-1.5 max-h-56 overflow-y-auto';
+  wrap.appendChild(menu);
+
+  let candidates = [];
+  let activeIndex = 0;
+  let mentionStart = -1;
+
+  const hideMenu = () => {
+    menu.classList.add('hidden');
+    candidates = [];
+    mentionStart = -1;
+  };
+
+  const insertMention = (name) => {
+    if (mentionStart === -1) return;
+    const cursor = input.selectionStart ?? input.value.length;
+    const before = input.value.slice(0, mentionStart);
+    const after = input.value.slice(cursor);
+    const inserted = `@${name} `;
+    input.value = before + inserted + after;
+    const newCursor = before.length + inserted.length;
+    input.focus();
+    input.setSelectionRange(newCursor, newCursor);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    hideMenu();
+  };
+
+  const renderMenu = () => {
+    if (candidates.length === 0) {
+      hideMenu();
+      return;
+    }
+    menu.innerHTML = candidates.map((u, idx) => {
+      const initial = Array.from(u.name.trim())[0] || '?';
+      const avatar = u.avatar_url
+        ? `<img src="${escapeHtml(u.avatar_url)}" alt="" class="w-6 h-6 rounded-full object-cover border border-slate-200 shrink-0" />`
+        : `<div class="w-6 h-6 rounded-full bg-sky-100 text-sky-700 flex items-center justify-center text-[10px] font-extrabold shrink-0">${escapeHtml(initial)}</div>`;
+      return `
+        <button type="button" data-idx="${idx}"
+          class="mention-item w-full text-left px-3 py-2 flex items-center gap-2.5 text-xs transition ${
+            idx === activeIndex ? 'bg-[#e8f0fe] text-[#001d35] font-bold' : 'text-slate-700 hover:bg-slate-50 font-medium'
+          }">
+          ${avatar}
+          <span class="truncate">@${escapeHtml(u.name)}</span>
+        </button>
+      `;
+    }).join('');
+    menu.classList.remove('hidden');
+
+    menu.querySelectorAll('.mention-item').forEach(btn => {
+      btn.addEventListener('mousedown', (e) => {
+        e.preventDefault(); // textareaのフォーカスを奪わない
+        const idx = Number(btn.dataset.idx);
+        if (candidates[idx]) insertMention(candidates[idx].name);
+      });
+    });
+  };
+
+  input.addEventListener('input', () => {
+    const cursor = input.selectionStart ?? input.value.length;
+    const textBeforeCursor = input.value.slice(0, cursor);
+    // 直前の @〜（空白や改行を含まない）を検出
+    const match = textBeforeCursor.match(/(?:^|\s)@([^\s@]*)$/);
+    if (!match) {
+      hideMenu();
+      return;
+    }
+    const query = match[1].toLowerCase();
+    mentionStart = textBeforeCursor.lastIndexOf('@');
+
+    const myId = state.currentUser?.id;
+    candidates = [...state.profileCache.entries()]
+      .filter(([uid, p]) => uid && uid !== myId && p?.display_name)
+      .map(([uid, p]) => ({
+        id: uid,
+        name: p.display_name,
+        avatar_url: p.avatar_url || null,
+      }))
+      .filter(u => u.name.toLowerCase().includes(query))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ja'))
+      .slice(0, 8);
+
+    activeIndex = 0;
+    renderMenu();
+  });
+
+  // 上下キー・Enter・Escape での操作（キャプチャフェーズで送信より先に拾う）
+  input.addEventListener('keydown', (e) => {
+    if (menu.classList.contains('hidden')) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      activeIndex = (activeIndex + 1) % candidates.length;
+      renderMenu();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      activeIndex = (activeIndex - 1 + candidates.length) % candidates.length;
+      renderMenu();
+    } else if ((e.key === 'Enter' || e.key === 'Tab') && !e.isComposing) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (candidates[activeIndex]) insertMention(candidates[activeIndex].name);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      hideMenu();
+    }
+  }, true);
+
+  document.addEventListener('click', (e) => {
+    if (!menu.contains(e.target) && e.target !== input) hideMenu();
+  });
 }
 
 init();
