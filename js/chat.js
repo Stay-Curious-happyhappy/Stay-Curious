@@ -488,7 +488,7 @@ async function openMembersModal() {
   currentList.innerHTML = `<p class="text-xs text-slate-400">読み込み中...</p>`;
   inviteList.innerHTML = `<p class="text-xs text-slate-400 p-2">読み込み中...</p>`;
 
-  const isGroup = state.activeRoom.type === 'group';
+  const isGroup = state.activeRoom.type === 'group' || state.activeRoom.type === 'class';
   inviteSection.classList.toggle('hidden', !isGroup);
   leaveSection.classList.toggle('hidden', !isGroup);
 
