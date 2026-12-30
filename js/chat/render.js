@@ -607,14 +607,14 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false, onlyMention =
     const badge = getRoomBadge(room.type);
     const preview = room.lastMsg ? room.lastMsg.body : 'まだメッセージはありません';
     const timeLabel = room.lastMsg ? formatTime(room.lastMsg.created_at) : '';
+    const showMentionStyle = onlyMention && room.hasMention;
     const avatarHtml = room.type === 'dm'
       ? renderAvatarHtml(room.partnerId, room.displayName, { size: 'w-9 h-9', fallbackCls: badge.cls })
       : renderAvatarHtml(null, room.displayName, { size: 'w-9 h-9', fallbackCls: badge.cls });
-
     return `
       <button type="button" data-room-id="${room.id}"
         class="home-room-row w-full text-left px-4 py-3 flex items-center gap-3.5 transition hover:bg-slate-50/90 ${
-          room.hasMention ? 'bg-amber-50/50' : room.hasUnread ? 'bg-sky-50/50' : ''
+          showMentionStyle ? 'bg-amber-50/50' : room.hasUnread ? 'bg-sky-50/50' : ''
         }">
         ${avatarHtml}
         <div class="flex-1 min-w-0">
@@ -630,7 +630,7 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false, onlyMention =
         </div>
         <div class="flex flex-col items-end gap-1.5 shrink-0">
           <span class="text-[10px] font-medium text-slate-400 tabular-nums">${timeLabel}</span>
-          ${room.hasMention
+          ${showMentionStyle
             ? '<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-400 text-amber-950 leading-none shadow-2xs">@</span>'
             : room.hasUnread
               ? '<span class="w-2.5 h-2.5 rounded-full bg-sky-500 shadow-2xs"></span>'
