@@ -235,19 +235,31 @@ export function renderAllMessages(handlers) {
   let lastDateKey = null;
   let lastMsg = null;
 
-  mainMessages.forEach((msg) => {
+  mainMessages.forEach((msg, index) => {
     const dateKey = getDateKey(msg.created_at);
+    const prevMsg = index > 0 ? mainMessages[index - 1] : null;
+    const nextMsg = index < mainMessages.length - 1 ? mainMessages[index + 1] : null;
+
     if (dateKey !== lastDateKey) {
       frag.appendChild(createDateSeparator(msg.created_at));
       lastDateKey = dateKey;
       lastMsg = null;
     }
+
     const isGrouped = isSameGroup(lastMsg, msg);
+    const nextSameDate = nextMsg && getDateKey(nextMsg.created_at) === dateKey;
+    const isNextGrouped = nextSameDate && isSameGroup(msg, nextMsg);
+
+    const isGroupStart = !isGrouped;
+    const isGroupEnd = !isNextGrouped;
     const threadCount = threadCountMap.get(msg.id) || 0;
-    frag.appendChild(createMessageNode(msg, { isGrouped, threadCount }, handlers));
+
+    frag.appendChild(
+      createMessageNode(msg, { isGrouped, isGroupStart, isGroupEnd, threadCount }, handlers)
+    );
     lastMsg = msg;
   });
-
+  
   el.messagesContainer.appendChild(frag);
 }
 
