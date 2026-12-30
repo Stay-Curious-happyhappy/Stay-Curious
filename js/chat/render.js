@@ -146,8 +146,8 @@ export function renderRoomList(onSelectRoom, onSelectHome) {
       <span class="text-xs flex-1 truncate ${room.hasUnread ? 'font-extrabold text-slate-900' : 'font-semibold'}">
         ${escapeHtml(room.displayName)}
       </span>
-      ${room.hasMention
-        ? '<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-400 text-amber-950 shrink-0 leading-none shadow-2xs" title="メンションあり">@</span>'
+      ${room.hasMention && room.hasUnread
+        ? '<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-400 text-amber-950 shrink-0 leading-none shadow-2xs" title="未読のメンションあり">@</span>'
         : room.hasUnread
           ? '<span class="w-2 h-2 rounded-full bg-rose-500 shrink-0 shadow-2xs" title="未読"></span>'
           : ''}
@@ -607,7 +607,7 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false, onlyMention =
     const badge = getRoomBadge(room.type);
     const preview = room.lastMsg ? room.lastMsg.body : 'まだメッセージはありません';
     const timeLabel = room.lastMsg ? formatTime(room.lastMsg.created_at) : '';
-    const showMentionStyle = onlyMention && room.hasMention;
+    const showMentionStyle = room.hasMention && (onlyMention || room.hasUnread);
     const avatarHtml = room.type === 'dm'
       ? renderAvatarHtml(room.partnerId, room.displayName, { size: 'w-9 h-9', fallbackCls: badge.cls })
       : renderAvatarHtml(null, room.displayName, { size: 'w-9 h-9', fallbackCls: badge.cls });
