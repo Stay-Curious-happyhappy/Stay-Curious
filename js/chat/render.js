@@ -282,7 +282,7 @@ function createDateSeparator(iso) {
   return wrap;
 }
 
-function createMessageNode(msg, { isGrouped = false, threadCount = 0 }, handlers) {
+function createMessageNode(msg, { isGrouped = false, isGroupStart = true, isGroupEnd = true, threadCount = 0 }, handlers) {
   const isMe = msg.user_id === state.currentUser.id;
   const senderName = isMe ? 'あなた' : getDisplayName(msg.user_id);
   const timeStr = formatTime(msg.created_at);
@@ -334,16 +334,25 @@ function createMessageNode(msg, { isGrouped = false, threadCount = 0 }, handlers
       </div>
     `;
   } else {
-    // 連続投稿（5分以内）のときは内側の角を少し丸み抑えめにして一体感を出す
-    const shapeCls = isMe
-      ? (isGrouped ? 'rounded-2xl rounded-r-md' : 'rounded-2xl rounded-tr-md')
-      : (isGrouped ? 'rounded-2xl rounded-l-md' : 'rounded-2xl rounded-tl-md');
+    // 画像のような連続投稿の吹き出し形状（先頭・中間・末尾）
+    let shapeCls = '';
+    if (isMe) {
+      if (isGroupStart && isGroupEnd) shapeCls = 'rounded-3xl rounded-br-md'; // 単発
+      else if (isGroupStart) shapeCls = 'rounded-3xl rounded-br-md';          // 先頭
+      else if (isGroupEnd) shapeCls = 'rounded-3xl rounded-tr-md';            // 末尾
+      else shapeCls = 'rounded-3xl rounded-r-md';                             // 中間
+    } else {
+      if (isGroupStart && isGroupEnd) shapeCls = 'rounded-3xl rounded-bl-md'; // 単発
+      else if (isGroupStart) shapeCls = 'rounded-3xl rounded-bl-md';          // 先頭
+      else if (isGroupEnd) shapeCls = 'rounded-3xl rounded-tl-md';            // 末尾
+      else shapeCls = 'rounded-3xl rounded-l-md';                             // 中間
+    }
 
     bubbleHtml = `
-      <div class="px-3.5 py-1.5 text-[14px] leading-relaxed whitespace-pre-wrap break-words transition-shadow ${shapeCls} ${
+      <div class="px-4 py-2 text-[14px] leading-snug whitespace-pre-wrap break-words transition-shadow ${shapeCls} ${
         isMe
-          ? 'bg-gradient-to-br from-[#d4eeff] via-[#dcebff] to-[#e4e9ff] text-[#0f2942] border border-sky-200/60 shadow-[0_2px_10px_rgba(14,165,233,0.10)]'
-          : 'bg-white text-slate-800 border border-slate-200/75 shadow-[0_2px_10px_rgba(15,23,42,0.04)]'
+          ? 'bg-[#d8e6ff] text-slate-900'
+          : 'bg-white text-slate-800 border border-slate-200/75 shadow-[0_2px_8px_rgba(15,23,42,0.04)]'
       } ${msg.is_pinned ? 'ring-2 ring-amber-300/90' : ''}">${formatMessageBody(msg.body)}</div>
     `;
   }
@@ -431,21 +440,25 @@ function createMessageNode(msg, { isGrouped = false, threadCount = 0 }, handlers
     <div class="flex items-start gap-2.5 w-full ${isMe ? 'justify-end' : 'justify-start'}">
       ${avatarHtml}
       <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'} max-w-[82%] min-w-0">
-        ${isGrouped || isMe ? '' : `<span class="text-[11px] font-bold text-slate-500 mb-1 px-1 flex items-center">${msg.is_pinned ? '📌 ' : ''}${escapeHtml(senderName)}${mentionBadge}</span>`}
+        ${isGroupStart
+          ? `<div class="flex items-center gap-1.5 mb-1 px-1 ${isMe ? 'flex-row-reverse' : ''}">
+               ${isMe ? '' : `<span class="text-[11px] font-bold text-slate-500 flex items-center">${msg.is_pinned ? '📌 ' : ''}${escapeHtml(senderName)}${mentionBadge}</span>`}
+               <span class="text-[10px] font-medium text-slate-400 tabular-nums leading-none">${timeStr}${msg.updated_at ? ' 編' : ''}</span>
+             </div>`
+          : ''}
         ${replyHtml}
         <div class="flex items-end gap-1.5 max-w-full ${isMe ? 'flex-row-reverse' : 'flex-row'}">
           <div class="group/bubble relative max-w-full">
             ${isEditing ? '' : actionsHtml}
             ${bubbleHtml}
           </div>
-          <span class="text-[10px] font-medium text-slate-400 tabular-nums shrink-0 leading-none pb-1">${timeStr}${msg.updated_at ? ' 編' : ''}</span>
         </div>
         ${reactionsHtml}
         ${threadSummaryHtml}
       </div>
     </div>
   `;
-
+  
   const bubbleWrap = row.querySelector('.group\\/bubble');
 
   // スマホ / iPad 長押しでアクションバー表示
