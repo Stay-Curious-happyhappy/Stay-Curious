@@ -137,26 +137,47 @@ function getSymbolInnerSvg(symbolKey, strokeColor) {
 
 // ==========================================
 // カスタムSVGサニタイズ＆ランク自動配色＆サイズ自動フィットヘルパー
+// （丸形 <circle>・六角形 <polygon>・<path> のすべてに対応）
 // ==========================================
+function setAttrFillAndOpacity(tag, targetFill) {
+  let updated = tag;
+  if (/\bfill\s*=\s*["'][^"']*["']/i.test(updated)) {
+    updated = updated.replace(/\bfill\s*=\s*["'][^"']*["']/i, `fill="${targetFill}"`);
+  } else {
+    updated = updated.replace(/\/?>$/, (end) => ` fill="${targetFill}"${end}`);
+  }
+  if (/\bfill-opacity\s*=\s*["'][^"']*["']/i.test(updated)) {
+    updated = updated.replace(/\bfill-opacity\s*=\s*["'][^"']*["']/i, `fill-opacity="0.5"`);
+  } else {
+    updated = updated.replace(/\/?>$/, (end) => ` fill-opacity="0.5"${end}`);
+  }
+  return updated;
+}
+
 function applyRankColorsToCustomSvg(svgHtml, rank) {
   const palette = RANK_PALETTES[rank] || RANK_PALETTES.gold;
-  let circleCount = 0;
-  return svgHtml.replace(/<circle\b[^>]*>/gi, (circleTag) => {
-    circleCount++;
-    if (circleCount > 2) return circleTag;
-    const targetFill = circleCount === 1 ? palette.outer : palette.inner;
-    let updated = circleTag;
-    if (/\bfill\s*=\s*["'][^"']*["']/i.test(updated)) {
-      updated = updated.replace(/\bfill\s*=\s*["'][^"']*["']/i, `fill="${targetFill}"`);
-    } else {
-      updated = updated.replace(/\/?>$/, (end) => ` fill="${targetFill}"${end}`);
-    }
-    if (/\bfill-opacity\s*=\s*["'][^"']*["']/i.test(updated)) {
-      updated = updated.replace(/\bfill-opacity\s*=\s*["'][^"']*["']/i, `fill-opacity="0.5"`);
-    } else {
-      updated = updated.replace(/\/?>$/, (end) => ` fill-opacity="0.5"${end}`);
-    }
-    return updated;
+
+  // 1. もし data-role="outer" / data-role="inner" が付いているSVGなら、その2要素だけ塗る
+  if (/data-role\s*=\s*["'](outer|inner)["']/i.test(svgHtml)) {
+    return svgHtml.replace(/<(circle|polygon|path|rect)\b[^>]*>/gi, (tag) => {
+      if (/data-role\s*=\s*["']outer["']/i.test(tag)) {
+        return setAttrFillAndOpacity(tag, palette.outer);
+      }
+      if (/data-role\s*=\s*["']inner["']/i.test(tag)) {
+        return setAttrFillAndOpacity(tag, palette.inner);
+      }
+      return tag;
+    });
+  }
+
+  // 2. data-role がない場合：最初の2つの土台図形（circle / polygon / path）を自動で塗る
+  //    （※丸形でも六角形でも、これまでと同じ外側=outer・内側=inner・opacity=0.5になる）
+  let shapeCount = 0;
+  return svgHtml.replace(/<(circle|polygon|path)\b[^>]*>/gi, (tag) => {
+    shapeCount++;
+    if (shapeCount > 2) return tag;
+    const targetFill = shapeCount === 1 ? palette.outer : palette.inner;
+    return setAttrFillAndOpacity(tag, targetFill);
   });
 }
 
