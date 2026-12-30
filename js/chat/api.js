@@ -58,6 +58,27 @@ export async function fetchAllRooms() {
   await fetchProfiles([state.currentUser.id]);
   const myName = getDisplayName(state.currentUser.id) || '';
 
+  // 参加している全ルームIDから、メンションを含む room_id だけを「1回のクエリ」で取得
+  const roomIds = (rooms || []).map(r => r.id);
+  const mentionRoomIdSet = new Set();
+
+  if (roomIds.length > 0) {
+    const filters = ['body.ilike.%@全員%', 'body.ilike.%@all%'];
+    if (myName) {
+      const safeName = myName.replace(/[%_]/g, '');
+      if (safeName) filters.push(`body.ilike.%@${safeName}%`);
+    }
+
+    const { data: mentionRows } = await supabase
+      .from('chat_messages')
+      .select('room_id')
+      .in('room_id', roomIds)
+      .neq('user_id', state.currentUser.id)
+      .or(filters.join(','));
+
+    (mentionRows || []).forEach(row => mentionRoomIdSet.add(row.room_id));
+  }
+
   const enriched = await Promise.all((rooms || []).map(async (r) => {
     const { data: latest } = await supabase
       .from('chat_messages')
@@ -70,16 +91,8 @@ export async function fetchAllRooms() {
     const lastReadAt = lastReadMap.get(r.id);
 
     let hasUnread = false;
-    let hasMention = false;
     if (lastMsg && lastMsg.user_id !== state.currentUser.id) {
       hasUnread = !lastReadAt || new Date(lastMsg.created_at) > new Date(lastReadAt);
-
-      if (hasUnread) {
-        const bodyText = lastMsg.body || '';
-        const isMentionAll = /(^|\s)(@全員|@all)(\s|$)/i.test(bodyText);
-        const isMentionMe = myName && bodyText.includes(`@${myName}`);
-        hasMention = isMentionAll || isMentionMe;
-      }
     }
 
     return {
@@ -88,11 +101,17 @@ export async function fetchAllRooms() {
       displayName: getRoomTitle(r),
       lastMsg,
       hasUnread,
-      hasMention,
+      hasMention: mentionRoomIdSet.has(r.id),
       sortTime: lastMsg?.created_at || r.created_at,
     };
   }));
-  
+
+  enriched.sort((a, b) => {
+    if (a.type === 'global' && b.type !== 'global') return -1;
+    if (b.type === 'global' && a.type !== 'global') return 1;
+    return new Date(b.sortTime) - new Date(a.sortTime);
+  });
+
   return enriched;
 }
 
