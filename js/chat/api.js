@@ -28,17 +28,18 @@ export async function fetchProfiles(userIds) {
 export async function fetchAllRooms() {
   const { data: rooms, error } = await supabase
     .from('chat_rooms')
-    .select('id, type, name, class_id, dm_key, created_at')
+    .select('id, type, name, class_id, dm_key, created_by, created_at')
     .order('created_at', { ascending: false });
 
   if (error) throw error;
 
   const { data: myMemberships } = await supabase
     .from('chat_room_members')
-    .select('room_id, last_read_at')
+    .select('room_id, last_read_at, role')
     .eq('user_id', state.currentUser.id);
 
   const lastReadMap = new Map((myMemberships || []).map(m => [m.room_id, m.last_read_at]));
+  const roleMap = new Map((myMemberships || []).map(m => [m.room_id, m.role || 'member']));
 
   const dmPartnerIds = [];
   (rooms || []).forEach(r => {
@@ -71,6 +72,7 @@ export async function fetchAllRooms() {
 
     return {
       ...r,
+      myRole: roleMap.get(r.id) || 'member',
       displayName: getRoomTitle(r),
       lastMsg,
       hasUnread,
@@ -228,10 +230,15 @@ export async function createGroupRoomApi(name, memberIds) {
 
   if (roomError || !room) throw roomError || new Error('ルーム作成失敗');
 
-  const memberRows = [state.currentUser.id, ...memberIds].map(uid => ({
-    room_id: room.id,
-    user_id: uid,
-  }));
+  // 作成者を 'owner'、招待メンバーを 'member' として登録
+  const memberRows = [
+    { room_id: room.id, user_id: state.currentUser.id, role: 'owner' },
+    ...memberIds.map(uid => ({
+      room_id: room.id,
+      user_id: uid,
+      role: 'member',
+    })),
+  ];
 
   const { error: memberError } = await supabase.from('chat_room_members').insert(memberRows);
   if (memberError) console.error(memberError);
@@ -239,7 +246,7 @@ export async function createGroupRoomApi(name, memberIds) {
   return room.id;
 }
 
-// ===== Phase 4: グループメンバー管理 & 検索 =====
+// ===== Phase 4: グループメンバー管理 & 権限 & 検索 =====
 export async function fetchRoomMembers(roomId) {
   const { data, error } = await supabase
     .from('chat_room_members')
@@ -251,9 +258,21 @@ export async function fetchRoomMembers(roomId) {
   return ids;
 }
 
+// メンバー一覧を role（権限）付きで取得
+export async function fetchRoomMembersWithRoles(roomId) {
+  const { data, error } = await supabase
+    .from('chat_room_members')
+    .select('user_id, role')
+    .eq('room_id', roomId);
+  if (error) throw error;
+  const list = data || [];
+  await fetchProfiles(list.map(m => m.user_id));
+  return list;
+}
+
 export async function addRoomMembersApi(roomId, userIds) {
   if (!userIds || userIds.length === 0) return;
-  const rows = userIds.map(uid => ({ room_id: roomId, user_id: uid }));
+  const rows = userIds.map(uid => ({ room_id: roomId, user_id: uid, role: 'member' }));
   const { error } = await supabase.from('chat_room_members').insert(rows);
   if (error) throw error;
 }
@@ -264,6 +283,46 @@ export async function leaveRoomApi(roomId) {
     .delete()
     .eq('room_id', roomId)
     .eq('user_id', state.currentUser.id);
+  if (error) throw error;
+}
+
+// グループ名を変更
+export async function renameGroupRoomApi(roomId, newName) {
+  const { error } = await supabase
+    .from('chat_rooms')
+    .update({ name: newName })
+    .eq('id', roomId);
+  if (error) throw error;
+}
+
+// メンバーの権限を変更（'owner' / 'member'）
+export async function updateMemberRoleApi(roomId, userId, newRole) {
+  const { error } = await supabase
+    .from('chat_room_members')
+    .update({ role: newRole })
+    .eq('room_id', roomId)
+    .eq('user_id', userId);
+  if (error) throw error;
+}
+
+// メンバーを強制退出（キック）
+export async function removeRoomMemberApi(roomId, userId) {
+  const { error } = await supabase
+    .from('chat_room_members')
+    .delete()
+    .eq('room_id', roomId)
+    .eq('user_id', userId);
+  if (error) throw error;
+}
+
+// グループを完全削除（先にメッセージ・メンバーを削除）
+export async function deleteGroupRoomApi(roomId) {
+  await supabase.from('chat_messages').delete().eq('room_id', roomId);
+  await supabase.from('chat_room_members').delete().eq('room_id', roomId);
+  const { error } = await supabase
+    .from('chat_rooms')
+    .delete()
+    .eq('id', roomId);
   if (error) throw error;
 }
 
@@ -309,7 +368,6 @@ export async function fetchThreadMessagesApi(threadRootId) {
   await fetchProfiles(list.map(m => m.user_id));
   return list;
 }
-
 
 // ホーム画面用：全ルームのスレッド一覧を取得
 export async function fetchAllThreadsApi(roomIds) {
