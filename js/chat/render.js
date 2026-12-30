@@ -711,11 +711,7 @@ export function renderHomeView(onSelectRoom, { onlyUnread = false, onlyMention =
   container.innerHTML = `
     <div class="max-w-3xl mx-auto w-full py-2 space-y-5">
       <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200/70">
-        <div>
-          <h2 class="text-lg font-extrabold text-slate-900 tracking-tight">ホーム</h2>
-          <p class="text-[11px] font-medium text-slate-400 mt-0.5">未読や最近の会話をまとめて確認できます</p>
-        </div>
-        <div class="flex items-center gap-1.5 flex-wrap">
+        
           <button id="home-unread-toggle" type="button"
             class="text-xs font-bold px-3.5 py-1.5 rounded-full border transition active:scale-95 ${
               onlyUnread
