@@ -691,11 +691,28 @@ async function handleSendMessage(e) {
   }
   el.sendBtn.disabled = true;
   try {
-    await sendMessageApi({
+    const inserted = await sendMessageApi({
       roomId: state.activeRoom.id,
       body,
       replyToId: state.replyingTo ? state.replyingTo.id : null,
     });
+
+    // Realtime を待たずにその場で画面へ反映（後から届いても id で重複防止される）
+    if (inserted && !state.currentMessages.some(m => m.id === inserted.id)) {
+      state.currentMessages.push(inserted);
+      rerenderMessages();
+      scrollToBottom();
+    }
+
+    // サイドバー・ホームの最新メッセージも即時更新
+    state.activeRoom.lastMsg = {
+      body: inserted?.body || body,
+      created_at: inserted?.created_at || new Date().toISOString(),
+      user_id: state.currentUser.id,
+    };
+    state.activeRoom.sortTime = state.activeRoom.lastMsg.created_at;
+    renderRoomList(openRoom, () => showHomeView({ updateUrl: 'push' }));
+
     state.lastSentAt = Date.now();
     el.input.value = '';
     el.input.style.height = 'auto';
