@@ -290,7 +290,7 @@ function createMessageNode(msg, { isGrouped = false, threadCount = 0 }, handlers
 
   const row = document.createElement('div');
   row.dataset.msgId = msg.id;
-  row.className = `relative flex flex-col ${isMe ? 'items-end' : 'items-start'} ${isGrouped ? 'mt-1' : 'mt-3.5'} transition-colors rounded-2xl ${
+  row.className = `relative flex flex-col ${isMe ? 'items-end' : 'items-start'} ${isGrouped ? 'mt-0.5' : 'mt-3.5'} transition-colors rounded-2xl ${
     isMentionedToMe
       ? (hasMentionAll
           ? 'bg-amber-50/75 border-l-4 border-amber-400 pl-2.5 pr-2 py-1.5'
@@ -322,52 +322,59 @@ function createMessageNode(msg, { isGrouped = false, threadCount = 0 }, handlers
       </div>
     `;
   } else {
+    // 連続投稿（5分以内）のときは内側の角を少し丸み抑えめにして一体感を出す
+    const shapeCls = isMe
+      ? (isGrouped ? 'rounded-2xl rounded-r-md' : 'rounded-2xl rounded-tr-md')
+      : (isGrouped ? 'rounded-2xl rounded-l-md' : 'rounded-2xl rounded-tl-md');
+
     bubbleHtml = `
-      <div class="px-3.5 py-2 text-[14px] leading-relaxed whitespace-pre-wrap break-words transition-shadow ${
+      <div class="px-3.5 py-1.5 text-[14px] leading-relaxed whitespace-pre-wrap break-words transition-shadow ${shapeCls} ${
         isMe
-          ? 'bg-gradient-to-br from-[#d4eeff] via-[#dcebff] to-[#e4e9ff] text-[#0f2942] border border-sky-200/60 shadow-[0_2px_10px_rgba(14,165,233,0.10)] rounded-2xl rounded-tr-md'
-          : 'bg-white text-slate-800 border border-slate-200/75 shadow-[0_2px_10px_rgba(15,23,42,0.04)] rounded-2xl rounded-tl-md'
+          ? 'bg-gradient-to-br from-[#d4eeff] via-[#dcebff] to-[#e4e9ff] text-[#0f2942] border border-sky-200/60 shadow-[0_2px_10px_rgba(14,165,233,0.10)]'
+          : 'bg-white text-slate-800 border border-slate-200/75 shadow-[0_2px_10px_rgba(15,23,42,0.04)]'
       } ${msg.is_pinned ? 'ring-2 ring-amber-300/90' : ''}">${formatMessageBody(msg.body)}</div>
     `;
   }
 
-  // すりガラス・1行ピルのホバーアクションバー
+  // すりガラス・1行ピルのホバーアクションバー（bottom-full + pb-1.5 で隙間を埋めて消えないようにする）
   const actionsHtml = `
-    <div class="msg-action-bar pointer-events-none opacity-0 group-hover/bubble:opacity-100 group-hover/bubble:pointer-events-auto group-[.is-action-open]/bubble:opacity-100 group-[.is-action-open]/bubble:pointer-events-auto absolute -top-9 ${isMe ? 'right-0' : 'left-0'} z-20 flex flex-nowrap items-center gap-0.5 bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-full px-1.5 py-1 shadow-[0_8px_24px_rgba(15,23,42,0.11)] whitespace-nowrap">
-      ${QUICK_EMOJIS.map(em => `
-        <button type="button" data-emoji="${em}"
-          class="react-btn w-6 h-6 rounded-full hover:bg-slate-100/90 flex items-center justify-center text-xs hover:scale-115 active:scale-90 transition shrink-0"
-          title="${em}">${em}</button>
-      `).join('')}
-      <span class="w-px h-3.5 bg-slate-200/90 mx-0.5 shrink-0"></span>
-      <button type="button" class="reply-btn w-6 h-6 rounded-full hover:bg-sky-50 text-slate-500 hover:text-sky-600 flex items-center justify-center text-[11px] font-bold transition active:scale-90 shrink-0" title="返信">↩</button>
-      <button type="button" class="thread-btn w-6 h-6 rounded-full hover:bg-indigo-50 text-slate-500 hover:text-indigo-600 flex items-center justify-center text-[11px] transition active:scale-90 shrink-0" title="スレッドで返信">💬</button>
-      <div class="relative flex items-center shrink-0">
-        <button type="button" class="more-btn w-6 h-6 rounded-full hover:bg-slate-100 text-[11px] font-extrabold text-slate-500 hover:text-slate-800 flex items-center justify-center leading-none transition active:scale-90" title="その他">•••</button>
-        <div class="more-menu hidden absolute ${isMe ? 'right-0' : 'left-0'} top-8 z-30 w-40 bg-white/95 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-xl py-1.5 text-[11px] font-bold text-slate-700">
-          <button type="button" class="read-info-btn w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center gap-2 transition">
-            <span>👁</span><span>既読を確認</span>
-          </button>
-          <button type="button" class="copy-btn w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center gap-2 transition">
-            <span>📋</span><span>コピー</span>
-          </button>
-          ${isMe ? `
-            <div class="my-1 border-t border-slate-100"></div>
-            <button type="button" class="pin-btn w-full text-left px-3.5 py-2 hover:bg-amber-50 text-amber-700 flex items-center gap-2 transition">
-              <span>📌</span><span>${msg.is_pinned ? 'ピン解除' : 'ピン留め'}</span>
+    <div class="msg-action-bar pointer-events-none opacity-0 group-hover/bubble:opacity-100 group-hover/bubble:pointer-events-auto group-[.is-action-open]/bubble:opacity-100 group-[.is-action-open]/bubble:pointer-events-auto absolute bottom-full pb-1.5 ${isMe ? 'right-0' : 'left-0'} z-20">
+      <div class="flex flex-nowrap items-center gap-0.5 bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-full px-1.5 py-1 shadow-[0_8px_24px_rgba(15,23,42,0.11)] whitespace-nowrap">
+        ${QUICK_EMOJIS.map(em => `
+          <button type="button" data-emoji="${em}"
+            class="react-btn w-6 h-6 rounded-full hover:bg-slate-100/90 flex items-center justify-center text-xs hover:scale-115 active:scale-90 transition shrink-0"
+            title="${em}">${em}</button>
+        `).join('')}
+        <span class="w-px h-3.5 bg-slate-200/90 mx-0.5 shrink-0"></span>
+        <button type="button" class="reply-btn w-6 h-6 rounded-full hover:bg-sky-50 text-slate-500 hover:text-sky-600 flex items-center justify-center text-[11px] font-bold transition active:scale-90 shrink-0" title="返信">↩</button>
+        <button type="button" class="thread-btn w-6 h-6 rounded-full hover:bg-indigo-50 text-slate-500 hover:text-indigo-600 flex items-center justify-center text-[11px] transition active:scale-90 shrink-0" title="スレッドで返信">💬</button>
+        <div class="relative flex items-center shrink-0">
+          <button type="button" class="more-btn w-6 h-6 rounded-full hover:bg-slate-100 text-[11px] font-extrabold text-slate-500 hover:text-slate-800 flex items-center justify-center leading-none transition active:scale-90" title="その他">•••</button>
+          <div class="more-menu hidden absolute ${isMe ? 'right-0' : 'left-0'} top-8 z-30 w-40 bg-white/95 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-xl py-1.5 text-[11px] font-bold text-slate-700">
+            <button type="button" class="read-info-btn w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center gap-2 transition">
+              <span>👁</span><span>既読を確認</span>
             </button>
-            <button type="button" class="edit-btn w-full text-left px-3.5 py-2 hover:bg-sky-50 text-sky-700 flex items-center gap-2 transition">
-              <span>✏️</span><span>編集</span>
+            <button type="button" class="copy-btn w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center gap-2 transition">
+              <span>📋</span><span>コピー</span>
             </button>
-            <button type="button" class="delete-msg-btn w-full text-left px-3.5 py-2 hover:bg-rose-50 text-rose-600 flex items-center gap-2 transition">
-              <span>🗑</span><span>削除</span>
-            </button>
-          ` : ''}
+            ${isMe ? `
+              <div class="my-1 border-t border-slate-100"></div>
+              <button type="button" class="pin-btn w-full text-left px-3.5 py-2 hover:bg-amber-50 text-amber-700 flex items-center gap-2 transition">
+                <span>📌</span><span>${msg.is_pinned ? 'ピン解除' : 'ピン留め'}</span>
+              </button>
+              <button type="button" class="edit-btn w-full text-left px-3.5 py-2 hover:bg-sky-50 text-sky-700 flex items-center gap-2 transition">
+                <span>✏️</span><span>編集</span>
+              </button>
+              <button type="button" class="delete-msg-btn w-full text-left px-3.5 py-2 hover:bg-rose-50 text-rose-600 flex items-center gap-2 transition">
+                <span>🗑</span><span>削除</span>
+              </button>
+            ` : ''}
+          </div>
         </div>
       </div>
     </div>
   `;
-
+  
   const reactionList = state.reactionsMap.get(msg.id) || [];
   const counts = new Map();
   reactionList.forEach(r => {
