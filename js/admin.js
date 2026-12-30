@@ -4,6 +4,7 @@ import { bindFeedbackEvents, updateFeedbackKpis, renderFeedbackList } from './ad
 import { bindUsersEvents, renderUsersManager } from './admin/users.js';
 import { bindFeaturedEvents, loadPublicDecksForFeatured } from './admin/featured.js';
 import { loadServiceAnalytics } from './admin/analytics.js';
+import { bindAdminChatEvents, loadAdminChats } from './admin/chats.js';
 import {
   bindNotificationEvents,
   resetAnnouncementForm,
@@ -132,11 +133,12 @@ function bindEvents() {
           ? 'admin-main-section-tab py-2.5 px-3 rounded-xl text-xs font-extrabold bg-slate-900 text-white transition'
           : 'admin-main-section-tab py-2.5 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition';
       });
-      ['feedback', 'announcements', 'featured', 'users', 'analytics'].forEach((sec) => {
+      ['feedback', 'announcements', 'featured', 'users', 'analytics', 'chats'].forEach((sec) => {
         document.getElementById(`admin-pane-${sec}`)?.classList.toggle('hidden', sec !== target);
       });
       if (target === 'users') renderUsersManager({ onRefresh: refreshEverything, onOpenDirectNotify: openDirectNotifyForUser });
       if (target === 'announcements') loadAdminNotificationLogs();
+      if (target === 'chats') loadAdminChats();
     });
   });
 
@@ -144,6 +146,7 @@ function bindEvents() {
   bindNotificationEvents();
   bindFeaturedEvents({ onAnalyticsReload: loadServiceAnalytics });
   bindUsersEvents({ onRefresh: refreshEverything, onOpenDirectNotify: openDirectNotifyForUser });
+  bindAdminChatEvents();
 }
 
 initAdminConsole();
