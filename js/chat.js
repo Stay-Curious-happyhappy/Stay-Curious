@@ -18,8 +18,13 @@ import {
   fetchCandidateProfiles,
   createGroupRoomApi,
   fetchRoomMembers,
+  fetchRoomMembersWithRoles,
   addRoomMembersApi,
   leaveRoomApi,
+  renameGroupRoomApi,
+  updateMemberRoleApi,
+  removeRoomMemberApi,
+  deleteGroupRoomApi,
   searchRoomMessagesApi,
   fetchReadByForMessage,
   fetchThreadMessagesApi,
@@ -86,7 +91,6 @@ async function applyRouteFromUrl({ replace = true } = {}) {
   const spaceId = params.get('space');
   const dmParam = params.get('dm');
   const roomIdParam = params.get('room');
-  // ?space=<room_id> または互換 ?room=<room_id>
   const targetRoomId = spaceId || roomIdParam;
   if (targetRoomId) {
     const found = state.allRooms.find(r => r.id === targetRoomId);
@@ -95,7 +99,6 @@ async function applyRouteFromUrl({ replace = true } = {}) {
       return;
     }
   }
-  // ?dm=<room_id> または互換 ?dm=<user_id>
   if (dmParam) {
     const existingDm = state.allRooms.find(r => r.id === dmParam);
     if (existingDm) {
@@ -107,7 +110,6 @@ async function applyRouteFromUrl({ replace = true } = {}) {
       return;
     }
   }
-  // どれにも該当しない場合はホーム表示
   showHomeView({ updateUrl: replace ? 'replace' : false });
 }
 
@@ -164,7 +166,6 @@ async function init() {
   await loadRooms();
   subscribeGlobalNotifications();
   await applyRouteFromUrl({ replace: true });
-  // ブラウザの「戻る / 進む」ボタン対応
   window.addEventListener('popstate', () => {
     applyRouteFromUrl({ replace: false });
   });
@@ -190,20 +191,19 @@ function setupDynamicBars() {
 }
 
 function setupPhase4UI() {
-  // ヘッダーに「🔍 検索」と「👥 メンバー」ボタンを追加
   const statusParent = el.realtimeStatus.parentNode;
   const actionsWrap = document.createElement('div');
   actionsWrap.className = 'flex items-center gap-1.5 shrink-0';
 
   searchToggleBtn = document.createElement('button');
   searchToggleBtn.type = 'button';
-  searchToggleBtn.className = 'hidden text-[11px] font-bold px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition';
+  searchToggleBtn.className = 'hidden text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition active:scale-95';
   searchToggleBtn.textContent = '🔍 検索';
   searchToggleBtn.addEventListener('click', toggleSearchBar);
 
   membersBtn = document.createElement('button');
   membersBtn.type = 'button';
-  membersBtn.className = 'hidden text-[11px] font-bold px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition';
+  membersBtn.className = 'hidden text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition active:scale-95';
   membersBtn.textContent = '👥 メンバー';
   membersBtn.addEventListener('click', openMembersModal);
 
@@ -211,16 +211,16 @@ function setupPhase4UI() {
   actionsWrap.appendChild(membersBtn);
   statusParent.insertBefore(actionsWrap, el.realtimeStatus);
 
-  // ルーム内検索バー（pinnedBar の前に挿入）
+  // ルーム内検索バー
   searchBar = document.createElement('div');
   searchBar.className = 'hidden bg-slate-50 border-b border-slate-200 px-4 py-2 shrink-0';
   searchBar.innerHTML = `
     <div class="flex items-center gap-2">
-      <input id="room-msg-search-input" type="text" placeholder="このルームのメッセージを検索..." class="flex-1 text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-400" />
-      <button id="room-msg-search-btn" type="button" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700">検索</button>
+      <input id="room-msg-search-input" type="text" placeholder="このルームのメッセージを検索..." class="flex-1 text-xs bg-white border border-slate-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-300" />
+      <button id="room-msg-search-btn" type="button" class="text-xs font-bold px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition">検索</button>
       <button id="room-msg-search-close" type="button" class="text-xs text-slate-500 hover:text-slate-800 px-1">✕</button>
     </div>
-    <div id="room-msg-search-results" class="hidden mt-2 max-h-44 overflow-y-auto divide-y divide-slate-100 bg-white border border-slate-200 rounded-lg"></div>
+    <div id="room-msg-search-results" class="hidden mt-2 max-h-44 overflow-y-auto divide-y divide-slate-100 bg-white border border-slate-200 rounded-xl"></div>
   `;
   el.pinnedBar.parentNode.insertBefore(searchBar, el.pinnedBar);
 
@@ -235,27 +235,39 @@ function setupPhase4UI() {
     }
   });
 
-  // グループメンバー管理モーダル
+  // グループメンバー・権限管理モーダル（Soft Cloudデザイン）
   memberModal = document.createElement('div');
-  memberModal.className = 'hidden fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4';
+  memberModal.className = 'hidden fixed inset-0 z-50 bg-slate-900/30 backdrop-blur-[3px] flex items-center justify-center p-4';
   memberModal.innerHTML = `
-    <div class="bg-white w-full max-w-sm rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[80vh]">
-      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-        <h3 class="text-sm font-extrabold text-slate-900">メンバー管理</h3>
-        <button id="close-member-modal-btn" type="button" class="text-slate-400 hover:text-slate-700 text-sm font-bold">✕</button>
+    <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[85vh]">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-sm font-extrabold text-slate-900 tracking-tight">メンバー・グループ管理</h3>
+        <button id="close-member-modal-btn" type="button" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center text-sm font-bold transition active:scale-95">✕</button>
       </div>
-      <div class="p-4 overflow-y-auto space-y-4">
+      <div class="p-5 overflow-y-auto space-y-4">
+        <!-- グループ名変更（オーナーのみ表示） -->
+        <div id="rename-group-section" class="hidden space-y-1.5">
+          <p class="text-[11px] font-bold text-slate-500">グループ名を変更</p>
+          <div class="flex gap-1.5">
+            <input id="rename-group-input" type="text" class="flex-1 text-xs bg-[#f3f6fb] focus:bg-white border border-transparent focus:border-sky-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-100 transition" placeholder="新しいグループ名" />
+            <button id="rename-group-btn" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 transition active:scale-95">保存</button>
+          </div>
+        </div>
+
         <div>
           <p class="text-[11px] font-bold text-slate-500 mb-1.5">参加中</p>
-          <div id="current-members-list" class="space-y-1"></div>
+          <div id="current-members-list" class="space-y-1.5"></div>
         </div>
+
         <div id="invite-members-section">
           <p class="text-[11px] font-bold text-slate-500 mb-1.5">メンバーを追加</p>
-          <div id="invite-members-list" class="border border-slate-200 rounded-xl max-h-36 overflow-y-auto divide-y divide-slate-100"></div>
-          <button id="confirm-invite-btn" type="button" class="mt-2 w-full py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50">選択したユーザーを追加</button>
+          <div id="invite-members-list" class="border border-slate-200/80 rounded-2xl max-h-36 overflow-y-auto divide-y divide-slate-100"></div>
+          <button id="confirm-invite-btn" type="button" class="mt-2 w-full py-2 rounded-full bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white text-xs font-bold shadow-2xs transition active:scale-95 disabled:opacity-50">選択したユーザーを追加</button>
         </div>
-        <div id="leave-room-section" class="pt-2 border-t border-slate-100">
-          <button id="leave-room-btn" type="button" class="w-full py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold hover:bg-rose-100">このグループから退出する</button>
+
+        <div id="leave-room-section" class="pt-3 border-t border-slate-100 space-y-2">
+          <button id="leave-room-btn" type="button" class="w-full py-2 rounded-full bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 transition active:scale-95">このグループから退出する</button>
+          <button id="delete-room-btn" type="button" class="hidden w-full py-2 rounded-full bg-rose-50 text-rose-600 text-xs font-bold hover:bg-rose-100 transition active:scale-95">このグループを完全に削除する</button>
         </div>
       </div>
     </div>
@@ -264,6 +276,8 @@ function setupPhase4UI() {
   memberModal.querySelector('#close-member-modal-btn').addEventListener('click', () => memberModal.classList.add('hidden'));
   memberModal.querySelector('#confirm-invite-btn').addEventListener('click', handleInviteMembers);
   memberModal.querySelector('#leave-room-btn').addEventListener('click', handleLeaveRoom);
+  memberModal.querySelector('#rename-group-btn').addEventListener('click', handleRenameGroup);
+  memberModal.querySelector('#delete-room-btn').addEventListener('click', handleDeleteGroup);
 }
 
 function bindEvents() {
@@ -272,7 +286,6 @@ function bindEvents() {
     showHomeView({ updateUrl: 'push' });
   });
 
-  // ヘッダーの「💬 チャット」を押したときにリロードなしでホーム（?view=home）へ
   const chatHomeLink = document.getElementById('chat-home-link');
   if (chatHomeLink) {
     chatHomeLink.addEventListener('click', (e) => {
@@ -314,7 +327,7 @@ function bindEvents() {
   el.groupForm.addEventListener('submit', handleCreateGroup);
 }
 
-// ===== グローバル未読通知（他ルームに新着が来たら即反映） =====
+// ===== グローバル未読通知 =====
 function subscribeGlobalNotifications() {
   if (globalRoomChannel) return;
   globalRoomChannel = supabase
@@ -459,27 +472,92 @@ async function runMessageSearch() {
   }
 }
 
-// ===== メンバー管理モーダル =====
+// ===== メンバー・グループ管理モーダル =====
 async function openMembersModal() {
   if (!state.activeRoom) return;
   memberModal.classList.remove('hidden');
+
   const currentList = memberModal.querySelector('#current-members-list');
   const inviteList = memberModal.querySelector('#invite-members-list');
   const inviteSection = memberModal.querySelector('#invite-members-section');
   const leaveSection = memberModal.querySelector('#leave-room-section');
+  const renameSection = memberModal.querySelector('#rename-group-section');
+  const renameInput = memberModal.querySelector('#rename-group-input');
+  const deleteRoomBtn = memberModal.querySelector('#delete-room-btn');
+
   currentList.innerHTML = `<p class="text-xs text-slate-400">読み込み中...</p>`;
   inviteList.innerHTML = `<p class="text-xs text-slate-400 p-2">読み込み中...</p>`;
+
   const isGroup = state.activeRoom.type === 'group';
   inviteSection.classList.toggle('hidden', !isGroup);
   leaveSection.classList.toggle('hidden', !isGroup);
+
   try {
-    const memberIds = await fetchRoomMembers(state.activeRoom.id);
-    currentList.innerHTML = memberIds.map(uid => `
-      <div class="px-2.5 py-1.5 rounded-lg bg-slate-50 text-xs font-bold text-slate-700">
-        ${escapeHtml(getDisplayName(uid))}${uid === state.currentUser.id ? ' (あなた)' : ''}
-      </div>
-    `).join('') || `<p class="text-xs text-slate-400">メンバーがいません</p>`;
+    const members = await fetchRoomMembersWithRoles(state.activeRoom.id);
+    const myEntry = members.find(m => m.user_id === state.currentUser.id);
+    const hasAnyOwner = members.some(m => m.role === 'owner');
+    const isOwner = isGroup && (myEntry?.role === 'owner' || (!hasAnyOwner && state.activeRoom.created_by === state.currentUser.id));
+
+    renameSection.classList.toggle('hidden', !isOwner);
+    deleteRoomBtn.classList.toggle('hidden', !isOwner);
+    if (isOwner && renameInput) renameInput.value = state.activeRoom.displayName || '';
+
+    currentList.innerHTML = members.map(m => {
+      const uid = m.user_id;
+      const isMe = uid === state.currentUser.id;
+      const roleIsOwner = m.role === 'owner';
+      return `
+        <div class="px-3 py-2 rounded-2xl bg-[#f4f7fb] flex items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="font-bold text-slate-800 truncate">${escapeHtml(getDisplayName(uid))}${isMe ? ' (あなた)' : ''}</span>
+            ${roleIsOwner ? '<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 shrink-0">オーナー</span>' : ''}
+          </div>
+          ${isOwner && !isMe ? `
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-uid="${uid}" data-next-role="${roleIsOwner ? 'member' : 'owner'}"
+                class="toggle-role-btn text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 hover:bg-amber-50 hover:text-amber-700 transition">
+                ${roleIsOwner ? '解除' : 'オーナー化'}
+              </button>
+              <button type="button" data-uid="${uid}"
+                class="kick-member-btn text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 hover:bg-rose-100 transition">
+                退出
+              </button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('') || `<p class="text-xs text-slate-400">メンバーがいません</p>`;
+
+    // 権限切り替えボタン
+    currentList.querySelectorAll('.toggle-role-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        try {
+          await updateMemberRoleApi(state.activeRoom.id, btn.dataset.uid, btn.dataset.nextRole);
+          await openMembersModal();
+        } catch (err) {
+          console.error(err);
+          await showAlertModal('権限の変更に失敗しました。', 'error');
+        }
+      });
+    });
+
+    // 強制退出（キック）ボタン
+    currentList.querySelectorAll('.kick-member-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const uid = btn.dataset.uid;
+        if (!confirm(`${getDisplayName(uid)} さんをグループから退出させますか？`)) return;
+        try {
+          await removeRoomMemberApi(state.activeRoom.id, uid);
+          await openMembersModal();
+        } catch (err) {
+          console.error(err);
+          await showAlertModal('メンバーの退出処理に失敗しました。', 'error');
+        }
+      });
+    });
+
     if (isGroup) {
+      const memberIds = members.map(m => m.user_id);
       const candidates = await fetchCandidateProfiles();
       const nonMembers = candidates.filter(p => !memberIds.includes(p.id));
       if (nonMembers.length === 0) {
@@ -496,6 +574,23 @@ async function openMembersModal() {
   } catch (err) {
     console.error(err);
     currentList.innerHTML = `<p class="text-xs text-rose-500">取得に失敗しました</p>`;
+  }
+}
+
+async function handleRenameGroup() {
+  if (!state.activeRoom) return;
+  const input = memberModal.querySelector('#rename-group-input');
+  const newName = input ? input.value.trim() : '';
+  if (!newName) return;
+  try {
+    await renameGroupRoomApi(state.activeRoom.id, newName);
+    state.activeRoom.displayName = newName;
+    el.activeName.textContent = newName;
+    await loadRooms();
+    await showAlertModal('グループ名を変更しました。', 'info');
+  } catch (err) {
+    console.error(err);
+    await showAlertModal('グループ名の変更に失敗しました。', 'error');
   }
 }
 
@@ -527,6 +622,20 @@ async function handleLeaveRoom() {
   } catch (err) {
     console.error(err);
     alert('退出に失敗しました。');
+  }
+}
+
+async function handleDeleteGroup() {
+  if (!state.activeRoom) return;
+  if (!confirm(`本当に「${state.activeRoom.displayName}」を削除しますか？\nすべてのメッセージも削除され、元に戻せません。`)) return;
+  try {
+    await deleteGroupRoomApi(state.activeRoom.id);
+    memberModal.classList.add('hidden');
+    showHomeView({ updateUrl: 'push' });
+    await loadRooms();
+  } catch (err) {
+    console.error(err);
+    await showAlertModal('グループの削除に失敗しました。', 'error');
   }
 }
 
@@ -724,7 +833,6 @@ function subscribeToRoom(roomId) {
             scrollToBottom();
           }
         }
-        // 開いているスレッドパネル宛てなら即反映
         if (state.activeThreadRoot && msg.thread_root_id === state.activeThreadRoot.id) {
           if (!state.threadMessages.some(m => m.id === msg.id)) {
             state.threadMessages.push(msg);
@@ -971,7 +1079,6 @@ function setupMentionAutocomplete(targetInput = el.input, targetWrap = null) {
   const input = targetInput;
   const wrap = targetWrap || input?.closest('.max-w-4xl') || el.form;
   if (!input || !wrap) return;
-
   wrap.classList.add('relative');
 
   const menu = document.createElement('div');
@@ -1029,7 +1136,7 @@ function setupMentionAutocomplete(targetInput = el.input, targetWrap = null) {
 
     menu.querySelectorAll('.mention-item').forEach(btn => {
       btn.addEventListener('mousedown', (e) => {
-        e.preventDefault(); // textareaのフォーカスを奪わない
+        e.preventDefault();
         const idx = Number(btn.dataset.idx);
         if (candidates[idx]) insertMention(candidates[idx].name);
       });
@@ -1073,7 +1180,6 @@ function setupMentionAutocomplete(targetInput = el.input, targetWrap = null) {
     renderMenu();
   });
 
-  // 上下キー・Enter・Escape での操作（キャプチャフェーズで送信より先に拾う）
   input.addEventListener('keydown', (e) => {
     if (menu.classList.contains('hidden')) return;
     if (e.key === 'ArrowDown') {
@@ -1126,7 +1232,6 @@ function ensureThreadPanel() {
   const form = threadPanelEl.querySelector('#thread-panel-form');
   const input = threadPanelEl.querySelector('#thread-panel-input');
 
-  // ★ スレッド入力欄でも @メンション補完を有効化
   setupMentionAutocomplete(input, form);
 
   input.addEventListener('keydown', (e) => {
@@ -1256,7 +1361,6 @@ function renderThreadPanel() {
       ? '<p class="text-xs text-slate-400 text-center py-6">まだ返信がありません</p>'
       : replies.map(r => renderItem(r, false)).join(''));
 
-  // リアクション
   bodyEl.querySelectorAll('.thread-react-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       await toggleReaction(btn.dataset.msgId, btn.dataset.emoji);
@@ -1264,7 +1368,6 @@ function renderThreadPanel() {
     });
   });
 
-  // 編集開始
   bodyEl.querySelectorAll('.thread-edit-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       editingThreadMsgId = btn.dataset.msgId;
@@ -1277,7 +1380,6 @@ function renderThreadPanel() {
     });
   });
 
-  // 編集キャンセル
   bodyEl.querySelectorAll('.thread-edit-cancel').forEach(btn => {
     btn.addEventListener('click', () => {
       editingThreadMsgId = null;
@@ -1285,7 +1387,6 @@ function renderThreadPanel() {
     });
   });
 
-  // 編集保存
   bodyEl.querySelectorAll('.thread-edit-save').forEach(btn => {
     btn.addEventListener('click', async () => {
       const msgId = btn.dataset.msgId;
@@ -1311,7 +1412,6 @@ function renderThreadPanel() {
     });
   });
 
-  // 削除
   bodyEl.querySelectorAll('.thread-del-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       const msgId = btn.dataset.msgId;
@@ -1349,7 +1449,6 @@ async function openThreadPanel(rootMsg) {
     const replies = await fetchThreadMessagesApi(rootMsg.id);
     if (state.activeThreadRoot?.id === rootMsg.id) {
       state.threadMessages = replies;
-      // スレッド返信のリアクションも取得
       const reactions = await fetchReactionsForMessages(replies.map(m => m.id));
       reactions.forEach(r => {
         const arr = state.reactionsMap.get(r.message_id) || [];
