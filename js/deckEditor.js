@@ -213,9 +213,14 @@ export function clearDeckEditDraft(deckId) {
  * アプリ内ページ遷移前に未保存の編集内容があるか確認するガード
  * （遷移を中止したい場合は true を返す）
  */
-export function confirmLeaveDeckEditMode() {
+export async function confirmLeaveDeckEditMode() {
   if (!state.isEditingDeck || !isEditModeDirty) return false;
-  const ok = confirm('編集中の未保存データがあります。このページを離れますか？（下書きは自動保存されています）');
+  const ok = await showConfirm('編集中の未保存データがあります。このページを離れますか？\n（下書きは自動保存されています）', {
+    title: '編集の中断',
+    okText: '離れる',
+    cancelText: '編集を続ける',
+    danger: true
+  });
   if (!ok) return true;
   if (state.currentDeck?.id) {
     saveDraftToSession(state.currentDeck.id);
