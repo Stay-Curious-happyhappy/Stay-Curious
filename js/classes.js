@@ -17,17 +17,19 @@ let isClassAddPickerOpen = false;
 function ensureRegenerateCodeButton(isOwner) {
   const copyBtn = document.getElementById('copy-class-code-btn');
   if (!copyBtn || !copyBtn.parentElement) return;
+
   let regenBtn = document.getElementById('regenerate-class-code-btn');
   if (!isOwner) {
     if (regenBtn) regenBtn.classList.add('hidden');
     return;
   }
+
   if (!regenBtn) {
     regenBtn = document.createElement('button');
     regenBtn.type = 'button';
     regenBtn.id = 'regenerate-class-code-btn';
     regenBtn.className = 'text-xs bg-white hover:bg-amber-50 text-amber-700 border border-amber-300 font-bold px-2.5 sm:px-3 py-1.5 rounded-lg transition whitespace-nowrap shrink-0';
-    regenBtn.innerHTML = '<span class="sm:hidden">🔄 更新</span><span class="hidden sm:inline">🔄 コードを更新</span>';
+    regenBtn.innerHTML = '<span class="sm:hidden">🔄</span><span class="hidden sm:inline">🔄 コードを更新</span>';
     regenBtn.title = '招待コードを新しく再発行します（古いコードは無効になります）';
     copyBtn.insertAdjacentElement('afterend', regenBtn);
     regenBtn.addEventListener('click', () => {
@@ -60,8 +62,8 @@ async function ensureClassChatButton(classId) {
   if (!chatBtn) {
     chatBtn = document.createElement('a');
     chatBtn.id = 'open-class-chat-btn';
-    chatBtn.className = 'inline-flex items-center gap-1.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2 rounded-lg transition';
-    chatBtn.textContent = '💬 クラスチャット';
+    chatBtn.className = 'inline-flex items-center gap-1 text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition whitespace-nowrap shrink-0';
+    chatBtn.innerHTML = '<span class="sm:hidden">💬 チャット</span><span class="hidden sm:inline">💬 クラスチャット</span>';
     actionsEl.prepend(chatBtn);
   }
   chatBtn.href = `chat.html?room=${room.id}`;
@@ -106,7 +108,6 @@ function showCreateClassChatModal(cls) {
       modal.remove();
       resolve(result);
     };
-
     modal.querySelector('#skip-class-chat-btn').addEventListener('click', () => cleanup(false));
     modal.querySelector('#confirm-create-class-chat-btn').addEventListener('click', () => cleanup(true));
   });
@@ -133,7 +134,6 @@ async function createClassChatRoom(cls) {
   await supabaseClient
     .from('chat_room_members')
     .insert([{ room_id: room.id, user_id: state.currentUser.id }]);
-
   return room.id;
 }
 
@@ -152,8 +152,10 @@ export async function getUserClasses() {
 export function renderLibraryClassesList() {
   const listEl = document.getElementById('classes-list');
   if (!listEl) return;
+
   const sortMode = document.getElementById('lib-classes-sort')?.value || 'recent';
   const keyword = (document.getElementById('library-search-input')?.value || '').trim().toLowerCase();
+
   let filtered = keyword
     ? cachedClasses.filter(c =>
         (c.name || '').toLowerCase().includes(keyword) ||
@@ -161,11 +163,13 @@ export function renderLibraryClassesList() {
         (c.invite_code || '').toLowerCase().includes(keyword)
       )
     : [...cachedClasses];
+
   if (sortMode === 'name') {
     filtered.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ja'));
   } else {
     filtered = sortByRecentUsage(filtered, 'classes');
   }
+
   if (filtered.length === 0) {
     listEl.innerHTML = `<p class="col-span-full text-slate-500 text-sm bg-white p-6 rounded-2xl border border-slate-200/80 text-center">${
       keyword
@@ -174,6 +178,7 @@ export function renderLibraryClassesList() {
     }</p>`;
     return;
   }
+
   listEl.innerHTML = filtered.map(cls => `
     <div onclick="window.openClassPage('${cls.id}')" class="sc-item-card sc-item-card-class cursor-pointer">
       <div class="space-y-2">
@@ -219,22 +224,27 @@ export async function openClassPage(classId, skipPushState = false, isBackNav = 
     showView('dashboard');
     return;
   }
+
   state.currentClass = cls;
   isClassAddPickerOpen = false;
   if (!skipPushState) updateUrlParams({ class: cls.id });
   applyReturnButtonLabel('class-back-btn', '← ライブラリ（クラス）に戻る');
   showView('class');
+
   document.getElementById('class-detail-name').textContent = cls.name;
   document.getElementById('class-detail-desc').textContent = cls.description || '説明なし';
   document.getElementById('class-invite-code').textContent = cls.invite_code;
+
   const isOwner = state.currentUser && cls.owner_id === state.currentUser.id;
   ensureRegenerateCodeButton(isOwner);
+
   const actionsEl = document.getElementById('class-owner-actions');
   if (isOwner) {
-    actionsEl.innerHTML = `<button type="button" onclick="window.deleteCurrentClass()" class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold px-3 py-2 rounded-lg transition">クラスを削除</button>`;
+    actionsEl.innerHTML = `<button type="button" onclick="window.deleteCurrentClass()" title="クラスを削除" class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg transition whitespace-nowrap shrink-0"><span class="sm:hidden">🗑️ 削除</span><span class="hidden sm:inline">クラスを削除</span></button>`;
   } else {
-    actionsEl.innerHTML = `<button type="button" onclick="window.leaveCurrentClass()" class="text-xs bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 font-bold px-3 py-2 rounded-lg transition">クラスを退会</button>`;
+    actionsEl.innerHTML = `<button type="button" onclick="window.leaveCurrentClass()" title="クラスを退会" class="text-xs bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 font-bold px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg transition whitespace-nowrap shrink-0"><span class="sm:hidden">🚪 退会</span><span class="hidden sm:inline">クラスを退会</span></button>`;
   }
+
   await ensureClassChatButton(cls.id);
   await loadClassDecksAndMembers(cls.id);
 }
@@ -289,7 +299,6 @@ function renderClassMultiSelectPicker() {
         ▲ 閉じる
       </button>
     </div>
-    <!-- スマホは 検索1行 + ボタン1行（2段）に整理 -->
     <div class="flex flex-col sm:flex-row sm:items-center gap-2">
       <input type="text" id="class-multi-deck-search" value="${escapeHtml(existingSearch)}"
         placeholder="🔍 タイトル・教科書名で絞り込み..."
@@ -313,12 +322,14 @@ function renderClassMultiSelectPicker() {
     const kw = (document.getElementById('class-multi-deck-search')?.value || '').trim().toLowerCase();
     const listContainer = document.getElementById('class-multi-deck-checklist');
     if (!listContainer) return;
+
     const filtered = kw
       ? availableClassCandidateDecks.filter(d =>
           (d.title || '').toLowerCase().includes(kw) ||
           (d.textbook_name || '').toLowerCase().includes(kw)
         )
       : availableClassCandidateDecks;
+
     if (filtered.length === 0) {
       listContainer.innerHTML = `<p class="p-3 text-xs text-slate-400 text-center">一致する単語帳がありません</p>`;
     } else {
@@ -335,6 +346,7 @@ function renderClassMultiSelectPicker() {
         `;
       }).join('');
     }
+
     const count = selectedClassDeckIds.size;
     addBtn.disabled = count === 0;
     if (count > 0) {
@@ -373,6 +385,7 @@ function renderClassMultiSelectPicker() {
     else selectedClassDeckIds.delete(cb.value);
     renderChecklist();
   });
+
   renderChecklist();
 }
 
@@ -380,6 +393,7 @@ async function loadClassDecksAndMembers(classId) {
   const decksListEl = document.getElementById('class-decks-list');
   const membersListEl = document.getElementById('class-members-list');
   decksListEl.innerHTML = '<p class="text-slate-500 text-sm">読み込み中...</p>';
+
   const [
     { data: classDeckRows },
     { data: memberRows },
@@ -389,15 +403,18 @@ async function loadClassDecksAndMembers(classId) {
     supabaseClient.from('class_members').select('user_id, role').eq('class_id', classId),
     supabaseClient.from('decks').select('id, title, textbook_name').eq('user_id', state.currentUser.id).order('created_at', { ascending: false })
   ]);
+
   const sharedDeckIds = new Set((classDeckRows || []).map(r => r.deck_id));
   availableClassCandidateDecks = (myDecks || []).filter(d => !sharedDeckIds.has(d.id));
   selectedClassDeckIds = new Set([...selectedClassDeckIds].filter(id => availableClassCandidateDecks.some(d => d.id === id)));
   renderClassMultiSelectPicker();
+
   const allUserIds = [
     ...(memberRows || []).map(m => m.user_id),
     ...(classDeckRows || []).filter(r => r.decks).map(r => r.decks.user_id)
   ];
   await fetchDisplayNames(allUserIds);
+
   const members = memberRows || [];
   document.getElementById('class-members-count').textContent = members.length;
   membersListEl.innerHTML = members.map(m => {
@@ -409,12 +426,15 @@ async function loadClassDecksAndMembers(classId) {
       </button>
     `;
   }).join('');
+
   const validDeckRows = (classDeckRows || []).filter(r => r.decks);
   document.getElementById('class-decks-count').textContent = validDeckRows.length;
+
   if (validDeckRows.length === 0) {
-    decksListEl.innerHTML = '<p class="col-span-full text-slate-500 text-sm bg-white p-5 rounded-2xl border border-slate-200/80 text-center">このクラスにはまだ単語帳が共有されていません。「＋ マイ単語帳をクラスに共有する」から追加しましょう！</p>';
+    decksListEl.innerHTML = '<p class="col-span-full text-slate-500 text-sm bg-white p-5 rounded-2xl border border-slate-200/80 text-center">このクラスにはまだ単語帳が共有されていません。「＋ 単語帳を共有」から追加しましょう！</p>';
     return;
   }
+
   decksListEl.innerHTML = validDeckRows.map(row => {
     const deck = row.decks;
     const creatorName = state.profileCache[deck.user_id] || '作成者';
@@ -439,9 +459,11 @@ export async function joinClassByCode(rawCode, skipPushState = false) {
   const code = (rawCode || '').trim().toUpperCase();
   if (!code) return showToast('招待コードを入力してください', 'warning');
   if (!state.currentUser) return;
+
   const { data: res, error } = await supabaseClient.rpc('join_class_by_code', {
     p_invite_code: code
   });
+
   if (error || res?.error || !res?.id) {
     showToast(res?.error || `クラスへの参加に失敗しました: ${error?.message || ''}`, 'error');
     updateUrlParams({}, true);
@@ -456,6 +478,7 @@ export async function joinClassByCode(rawCode, skipPushState = false) {
     .eq('type', 'class')
     .eq('class_id', res.id)
     .maybeSingle();
+
   if (classRoom) {
     await supabaseClient
       .from('chat_room_members')
@@ -475,7 +498,6 @@ export function initClassEvents() {
     const descEl = document.getElementById('new-class-desc');
     const name = nameEl.value.trim();
     const desc = descEl.value.trim();
-
     if (!name) return showToast('クラス名を入力してください', 'warning');
     if (!state.currentUser) return;
 
@@ -519,9 +541,9 @@ export function initClassEvents() {
     if (!code || !btn) return;
     try {
       await navigator.clipboard.writeText(code);
-      const orig = btn.textContent;
-      btn.textContent = '✓ コピー完了！';
-      setTimeout(() => { btn.textContent = orig; }, 2000);
+      const origHtml = btn.innerHTML;
+      btn.textContent = '✓';
+      setTimeout(() => { btn.innerHTML = origHtml; }, 1500);
     } catch {
       alert(`招待コード: ${code}`);
     }
@@ -531,17 +553,21 @@ export function initClassEvents() {
     if (!state.currentClass || !state.currentUser) return;
     const deckIds = [...selectedClassDeckIds];
     if (deckIds.length === 0) return showToast('追加するマイ単語帳を1つ以上選択してください', 'warning');
+
     const btn = document.getElementById('class-add-deck-btn');
     btn.disabled = true;
     btn.textContent = '追加中...';
+
     const rows = deckIds.map(deckId => ({
       class_id: state.currentClass.id,
       deck_id: deckId,
       added_by: state.currentUser.id
     }));
+
     const { error } = await supabaseClient
       .from('class_decks')
       .upsert(rows, { onConflict: 'class_id,deck_id', ignoreDuplicates: true });
+
     if (error) {
       showToast(`共有エラー: ${error.message}`, 'error');
       btn.disabled = false;
@@ -560,31 +586,35 @@ export function initClassEvents() {
     if (!state.currentClass || !state.currentUser) return;
     if (state.currentClass.owner_id !== state.currentUser.id) return;
     if (!confirm('招待コードを新しく再発行しますか？\n（古いコードや古いQRコードでは新しく参加できなくなります）')) return;
+
     const btn = document.getElementById('regenerate-class-code-btn');
-    const origText = btn ? btn.textContent : '🔄 コードを更新';
+    const origHtml = btn ? btn.innerHTML : '<span class="sm:hidden">🔄</span><span class="hidden sm:inline">🔄 コードを更新</span>';
     if (btn) {
       btn.disabled = true;
-      btn.textContent = '更新中...';
+      btn.textContent = '⏳';
     }
+
     try {
       const { data, error } = await supabaseClient.rpc('regenerate_class_invite_code', {
         p_class_id: state.currentClass.id
       });
       if (error || !data) throw error || new Error('更新結果を取得できませんでした');
+
       state.currentClass = data;
       const codeEl = document.getElementById('class-invite-code');
       if (codeEl) codeEl.textContent = data.invite_code;
       cachedClasses = cachedClasses.map(c =>
         c.id === data.id ? { ...c, invite_code: data.invite_code } : c
       );
+
       if (btn) {
-        btn.textContent = '✓ 更新完了！';
-        setTimeout(() => { btn.textContent = origText; }, 2000);
+        btn.textContent = '✓';
+        setTimeout(() => { btn.innerHTML = origHtml; }, 1500);
       }
     } catch (err) {
       console.error('Regenerate class code error:', err);
       showToast(`招待コードの更新に失敗しました: ${err.message || err}`, 'error');
-      if (btn) btn.textContent = origText;
+      if (btn) btn.innerHTML = origHtml;
     } finally {
       if (btn) btn.disabled = false;
     }
