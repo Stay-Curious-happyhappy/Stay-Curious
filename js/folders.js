@@ -660,7 +660,7 @@ function ensureMergeFoldersModal() {
     if (!state.currentUser) return;
     const checkedIds = [...modal.querySelectorAll('.merge-folder-checkbox:checked')].map(el => el.value);
     if (checkedIds.length < 2) {
-      notify('統合するフォルダを2つ以上選択してください', 'warning');
+      showToast('統合するフォルダを2つ以上選択してください', 'warning');
       return;
     }
     const titleInput = modal.querySelector('#merge-folders-title-input');
@@ -668,12 +668,17 @@ function ensureMergeFoldersModal() {
     const deleteOriginals = Boolean(modal.querySelector('#merge-folders-delete-originals')?.checked);
     const title = (titleInput?.value || '').trim();
     if (!title) {
-      notify('新しいフォルダ名を入力してください', 'warning');
+      showToast('新しいフォルダ名を入力してください', 'warning');
       titleInput?.focus();
       return;
     }
-    if (deleteOriginals && !confirm(`選択した ${checkedIds.length} 個の元フォルダを削除します。よろしいですか？`)) {
-      return;
+    if (deleteOriginals) {
+      const ok = await showConfirm(`選択した ${checkedIds.length} 個の元フォルダを削除します。よろしいですか？`, {
+        title: '元フォルダの削除',
+        okText: '削除する',
+        danger: true
+      });
+      if (!ok) return;
     }
 
     const submitBtn = modal.querySelector('#submit-merge-folders-btn');
@@ -878,12 +883,17 @@ export function initFolderEvents() {
 
   document.getElementById('delete-folder-btn')?.addEventListener('click', async () => {
     if (!state.currentFolder) return;
-    if (!confirm('このフォルダを削除しますか？（中の単語帳セット自体は削除されず、ライブラリに残ります）')) return;
+    const ok = await showConfirm('このフォルダを削除しますか？\n（中の単語帳セット自体は削除されず、ライブラリに残ります）', {
+      title: 'フォルダの削除',
+      okText: '削除する',
+      danger: true
+    });
+    if (!ok) return;
     const { error } = await supabaseClient.from('folders').delete().eq('id', state.currentFolder.id);
-    if (error) notify(`削除エラー: ${error.message}`, 'error');
+    if (error) showToast(`削除エラー: ${error.message}`, 'error');
     else {
       state.currentFolder = null;
-      notify('フォルダを削除しました', 'success');
+      showToast('フォルダを削除しました', 'success');
       switchDashboardSubView('library', true, false, { libTab: 'folders' });
       showView('dashboard');
       if (window.refreshDashboard) await window.refreshDashboard();
