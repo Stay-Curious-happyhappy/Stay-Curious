@@ -387,7 +387,7 @@ export function initRouterEvents() {
 
   const goHome = async () => {
     if (!state.currentUser) return;
-    if (confirmLeaveDeckEditMode()) return;
+    if (await confirmLeaveDeckEditMode()) return;
     returnContext = null;
     state.currentDeck = null;
     state.currentClass = null;
@@ -399,23 +399,23 @@ export function initRouterEvents() {
 
   document.getElementById('home-logo')?.addEventListener('click', goHome);
 
-  document.getElementById('back-to-dashboard-btn')?.addEventListener('click', () => {
-    if (confirmLeaveDeckEditMode()) return;
+  document.getElementById('back-to-dashboard-btn')?.addEventListener('click', async () => {
+    if (await confirmLeaveDeckEditMode()) return;
     navigateBackSmart('sets');
   });
 
-  document.getElementById('class-back-btn')?.addEventListener('click', () => {
-    if (confirmLeaveDeckEditMode()) return;
+  document.getElementById('class-back-btn')?.addEventListener('click', async () => {
+    if (await confirmLeaveDeckEditMode()) return;
     navigateBackSmart('classes');
   });
 
-  document.getElementById('folder-back-btn')?.addEventListener('click', () => {
-    if (confirmLeaveDeckEditMode()) return;
+  document.getElementById('folder-back-btn')?.addEventListener('click', async () => {
+    if (await confirmLeaveDeckEditMode()) return;
     navigateBackSmart('folders');
   });
 
-  document.getElementById('creator-back-btn')?.addEventListener('click', () => {
-    if (confirmLeaveDeckEditMode()) return;
+  document.getElementById('creator-back-btn')?.addEventListener('click', async () => {
+    if (await confirmLeaveDeckEditMode()) return;
     navigateBackSmart('home');
   });
 
@@ -425,7 +425,7 @@ export function initRouterEvents() {
         scrollToPageTop();
         return;
       }
-      if (confirmLeaveDeckEditMode()) return;
+      if (await confirmLeaveDeckEditMode()) return;
       returnContext = null;
       const target = btn.dataset.footerNav;
       state.currentDeck = null;
