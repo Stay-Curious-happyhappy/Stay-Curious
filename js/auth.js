@@ -1102,7 +1102,12 @@ export function initAuthEvents() {
     if (confirmText !== '削除する') {
       return showAccountFeedback('確認のため、入力欄に「削除する」と正確に入力してください。');
     }
-    if (!confirm('本当にアカウントとすべての学習データを完全に削除しますか？この操作は取り消せません。')) return;
+    const ok = await showConfirm('本当にアカウントとすべての学習データを完全に削除しますか？\nこの操作は取り消せません。', {
+      title: 'アカウントの削除',
+      okText: '完全に削除',
+      danger: true
+    });
+    if (!ok) return;
     const btn = document.getElementById('delete-account-btn');
     btn.disabled = true;
     btn.textContent = '削除処理中...';
