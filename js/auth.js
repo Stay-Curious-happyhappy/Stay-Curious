@@ -207,7 +207,6 @@ function applyHeaderProfileUI(prof) {
 
 export async function loadCurrentUserProfile(useCacheFirst = false) {
   if (!state.currentUser) return null;
-
   // キャッシュがあれば即座にUIへ反映して通信待ちをスキップ
   if (useCacheFirst) {
     const cached = readCachedProfile(state.currentUser.id);
@@ -231,6 +230,8 @@ export async function loadCurrentUserProfile(useCacheFirst = false) {
   } catch {}
 
   const metaName = state.currentUser.user_metadata?.full_name || state.currentUser.user_metadata?.display_name || '';
+  const metaTermsAgreed = state.currentUser.user_metadata?.terms_agreed_at || '';
+  const effectiveTermsAgreed = pendingTermsAgreed || metaTermsAgreed || '';
   const fallbackName = pendingSignupName || metaName || (state.currentUser.email ? state.currentUser.email.split('@')[0] : 'ユーザー');
 
   const { data } = await supabaseClient
@@ -240,7 +241,7 @@ export async function loadCurrentUserProfile(useCacheFirst = false) {
     .maybeSingle();
 
   if (data && data.display_name) {
-    const resolvedAgreedAt = pendingTermsAgreed || data.terms_agreed_at || null;
+    const resolvedAgreedAt = effectiveTermsAgreed || data.terms_agreed_at || null;
     currentUserProfileData = {
       display_name: pendingSignupName || data.display_name,
       avatar_emoji: data.avatar_emoji || '🦉',
@@ -260,7 +261,7 @@ export async function loadCurrentUserProfile(useCacheFirst = false) {
     };
     const updates = {};
     if (pendingSignupName) updates.display_name = pendingSignupName;
-    if (pendingTermsAgreed && !data.terms_agreed_at) updates.terms_agreed_at = pendingTermsAgreed;
+    if (effectiveTermsAgreed && !data.terms_agreed_at) updates.terms_agreed_at = effectiveTermsAgreed;
     if (Object.keys(updates).length > 0) {
       supabaseClient.from('profiles').update(updates).eq('id', state.currentUser.id).then(() => {});
     }
@@ -281,7 +282,7 @@ export async function loadCurrentUserProfile(useCacheFirst = false) {
       pinned_badges: [],
       daily_goal: 20,
       last_verified_login_at: nowIso,
-      terms_agreed_at: pendingTermsAgreed || null
+      terms_agreed_at: effectiveTermsAgreed || null
     };
     await supabaseClient.from('profiles').upsert([{
       id: state.currentUser.id,
@@ -467,13 +468,19 @@ export function initAuthEvents() {
     const btn = document.getElementById('signup-submit-btn');
     btn.disabled = true;
     btn.textContent = '確認コードを送信中...';
+
+    const agreedAtIso = new Date().toISOString();
     const { data, error } = await supabaseClient.auth.signUp({
       email,
       password: pw1,
       options: {
-        data: { display_name: username }
+        data: {
+          display_name: username,
+          terms_agreed_at: agreedAtIso
+        }
       }
     });
+
     btn.disabled = false;
     btn.textContent = '確認コードを送信して登録する';
     if (error) {
@@ -486,7 +493,7 @@ export function initAuthEvents() {
     }
     try {
       sessionStorage.setItem(PENDING_SIGNUP_NAME_KEY, username);
-      sessionStorage.setItem(PENDING_TERMS_AGREED_KEY, new Date().toISOString());
+      sessionStorage.setItem(PENDING_TERMS_AGREED_KEY, agreedAtIso);
     } catch {}
     otpFlowState = { mode: 'signup', email, pendingUsername: username };
     document.getElementById('otp-target-email').textContent = email;
@@ -614,7 +621,6 @@ export function initAuthEvents() {
   modalAgreeCheckbox?.addEventListener('change', () => {
     if (acceptTermsBtn) acceptTermsBtn.disabled = !modalAgreeCheckbox.checked;
   });
-
   acceptTermsBtn?.addEventListener('click', async () => {
     if (!state.currentUser || !modalAgreeCheckbox?.checked) return;
     acceptTermsBtn.disabled = true;
@@ -625,7 +631,6 @@ export function initAuthEvents() {
       state.currentUser.user_metadata?.full_name ||
       state.currentUser.user_metadata?.display_name ||
       (state.currentUser.email ? state.currentUser.email.split('@')[0] : 'ユーザー');
-
     const { error } = await supabaseClient
       .from('profiles')
       .upsert(
@@ -696,7 +701,6 @@ export function initAuthEvents() {
     }
     if (!isProfile) refreshAccountSecurityUI();
   };
-
   document.getElementById('prof-tab-profile')?.addEventListener('click', () => switchProfileModalTab('profile'));
   document.getElementById('prof-tab-account')?.addEventListener('click', () => switchProfileModalTab('account'));
 
@@ -736,7 +740,6 @@ export function initAuthEvents() {
     }
     const prevBioEl = document.getElementById('prof-preview-bio');
     if (prevBioEl) prevBioEl.textContent = bioVal || '自己紹介文がここに表示されます';
-
     document.querySelectorAll('.prof-emoji-btn').forEach(btn => {
       const active = btn.dataset.emoji === draftEmoji && !draftAvatarUrl;
       btn.className = `prof-emoji-btn text-xl p-1.5 rounded-xl border transition ${active ? 'bg-indigo-50 border-indigo-500 ring-2 ring-indigo-200' : 'bg-white border-slate-200 hover:bg-slate-50'}`;
@@ -791,7 +794,6 @@ export function initAuthEvents() {
     const pickerEl = document.getElementById('prof-pinned-badges-picker');
     if (!pickerEl || !state.currentUser) return;
     const uid = state.currentUser.id;
-
     // Supabaseの1,000行上限を回避して全学習ログをページネーション取得
     const fetchAllLogs = async () => {
       const pageSize = 1000;
@@ -809,7 +811,6 @@ export function initAuthEvents() {
       }
       return allRows;
     };
-
     const [
       logsAsc,
       { data: myDecksRows },
@@ -825,7 +826,6 @@ export function initAuthEvents() {
       supabaseClient.from('class_members').select('class_id, joined_at, classes(owner_id, created_at)').eq('user_id', uid),
       supabaseClient.from('saved_decks').select('deck_id, created_at').eq('user_id', uid).order('created_at', { ascending: true })
     ]);
-
     const myDecksList = myDecksRows || [];
     let myCardsAsc = [];
     if (myDecksList.length > 0) {
@@ -836,7 +836,6 @@ export function initAuthEvents() {
         .order('created_at', { ascending: true });
       myCardsAsc = cardsRows || [];
     }
-
     const joinedOtherClasses = (joinedClassesRows || []).filter(r => r.classes?.owner_id !== uid);
     const evaluated = evaluateAllBadgesWithDates({
       userId: uid,
@@ -849,12 +848,10 @@ export function initAuthEvents() {
       savedDecksAsc: savedDecksRows || [],
       dailyGoal: Number(currentUserProfileData.daily_goal) || 20
     }).filter(b => b.isUnlocked);
-
     if (evaluated.length === 0) {
       pickerEl.innerHTML = '<span class="text-xs text-slate-400">まだ獲得したバッジがありません（学習を進めると解放されます）</span>';
       return;
     }
-
     const redraw = () => {
       pickerEl.innerHTML = evaluated.map(b => {
         const isSelected = draftPinnedBadges.includes(b.id);
@@ -1153,7 +1150,6 @@ async function handleAuthSessionChange(event, session) {
       // 初回起動時はローカルキャッシュから即座にプロフィールを復元し、DB通信待ちをゼロにする
       const useCache = event === 'INITIAL_SESSION' && otpFlowState.mode !== 'signup';
       const prof = await loadCurrentUserProfile(useCache);
-
       // 利用規約・プライバシーポリシー未同意の場合は同意モーダルを表示
       if (!prof?.terms_agreed_at) {
         const cb = document.getElementById('modal-agree-terms-checkbox');
@@ -1163,7 +1159,6 @@ async function handleAuthSessionChange(event, session) {
         document.getElementById('terms-consent-modal')?.classList.remove('hidden');
         return;
       }
-
       // 45日以上ログインがなかった場合は追加で8桁OTP本人確認を要求
       if (event === 'SIGNED_IN' && prof?.last_verified_login_at && otpFlowState.mode !== 'signup') {
         const lastMs = new Date(prof.last_verified_login_at).getTime();
@@ -1188,13 +1183,11 @@ async function handleAuthSessionChange(event, session) {
           return;
         }
       }
-
       touchVerifiedLoginTimestamp();
       userStatusEl?.classList.remove('hidden');
       initializedUserId = state.currentUser.id;
       startNotificationService();
       await handleInitialRouting();
-
       // モバイルブラウザ等でリロード復帰した直後の場合は元のスクロール位置を復元
       const { restoreExternalReturnScrollIfAny } = await import('./router.js');
       restoreExternalReturnScrollIfAny();
