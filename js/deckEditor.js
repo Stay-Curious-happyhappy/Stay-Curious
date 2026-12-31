@@ -796,14 +796,19 @@ async function saveAllEdits() {
 async function deleteCurrentDeck() {
   if (!state.currentDeck || !state.isDeckOwner) return;
   const title = state.currentDeck.title || 'この単語帳';
-  if (!confirm(`「${title}」を完全に削除しますか？\n含まれるカードや学習履歴も削除され、元に戻せません。`)) return;
+  const ok = await showConfirm(`「${title}」を完全に削除しますか？\n含まれるカードや学習履歴も削除され、元に戻せません。`, {
+    title: '単語帳の削除',
+    okText: '削除する',
+    danger: true
+  });
+  if (!ok) return;
 
   const delBtn = document.getElementById('deck-editor-delete-deck-btn');
   if (delBtn) {
     delBtn.disabled = true;
     delBtn.textContent = '削除中...';
   }
-
+  
   const deckId = state.currentDeck.id;
   try {
     await Promise.all([
@@ -1204,8 +1209,14 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
 
   document.getElementById('deck-editor-delete-deck-btn')?.addEventListener('click', deleteCurrentDeck);
 
-  document.getElementById('deck-editor-cancel-btn')?.addEventListener('click', () => {
-    if (!confirm('編集中の内容を破棄して閲覧モードに戻りますか？')) return;
+  document.getElementById('deck-editor-cancel-btn')?.addEventListener('click', async () => {
+    const ok = await showConfirm('編集中の内容を破棄して閲覧モードに戻りますか？', {
+      title: '編集の破棄',
+      okText: '破棄する',
+      cancelText: '編集を続ける',
+      danger: true
+    });
+    if (!ok) return;
     clearDeckEditDraft(deck.id);
     exitDeckEditMode(false);
     if (onCancelCallback) onCancelCallback();
