@@ -647,32 +647,43 @@
   </div>
 
   <!-- [ライブラリタブ 3] 🏫 クラス -->
-  <div id="lib-pane-classes" class="lib-pane hidden space-y-4">
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <form id="create-class-form" class="sc-card p-5 space-y-3" onsubmit="return false;">
-        <h3 class="text-sm font-extrabold text-slate-900">＋ 新しいクラスを作成</h3>
-        <input type="text" id="new-class-name" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="クラス名 (例: 2年A組 英語演習)">
-        <div class="flex gap-2">
-          <input type="text" id="new-class-desc" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="説明・メモ (任意)">
-          <button id="create-class-btn" type="button" class="sc-btn-primary text-xs px-4 py-2 shrink-0">作成</button>
-        </div>
-      </form>
-      <form id="join-class-form" class="sc-card p-5 space-y-3" onsubmit="return false;">
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="text-sm font-extrabold text-slate-900">🔑 招待コード・QRでクラスに参加</h3>
-          <button type="button" id="open-qr-scanner-class-btn"
-            class="inline-flex items-center gap-1.5 text-xs font-extrabold px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 transition shrink-0">
-            <span>📷</span>
-            <span>QR読み取り</span>
-          </button>
-        </div>
-        <p class="text-xs text-slate-500">8桁の招待コードを入力するか、招待QRコードをカメラで読み取って参加できます。</p>
-        <div class="flex gap-2">
-          <input type="text" id="join-class-code-input" maxlength="8" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs uppercase font-mono bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="例: A1B2C3D4">
-          <button id="join-class-btn" type="button" class="bg-teal-600 hover:bg-teal-700 active:scale-[0.98] text-white text-xs font-bold px-4 py-2 rounded-xl shrink-0 transition">参加</button>
-        </div>
-      </form>
-    </div>
+<div id="lib-pane-classes" class="lib-pane hidden space-y-4">
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+    <!-- 新しいクラスを作成（余白もスマホ向けに揃えました） -->
+    <form id="create-class-form" class="sc-card p-3.5 sm:p-5 space-y-2.5 sm:space-y-3" onsubmit="return false;">
+      <h3 class="text-sm font-extrabold text-slate-900">
+        <span class="sm:hidden">＋ クラスを作成</span>
+        <span class="hidden sm:inline">＋ 新しいクラスを作成</span>
+      </h3>
+      <input type="text" id="new-class-name" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="クラス名 (例: 2年A組 英語演習)">
+      <div class="flex gap-2">
+        <input type="text" id="new-class-desc" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="説明・メモ (任意)">
+        <button id="create-class-btn" type="button" class="sc-btn-primary text-xs px-4 py-2 shrink-0 whitespace-nowrap">作成</button>
+      </div>
+    </form>
+
+    <!-- 招待コード・QRでクラスに参加（スマホでコンパクト化） -->
+    <form id="join-class-form" class="sc-card p-3.5 sm:p-5 space-y-2.5 sm:space-y-3" onsubmit="return false;">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="text-sm font-extrabold text-slate-900 truncate">
+          <span class="sm:hidden">🔑 クラスに参加</span>
+          <span class="hidden sm:inline">🔑 招待コード・QRでクラスに参加</span>
+        </h3>
+        <button type="button" id="open-qr-scanner-class-btn"
+          class="inline-flex items-center gap-1 text-xs font-extrabold px-2.5 sm:px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 transition shrink-0 whitespace-nowrap">
+          <span>📷</span>
+          <span class="sm:hidden">QR</span>
+          <span class="hidden sm:inline">QR読み取り</span>
+        </button>
+      </div>
+      <p class="hidden sm:block text-xs text-slate-500">8桁の招待コードを入力するか、招待QRコードをカメラで読み取って参加できます。</p>
+      <div class="flex gap-2">
+        <input type="text" id="join-class-code-input" maxlength="8" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs uppercase font-mono bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="招待コード (例: A1B2C3D4)">
+        <button id="join-class-btn" type="button" class="bg-teal-600 hover:bg-teal-700 active:scale-[0.98] text-white text-xs font-bold px-4 py-2 rounded-xl shrink-0 whitespace-nowrap transition">参加</button>
+      </div>
+    </form>
+  </div>
+  <!-- 以下、参加中のクラス一覧と #classes-list はそのまま -->
     <div class="sc-card p-3 md:p-3.5 flex items-center justify-between gap-2">
       <span class="text-xs font-extrabold text-slate-800 shrink-0">🏫 参加中のクラス一覧</span>
       <div class="flex items-center gap-1.5 ml-auto">
