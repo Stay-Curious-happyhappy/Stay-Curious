@@ -659,24 +659,24 @@ export function initCreatorEvents() {
       return;
     }
     if (visibility === 'private') {
-      alert('🔒 この単語帳は非公開のため、閲覧権限がありません。');
+      showToast('🔒 この単語帳は非公開のため、閲覧権限がありません。','warning');
       return;
     }
     const inputCode = prompt('🔑 この単語帳を開くには、アクセスコード（合言葉・パスワード）を入力してください：');
     if (inputCode === null) return;
     const trimmed = inputCode.trim();
-    if (!trimmed) return alert('コードを入力してください。');
+    if (!trimmed) return showToast('コードを入力してください。','warning');
 
     try {
       const { data: ok, error } = await supabaseClient.rpc('verify_deck_access_code', {
         p_deck_id: deckId,
         p_input_code: trimmed
       });
-      if (error) return alert('アクセスコード検証中にエラーが発生しました: ' + error.message);
-      if (!ok) return alert('❌ アクセスコードが違います。');
+      if (error) return showToast('アクセスコード検証中にエラーが発生しました: ' + error.message,'error');
+      if (!ok) return showToast('❌ アクセスコードが違います。','warning');
       window.openDeck(deckId);
     } catch (err) {
-      alert('エラーが発生しました: ' + (err.message || err));
+      showToast('エラーが発生しました: ' + (err.message || err),'error');
     }
   };
 
@@ -687,24 +687,24 @@ export function initCreatorEvents() {
       return;
     }
     if (visibility === 'private') {
-      alert('🔒 このフォルダは非公開のため、閲覧権限がありません。');
+      showToast('🔒 このフォルダは非公開のため、閲覧権限がありません。','warning');
       return;
     }
     const inputCode = prompt('🔑 このフォルダを開くには、アクセスコード（合言葉・パスワード）を入力してください：');
     if (inputCode === null) return;
     const trimmed = inputCode.trim();
-    if (!trimmed) return alert('コードを入力してください。');
+    if (!trimmed) return showToast('コードを入力してください。','warning');
 
     try {
       const { data: ok, error } = await supabaseClient.rpc('verify_folder_access_code', {
         p_folder_id: folderId,
         p_input_code: trimmed
       });
-      if (error) return alert('アクセスコード検証中にエラーが発生しました: ' + error.message);
-      if (!ok) return alert('❌ アクセスコードが違います。');
+      if (error) return showToast('アクセスコード検証中にエラーが発生しました: ' + error.message,'error');
+      if (!ok) return showToast('❌ アクセスコードが違います。','warning');
       if (window.openFolderPage) window.openFolderPage(folderId);
     } catch (err) {
-      alert('エラーが発生しました: ' + (err.message || err));
+      showToast('エラーが発生しました: ' + (err.message || err),'error');
     }
   };
 
@@ -717,7 +717,7 @@ export function initCreatorEvents() {
     const inputCode = prompt('🔑 このクラスに参加するには、招待コードを入力してください：');
     if (inputCode === null) return;
     const trimmed = inputCode.trim();
-    if (!trimmed) return alert('招待コードを入力してください。');
+    if (!trimmed) return showToast('招待コードを入力してください。','warning');
 
     if (window.joinClassByCode) {
       await window.joinClassByCode(trimmed);
