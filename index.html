@@ -619,12 +619,17 @@
   </div>
 
   <!-- [ライブラリタブ 2] 📁 フォルダ -->
-  <div id="lib-pane-folders" class="lib-pane hidden space-y-4">
-    <form id="create-folder-form" class="sc-card p-4 grid grid-cols-1 md:grid-cols-3 gap-2.5" onsubmit="return false;">
-      <input type="text" id="new-folder-title" class="border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="新しいフォルダ名 (例: 2学期中間テスト範囲)">
-      <input type="text" id="new-folder-desc" class="border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="メモ・説明 (任意)">
-      <button id="create-folder-btn" type="button" class="bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white text-xs font-bold py-2 px-4 rounded-xl transition">＋ フォルダを作成</button>
-    </form>
+<div id="lib-pane-folders" class="lib-pane hidden space-y-4">
+  <form id="create-folder-form" class="sc-card p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center gap-2 sm:gap-2.5" onsubmit="return false;">
+    <input type="text" id="new-folder-title" class="w-full md:flex-1 min-w-0 border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="新しいフォルダ名 (例: 2学期中間テスト範囲)">
+    <div class="flex gap-2 w-full md:flex-1 min-w-0">
+      <input type="text" id="new-folder-desc" class="flex-1 min-w-0 border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="メモ・説明 (任意)">
+      <button id="create-folder-btn" type="button" class="bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white text-xs font-bold py-2 px-4 rounded-xl shrink-0 whitespace-nowrap transition">
+        <span class="sm:hidden">＋ 作成</span>
+        <span class="hidden sm:inline">＋ フォルダを作成</span>
+      </button>
+    </div>
+  </form>
     <div class="sc-card p-3 md:p-3.5 flex items-center justify-between gap-2">
       <span class="hidden sm:inline text-xs font-extrabold text-slate-800 shrink-0">📁 マイフォルダ一覧</span>
       <div class="flex items-center gap-2 w-full sm:w-auto sm:ml-auto">
