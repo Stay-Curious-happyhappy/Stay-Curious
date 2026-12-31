@@ -64,6 +64,7 @@ export async function getUserFolders() {
 export function renderLibraryFoldersList() {
   const listEl = document.getElementById('folders-list');
   if (!listEl) return;
+
   const sortMode = document.getElementById('lib-folders-sort')?.value || 'recent';
   const keyword = (document.getElementById('library-search-input')?.value || '').trim().toLowerCase();
 
@@ -84,7 +85,7 @@ export function renderLibraryFoldersList() {
     listEl.innerHTML = `<p class="col-span-full text-slate-500 text-sm bg-white p-6 rounded-2xl border border-slate-200/80 text-center">${
       keyword
         ? '一致するフォルダが見つかりません。'
-        : 'まだフォルダはありません。下のフォームや「＋ 作成」から科目やテスト範囲ごとにセットをまとめられます。'
+        : 'まだフォルダはありません。上のフォームや「＋ 作成」から科目やテスト範囲ごとにセットをまとめられます。'
     }</p>`;
     return;
   }
@@ -98,6 +99,7 @@ export function renderLibraryFoldersList() {
         ? 'bg-amber-100 text-amber-800 border-amber-300/80'
         : 'bg-slate-100 text-slate-600 border-slate-200/80';
     const visLabel = vis === 'public' ? '🌐 公開' : vis === 'link' ? '🔑 限定' : '🔒 非公開';
+
     return `
       <div onclick="window.openFolderPage('${folder.id}')" class="sc-item-card sc-item-card-folder cursor-pointer">
         <div class="space-y-2">
@@ -129,22 +131,26 @@ export async function loadMyFolders() {
 
 /**
  * フォルダオーナーのみ、公開設定（全体公開 / コード限定 / 非公開）＆インラインコード変更UIを表示
+ * スマホではコンパクトに収まるよう調整
  */
 function renderFolderVisibilityPanel(folder) {
   const descEl = document.getElementById('folder-detail-desc');
   if (!descEl || !descEl.parentElement) return;
+
   let panel = document.getElementById('folder-visibility-panel');
   const isOwner = state.currentUser && folder.user_id === state.currentUser.id;
   if (!isOwner) {
     if (panel) panel.classList.add('hidden');
     return;
   }
+
   if (!panel) {
     panel = document.createElement('div');
     panel.id = 'folder-visibility-panel';
-    panel.className = 'mt-3 p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80 flex flex-wrap items-center justify-between gap-2.5 text-xs';
+    panel.className = 'mt-2.5 p-2.5 sm:p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80 flex flex-wrap items-center justify-between gap-2 text-xs';
     descEl.insertAdjacentElement('afterend', panel);
   }
+
   const vis = folder.visibility || 'private';
   const currentCode = folder.access_code || '';
   panel.classList.remove('hidden');
@@ -154,35 +160,39 @@ function renderFolderVisibilityPanel(folder) {
       <div class="flex flex-wrap items-center gap-1.5">
         <input type="text" id="folder-access-code-input" value="${escapeHtml(currentCode)}"
           placeholder="例: 1234 / test2026"
-          class="border border-amber-300 bg-white rounded-lg px-2.5 py-1 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500 w-36">
+          class="border border-amber-300 bg-white rounded-lg px-2.5 py-1 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500 w-32 sm:w-36">
         <button type="button" id="save-folder-access-code-btn"
-          class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-extrabold transition">保存</button>
+          class="px-2.5 sm:px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-extrabold transition whitespace-nowrap">保存</button>
         <button type="button" id="cancel-folder-access-code-btn"
-          class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 font-bold transition">キャンセル</button>
+          class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 font-bold transition whitespace-nowrap">取消</button>
       </div>
     `
     : `
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="font-bold text-amber-800">現在のコード:</span>
-        <code class="px-2 py-0.5 rounded bg-white border border-amber-200 text-amber-900 font-mono font-bold">${currentCode ? escapeHtml(currentCode) : '未設定'}</code>
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <span class="hidden sm:inline font-bold text-amber-800 whitespace-nowrap">現在のコード:</span>
+        <code class="px-2 py-0.5 rounded bg-white border border-amber-200 text-amber-900 font-mono font-bold whitespace-nowrap">${currentCode ? escapeHtml(currentCode) : '未設定'}</code>
         <button type="button" id="edit-folder-access-code-btn"
-          class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-extrabold transition">
-          ✎ コードを変更
+          class="px-2.5 sm:px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-extrabold transition whitespace-nowrap shrink-0">
+          <span class="sm:hidden">✎ 変更</span>
+          <span class="hidden sm:inline">✎ コードを変更</span>
         </button>
       </div>
     `;
 
   panel.innerHTML = `
-    <div class="flex flex-wrap items-center gap-2">
-      <span class="font-extrabold text-amber-900">公開設定:</span>
+    <div class="flex items-center gap-1.5 sm:gap-2">
+      <span class="font-extrabold text-amber-900 whitespace-nowrap">
+        <span class="sm:hidden">公開:</span>
+        <span class="hidden sm:inline">公開設定:</span>
+      </span>
       <select id="folder-visibility-select"
-        class="border border-amber-300 bg-white rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
-        <option value="private" ${vis === 'private' ? 'selected' : ''}>🔒 非公開（自分のみ）</option>
-        <option value="link" ${vis === 'link' ? 'selected' : ''}>🔑 コード限定（パスワード）</option>
+        class="border border-amber-300 bg-white rounded-lg px-2 sm:px-2.5 py-1 sm:py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+        <option value="private" ${vis === 'private' ? 'selected' : ''}>🔒 非公開</option>
+        <option value="link" ${vis === 'link' ? 'selected' : ''}>🔑 コード限定</option>
         <option value="public" ${vis === 'public' ? 'selected' : ''}>🌐 全体公開</option>
       </select>
     </div>
-    <div id="folder-access-code-row" class="${(vis === 'link' || isEditingFolderCode) ? 'flex' : 'hidden'} flex-wrap items-center gap-2">
+    <div id="folder-access-code-row" class="${(vis === 'link' || isEditingFolderCode) ? 'flex' : 'hidden'} flex-wrap items-center gap-1.5 sm:gap-2">
       ${codeEditorHtml}
     </div>
   `;
@@ -196,11 +206,13 @@ function renderFolderVisibilityPanel(folder) {
       notify('アクセスコードを入力して「保存」を押してください', 'info');
       return;
     }
+
     const { data, error } = await supabaseClient.rpc('update_folder_settings', {
       p_folder_id: state.currentFolder.id,
       p_visibility: nextVis,
       p_access_code: nextVis === 'link' ? currentCode : null
     });
+
     if (error) {
       notify(`公開設定の更新に失敗しました: ${error.message}`, 'error');
       e.target.value = state.currentFolder.visibility || 'private';
@@ -231,11 +243,13 @@ function renderFolderVisibilityPanel(folder) {
       inputEl?.focus();
       return;
     }
+
     const { data, error } = await supabaseClient.rpc('update_folder_settings', {
       p_folder_id: state.currentFolder.id,
       p_visibility: 'link',
       p_access_code: nextCode
     });
+
     if (error) {
       notify(`コードの更新に失敗しました: ${error.message}`, 'error');
     } else if (data) {
@@ -251,23 +265,27 @@ export async function openFolderPage(folderId, skipPushState = false, isBackNav 
   if (!isBackNav) {
     captureReturnContext({ type: 'folder', id: folderId });
   }
+
   const { data: folder, error } = await supabaseClient
     .from('folders')
     .select('*')
     .eq('id', folderId)
     .single();
+
   if (error || !folder) {
     notify('フォルダが見つからないか、閲覧権限がありません', 'warning');
     updateUrlParams({}, true);
     showView('dashboard');
     return;
   }
+
   state.currentFolder = folder;
   isFolderAddPickerOpen = false;
   isEditingFolderCode = false;
   if (!skipPushState) updateUrlParams({ folder: folder.id });
   applyReturnButtonLabel('folder-back-btn', '← ライブラリ（フォルダ）に戻る');
   showView('folder');
+
   document.getElementById('folder-detail-title').textContent = folder.title;
   document.getElementById('folder-detail-desc').textContent = folder.description || '説明なし';
   renderFolderVisibilityPanel(folder);
@@ -298,9 +316,10 @@ function renderFolderMultiSelectPicker() {
     pickerEl.innerHTML = `
       <div class="flex items-center justify-between gap-2">
         <button type="button" id="open-folder-deck-picker-btn"
-          class="inline-flex items-center gap-2 text-xs font-extrabold px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 transition">
-          <span>＋ フォルダにセットを追加する</span>
-          ${remainCount > 0 ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-amber-700">${remainCount}件追加可</span>` : ''}
+          class="w-full sm:w-auto inline-flex items-center justify-center gap-2 text-xs font-extrabold px-4 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 transition whitespace-nowrap">
+          <span class="sm:hidden">＋ セットを追加</span>
+          <span class="hidden sm:inline">＋ フォルダにセットを追加する</span>
+          ${remainCount > 0 ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-amber-700">${remainCount}件</span>` : ''}
         </button>
       </div>
     `;
@@ -315,8 +334,8 @@ function renderFolderMultiSelectPicker() {
   if (availableFolderCandidateDecks.length === 0) {
     pickerEl.innerHTML = `
       <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
-        <p class="text-xs text-slate-500">追加できるセットがありません（マイ単語帳・保存ライブラリはすべて追加済みです）</p>
-        <button type="button" id="close-folder-deck-picker-btn" class="text-xs font-bold text-slate-500 hover:text-slate-800 shrink-0">▲ 閉じる</button>
+        <p class="text-xs text-slate-500">追加できるセットがありません（すべて追加済みです）</p>
+        <button type="button" id="close-folder-deck-picker-btn" class="text-xs font-bold text-slate-500 hover:text-slate-800 shrink-0 whitespace-nowrap">▲ 閉じる</button>
       </div>
     `;
     pickerEl.querySelector('#close-folder-deck-picker-btn')?.addEventListener('click', () => {
@@ -330,29 +349,32 @@ function renderFolderMultiSelectPicker() {
   const existingSearch = document.getElementById('folder-multi-deck-search')?.value || '';
   pickerEl.innerHTML = `
     <div class="flex items-center justify-between pb-1">
-      <span class="text-xs font-extrabold text-slate-700">フォルダに追加するセットを選択</span>
+      <span class="text-xs font-extrabold text-slate-700">追加するセットを選択</span>
       <button type="button" id="close-folder-deck-picker-btn"
-        class="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition">
+        class="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition whitespace-nowrap">
         ▲ 閉じる
       </button>
     </div>
-    <div class="flex flex-wrap items-center gap-2">
-      <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0">
-        <button type="button" data-folder-src="all" class="folder-src-tab px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition">すべて</button>
-        <button type="button" data-folder-src="mine" class="folder-src-tab px-2.5 py-1 rounded-lg text-[11px] font-bold transition">📚 マイ単語帳</button>
-        <button type="button" data-folder-src="saved" class="folder-src-tab px-2.5 py-1 rounded-lg text-[11px] font-bold transition">⭐ 保存済み</button>
+    <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+      <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0 w-full sm:w-auto">
+        <button type="button" data-folder-src="all" class="folder-src-tab flex-1 sm:flex-none px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition whitespace-nowrap">すべて</button>
+        <button type="button" data-folder-src="mine" class="folder-src-tab flex-1 sm:flex-none px-2.5 py-1 rounded-lg text-[11px] font-bold transition whitespace-nowrap">📚 マイ</button>
+        <button type="button" data-folder-src="saved" class="folder-src-tab flex-1 sm:flex-none px-2.5 py-1 rounded-lg text-[11px] font-bold transition whitespace-nowrap">⭐ 保存済み</button>
       </div>
-      <input type="text" id="folder-multi-deck-search" value="${escapeHtml(existingSearch)}"
-        placeholder="🔍 タイトル・教科書名で絞り込み..."
-        class="flex-1 min-w-[160px] border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
-      <button type="button" id="folder-multi-select-all-btn"
-        class="text-xs font-bold px-3 py-2 rounded-xl bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-800 transition">
-        表示中をすべて選択
-      </button>
-      <button type="button" id="folder-multi-clear-btn"
-        class="text-xs font-bold px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition">
-        選択解除
-      </button>
+      <div class="flex items-center gap-1.5 flex-1 min-w-0">
+        <input type="text" id="folder-multi-deck-search" value="${escapeHtml(existingSearch)}"
+          placeholder="🔍 タイトル・教科書名で絞り込み..."
+          class="flex-1 min-w-0 border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+        <button type="button" id="folder-multi-select-all-btn"
+          class="text-xs font-bold px-2.5 sm:px-3 py-2 rounded-xl bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-800 transition whitespace-nowrap shrink-0">
+          <span class="sm:hidden">全選択</span>
+          <span class="hidden sm:inline">表示中をすべて選択</span>
+        </button>
+        <button type="button" id="folder-multi-clear-btn"
+          class="text-xs font-bold px-2.5 sm:px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition whitespace-nowrap shrink-0">
+          解除
+        </button>
+      </div>
     </div>
     <div id="folder-multi-deck-checklist" class="max-h-52 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100 bg-slate-50/50"></div>
   `;
@@ -361,8 +383,8 @@ function renderFolderMultiSelectPicker() {
     pickerEl.querySelectorAll('.folder-src-tab').forEach(btn => {
       const active = btn.dataset.folderSrc === folderCandidateSourceFilter;
       btn.className = active
-        ? 'folder-src-tab px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-white text-amber-800 shadow-2xs transition'
-        : 'folder-src-tab px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 hover:text-slate-900 transition';
+        ? 'folder-src-tab flex-1 sm:flex-none px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-white text-amber-800 shadow-2xs transition whitespace-nowrap'
+        : 'folder-src-tab flex-1 sm:flex-none px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 hover:text-slate-900 transition whitespace-nowrap';
     });
   };
 
@@ -370,6 +392,7 @@ function renderFolderMultiSelectPicker() {
     updateSourceTabsUI();
     const listContainer = document.getElementById('folder-multi-deck-checklist');
     if (!listContainer) return;
+
     const filtered = getFilteredFolderCandidates();
     if (filtered.length === 0) {
       listContainer.innerHTML = `<p class="p-3 text-xs text-slate-400 text-center">一致するセットがありません</p>`;
@@ -391,14 +414,15 @@ function renderFolderMultiSelectPicker() {
         `;
       }).join('');
     }
+
     const count = selectedFolderDeckIds.size;
     addBtn.disabled = count === 0;
     if (count > 0) {
       addBtn.textContent = `選択した ${count} 件をフォルダに追加`;
-      addBtn.className = 'bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold px-5 py-2.5 rounded-xl shadow-xs transition cursor-pointer';
+      addBtn.className = 'w-full sm:w-auto bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold px-5 py-2.5 rounded-xl shadow-xs transition cursor-pointer';
     } else {
       addBtn.textContent = '追加するセットを選択してください';
-      addBtn.className = 'bg-slate-200 text-slate-500 text-xs font-bold px-5 py-2.5 rounded-xl cursor-not-allowed';
+      addBtn.className = 'w-full sm:w-auto bg-slate-200 text-slate-500 text-xs font-bold px-5 py-2.5 rounded-xl cursor-not-allowed';
     }
   };
 
@@ -428,12 +452,14 @@ function renderFolderMultiSelectPicker() {
     else selectedFolderDeckIds.delete(cb.value);
     renderChecklist();
   });
+
   renderChecklist();
 }
 
 export async function loadFolderDecksAndSelector(folderId) {
   const listEl = document.getElementById('folder-decks-list');
   listEl.innerHTML = '<p class="text-slate-500 text-sm">読み込み中...</p>';
+
   const [
     { data: folderRows },
     { data: myDecks },
@@ -446,6 +472,7 @@ export async function loadFolderDecksAndSelector(folderId) {
 
   const inFolderIds = new Set((folderRows || []).map(r => r.deck_id));
   const candidateMap = new Map();
+
   (myDecks || []).forEach(d => {
     if (!inFolderIds.has(d.id)) {
       candidateMap.set(d.id, { ...d, source: 'マイ単語帳', sourceType: 'mine' });
@@ -468,7 +495,7 @@ export async function loadFolderDecksAndSelector(folderId) {
   await loadFolderStudyStats(validRows.map(r => r.decks.id));
 
   if (validRows.length === 0) {
-    listEl.innerHTML = '<p class="col-span-full text-slate-500 text-sm bg-white p-5 rounded-2xl border border-slate-200/80 text-center">このフォルダにはまだセットが入っていません。「＋ フォルダにセットを追加する」から追加しましょう！</p>';
+    listEl.innerHTML = '<p class="col-span-full text-slate-500 text-sm bg-white p-5 rounded-2xl border border-slate-200/80 text-center">このフォルダにはまだセットが入っていません。「＋ セットを追加」から追加しましょう！</p>';
     return;
   }
 
@@ -495,7 +522,7 @@ async function loadFolderStudyStats(deckIds) {
   if (!deckIds || deckIds.length === 0) {
     state.folderAllCards = [];
     state.folderWeakCards = [];
-    updateFolderStudyButtonsUI(0, 0, 0);
+    updateFolderStudyButtonsUI(0);
     return;
   }
 
@@ -526,7 +553,7 @@ async function loadFolderStudyStats(deckIds) {
 
   if (state.folderAllCards.length === 0) {
     state.folderWeakCards = [];
-    updateFolderStudyButtonsUI(0, 0, 0);
+    updateFolderStudyButtonsUI(0);
     return;
   }
 
@@ -553,11 +580,10 @@ async function loadFolderStudyStats(deckIds) {
     return st.lastResult === false || (st.correct / st.attempts) < 0.7;
   });
 
-  const starredCount = state.folderAllCards.filter(c => state.starredCardIds.has(c.id)).length;
-  updateFolderStudyButtonsUI(state.folderAllCards.length, state.folderWeakCards.length, starredCount);
+  updateFolderStudyButtonsUI(state.folderAllCards.length);
 }
 
-function updateFolderStudyButtonsUI(totalCount, weakCount = 0, starredCount = 0) {
+function updateFolderStudyButtonsUI(totalCount) {
   const allBtn = document.getElementById('folder-start-all-btn');
   const testBtn = document.getElementById('folder-start-test-btn');
   const totalEl = document.getElementById('folder-total-cards-count');
@@ -565,21 +591,8 @@ function updateFolderStudyButtonsUI(totalCount, weakCount = 0, starredCount = 0)
   if (allBtn) allBtn.disabled = totalCount === 0;
   if (testBtn) testBtn.disabled = totalCount === 0;
 
-  // 学習ボタンの直下に「全問 / 苦手 / 星付き」の内訳バッジを自動表示
-  let statsRow = document.getElementById('folder-study-stats-badges');
-  if (!statsRow && totalEl && totalEl.parentElement) {
-    statsRow = document.createElement('div');
-    statsRow.id = 'folder-study-stats-badges';
-    statsRow.className = 'flex flex-wrap items-center gap-1.5 mt-2';
-    totalEl.parentElement.insertAdjacentElement('afterend', statsRow);
-  }
-  if (statsRow) {
-    statsRow.innerHTML = `
-      <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80 tabular-nums">全 ${totalCount} 問</span>
-      <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200/80 tabular-nums">🔥 苦手 ${weakCount} 問</span>
-      <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 tabular-nums">⭐ 星付き ${starredCount} 問</span>
-    `;
-  }
+  // 不要な「全問 / 苦手 / 星付き」内訳バッジがあれば削除
+  document.getElementById('folder-study-stats-badges')?.remove();
 }
 
 /**
@@ -769,15 +782,18 @@ export function initFolderEvents() {
     const desc = descEl.value.trim();
     if (!title) return notify('フォルダ名を入力してください', 'warning');
     if (!state.currentUser) return;
+
     const { data: created, error } = await supabaseClient
       .from('folders')
       .insert([{ user_id: state.currentUser.id, title, description: desc || null }])
       .select()
       .single();
+
     if (error || !created) {
       notify(`フォルダ作成エラー: ${error ? error.message : '作成に失敗しました'}`, 'error');
       return;
     }
+
     titleEl.value = '';
     descEl.value = '';
     notify('フォルダを作成しました', 'success');
@@ -788,16 +804,20 @@ export function initFolderEvents() {
     if (!state.currentFolder || !state.currentUser) return;
     const deckIds = [...selectedFolderDeckIds];
     if (deckIds.length === 0) return notify('追加するセットを1つ以上選択してください', 'warning');
+
     const btn = document.getElementById('folder-add-deck-btn');
     btn.disabled = true;
     btn.textContent = '追加中...';
+
     const rows = deckIds.map(deckId => ({
       folder_id: state.currentFolder.id,
       deck_id: deckId
     }));
+
     const { error } = await supabaseClient
       .from('folder_decks')
       .upsert(rows, { onConflict: 'folder_id,deck_id', ignoreDuplicates: true });
+
     if (error) {
       notify(`追加エラー: ${error.message}`, 'error');
       btn.disabled = false;
@@ -820,7 +840,7 @@ export function initFolderEvents() {
           : scope === 'weak'
             ? `📁 ${state.currentFolder.title}・🔥 苦手`
             : `📁 ${state.currentFolder.title}・全問学習`;
-        const label = rangeSummary ? `${baseLabel} (${rangeSummary})` : baseLabel;
+        const label = rangeSummary ? `${baseLabel}(${rangeSummary})` : baseLabel;
         startQuizSession(selectedCards, {
           isWeakMode: scope === 'weak',
           scope,
@@ -837,13 +857,16 @@ export function initFolderEvents() {
     if (newTitle === null) return;
     const trimmed = newTitle.trim();
     if (!trimmed) return notify('フォルダ名を入力してください', 'warning');
+
     const newDesc = prompt('フォルダの説明（任意）:', state.currentFolder.description || '');
     const finalDesc = newDesc !== null ? (newDesc.trim() || null) : state.currentFolder.description;
+
     const { data: updated, error } = await supabaseClient.rpc('update_folder_info', {
       p_folder_id: state.currentFolder.id,
       p_title: trimmed,
       p_description: finalDesc
     });
+
     if (error) notify(`更新エラー: ${error.message}`, 'error');
     else if (updated) {
       state.currentFolder = updated;
@@ -876,7 +899,6 @@ export function initFolderEvents() {
     renderFolderVisibilityPanel(state.currentFolder);
     document.getElementById('folder-access-code-input')?.focus();
   };
-
   window.removeDeckFromFolder = async function(folderId, deckId) {
     await supabaseClient.from('folder_decks').delete().eq('folder_id', folderId).eq('deck_id', deckId);
     notify('フォルダから外しました', 'info');
