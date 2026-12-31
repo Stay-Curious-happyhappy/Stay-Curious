@@ -471,8 +471,13 @@ export function initNotificationEvents(handlers = {}) {
     if (!state.currentUser) return;
     const readIds = cachedNotifications.filter(n => n.is_read).map(n => n.id);
     if (readIds.length === 0) return;
-    if (!confirm(`既読の通知 ${readIds.length}件 を削除しますか？`)) return;
-
+    const ok = await showConfirm(`既読の通知 ${readIds.length}件 を削除しますか？`, {
+      title: '通知の削除',
+      okText: '削除する',
+      danger: true
+    });
+    if (!ok) return;
+    
     cachedNotifications = cachedNotifications.filter(n => !n.is_read);
     updateUnreadBadge();
     renderNotificationList();
