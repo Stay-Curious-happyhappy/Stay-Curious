@@ -416,17 +416,26 @@ export async function loadLearningStats() {
     if (timeBanner) {
       const avgSec = timedLogsCount > 0 ? `${(totalTimeMs / timedLogsCount / 1000).toFixed(1)}秒` : '--秒';
       timeBanner.innerHTML = `
-        <div class="bg-white border border-slate-200/80 rounded-2xl p-3 sm:p-3.5 shadow-2xs">
-          <p class="text-[10px] sm:text-[11px] font-bold text-slate-400">⏱ 今日の学習時間</p>
-          <p class="text-base sm:text-lg font-extrabold text-indigo-700 mt-0.5 tabular-nums">${formatStudyDurationShort(todayTimeMs)}</p>
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-2.5 sm:p-3.5 shadow-2xs text-center sm:text-left">
+          <p class="text-[10px] sm:text-[11px] font-bold text-slate-400 whitespace-nowrap">
+            <span class="sm:hidden">⏱ 今日</span>
+            <span class="hidden sm:inline">⏱ 今日の学習時間</span>
+          </p>
+          <p class="text-sm sm:text-lg font-extrabold text-indigo-700 mt-0.5 tabular-nums whitespace-nowrap">${formatStudyDurationShort(todayTimeMs)}</p>
         </div>
-        <div class="bg-white border border-slate-200/80 rounded-2xl p-3 sm:p-3.5 shadow-2xs">
-          <p class="text-[10px] sm:text-[11px] font-bold text-slate-400">📚 累計学習時間</p>
-          <p class="text-base sm:text-lg font-extrabold text-slate-900 mt-0.5 tabular-nums">${formatStudyDurationShort(totalTimeMs)}</p>
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-2.5 sm:p-3.5 shadow-2xs text-center sm:text-left">
+          <p class="text-[10px] sm:text-[11px] font-bold text-slate-400 whitespace-nowrap">
+            <span class="sm:hidden">📚 累計</span>
+            <span class="hidden sm:inline">📚 累計学習時間</span>
+          </p>
+          <p class="text-sm sm:text-lg font-extrabold text-slate-900 mt-0.5 tabular-nums whitespace-nowrap">${formatStudyDurationShort(totalTimeMs)}</p>
         </div>
-        <div class="bg-white border border-slate-200/80 rounded-2xl p-3 sm:p-3.5 shadow-2xs">
-          <p class="text-[10px] sm:text-[11px] font-bold text-slate-400">⚡ 平均回答速度</p>
-          <p class="text-base sm:text-lg font-extrabold text-sky-700 mt-0.5 tabular-nums">${avgSec}<span class="text-[11px] font-bold text-slate-400">/問</span></p>
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-2.5 sm:p-3.5 shadow-2xs text-center sm:text-left">
+          <p class="text-[10px] sm:text-[11px] font-bold text-slate-400 whitespace-nowrap">
+            <span class="sm:hidden">⚡ 平均速度</span>
+            <span class="hidden sm:inline">⚡ 平均回答速度</span>
+          </p>
+          <p class="text-sm sm:text-lg font-extrabold text-sky-700 mt-0.5 tabular-nums whitespace-nowrap">${avgSec}<span class="text-[10px] sm:text-[11px] font-bold text-slate-400">/問</span></p>
         </div>
       `;
     }
