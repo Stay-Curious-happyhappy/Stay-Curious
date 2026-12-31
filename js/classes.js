@@ -585,7 +585,12 @@ export function initClassEvents() {
   window.regenerateCurrentClassCode = async function() {
     if (!state.currentClass || !state.currentUser) return;
     if (state.currentClass.owner_id !== state.currentUser.id) return;
-    if (!confirm('招待コードを新しく再発行しますか？\n（古いコードや古いQRコードでは新しく参加できなくなります）')) return;
+    const ok = await showConfirm('招待コードを新しく再発行しますか？\n（古いコードや古いQRコードでは新しく参加できなくなります）', {
+      title: '招待コードの再発行',
+      okText: '再発行する',
+      danger: true
+    });
+    if (!ok) return;
 
     const btn = document.getElementById('regenerate-class-code-btn');
     const origHtml = btn ? btn.innerHTML : '<span class="sm:hidden">🔄</span><span class="hidden sm:inline">🔄 コードを更新</span>';
@@ -621,14 +626,24 @@ export function initClassEvents() {
   };
 
   window.removeDeckFromClass = async function(classId, deckId) {
-    if (!confirm('この単語帳のクラス共有を解除しますか？')) return;
+    const ok = await showConfirm('この単語帳のクラス共有を解除しますか？', {
+      title: '共有の解除',
+      okText: '解除する',
+      danger: true
+    });
+    if (!ok) return;
     await supabaseClient.from('class_decks').delete().eq('class_id', classId).eq('deck_id', deckId);
     await loadClassDecksAndMembers(classId);
   };
 
   window.deleteCurrentClass = async function() {
     if (!state.currentClass) return;
-    if (!confirm('このクラスを完全に削除しますか？（単語帳自体は削除されません）')) return;
+    const ok = await showConfirm('このクラスを完全に削除しますか？\n（単語帳自体は削除されません）', {
+      title: 'クラスの削除',
+      okText: '削除する',
+      danger: true
+    });
+    if (!ok) return;
     const { error } = await supabaseClient.from('classes').delete().eq('id', state.currentClass.id);
     if (error) showToast(`削除エラー: ${error.message}`, 'error');
     else {
@@ -641,7 +656,12 @@ export function initClassEvents() {
 
   window.leaveCurrentClass = async function() {
     if (!state.currentClass || !state.currentUser) return;
-    if (!confirm('このクラスから退会しますか？')) return;
+    const ok = await showConfirm('このクラスから退会しますか？', {
+      title: 'クラスの退会',
+      okText: '退会する',
+      danger: true
+    });
+    if (!ok) return;
     await supabaseClient.from('class_members').delete().eq('class_id', state.currentClass.id).eq('user_id', state.currentUser.id);
     state.currentClass = null;
     switchDashboardSubView('library', true, false, { libTab: 'classes' });
