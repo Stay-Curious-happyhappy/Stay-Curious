@@ -26,8 +26,8 @@ function ensureRegenerateCodeButton(isOwner) {
     regenBtn = document.createElement('button');
     regenBtn.type = 'button';
     regenBtn.id = 'regenerate-class-code-btn';
-    regenBtn.className = 'text-xs bg-white hover:bg-amber-50 text-amber-700 border border-amber-300 font-bold px-3 py-1.5 rounded-lg transition';
-    regenBtn.textContent = '🔄 コードを更新';
+    regenBtn.className = 'text-xs bg-white hover:bg-amber-50 text-amber-700 border border-amber-300 font-bold px-2.5 sm:px-3 py-1.5 rounded-lg transition whitespace-nowrap shrink-0';
+    regenBtn.innerHTML = '<span class="sm:hidden">🔄 更新</span><span class="hidden sm:inline">🔄 コードを更新</span>';
     regenBtn.title = '招待コードを新しく再発行します（古いコードは無効になります）';
     copyBtn.insertAdjacentElement('afterend', regenBtn);
     regenBtn.addEventListener('click', () => {
@@ -250,9 +250,10 @@ function renderClassMultiSelectPicker() {
     pickerEl.innerHTML = `
       <div class="flex items-center justify-between gap-2">
         <button type="button" id="open-class-deck-picker-btn"
-          class="inline-flex items-center gap-2 text-xs font-extrabold px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 transition">
-          <span>＋ マイ単語帳をクラスに共有する</span>
-          ${remainCount > 0 ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-indigo-600">${remainCount}件追加可</span>` : ''}
+          class="w-full sm:w-auto inline-flex items-center justify-center gap-2 text-xs font-extrabold px-4 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 transition whitespace-nowrap">
+          <span class="sm:hidden">＋ 単語帳を共有</span>
+          <span class="hidden sm:inline">＋ マイ単語帳をクラスに共有する</span>
+          ${remainCount > 0 ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-indigo-600">${remainCount}件</span>` : ''}
         </button>
       </div>
     `;
@@ -267,8 +268,8 @@ function renderClassMultiSelectPicker() {
   if (availableClassCandidateDecks.length === 0) {
     pickerEl.innerHTML = `
       <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
-        <p class="text-xs text-slate-500">追加できるマイ単語帳がありません（すべてこのクラスに共有済みです）</p>
-        <button type="button" id="close-class-deck-picker-btn" class="text-xs font-bold text-slate-500 hover:text-slate-800 shrink-0">▲ 閉じる</button>
+        <p class="text-xs text-slate-500">追加できるマイ単語帳がありません（すべて共有済みです）</p>
+        <button type="button" id="close-class-deck-picker-btn" class="text-xs font-bold text-slate-500 hover:text-slate-800 shrink-0 whitespace-nowrap">▲ 閉じる</button>
       </div>
     `;
     pickerEl.querySelector('#close-class-deck-picker-btn')?.addEventListener('click', () => {
@@ -282,24 +283,28 @@ function renderClassMultiSelectPicker() {
   const existingSearch = document.getElementById('class-multi-deck-search')?.value || '';
   pickerEl.innerHTML = `
     <div class="flex items-center justify-between pb-1">
-      <span class="text-xs font-extrabold text-slate-700">共有するマイ単語帳を選択</span>
+      <span class="text-xs font-extrabold text-slate-700">共有する単語帳を選択</span>
       <button type="button" id="close-class-deck-picker-btn"
-        class="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition">
+        class="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition whitespace-nowrap">
         ▲ 閉じる
       </button>
     </div>
-    <div class="flex flex-wrap items-center gap-2">
+    <!-- スマホは 検索1行 + ボタン1行（2段）に整理 -->
+    <div class="flex flex-col sm:flex-row sm:items-center gap-2">
       <input type="text" id="class-multi-deck-search" value="${escapeHtml(existingSearch)}"
         placeholder="🔍 タイトル・教科書名で絞り込み..."
-        class="flex-1 min-w-[180px] border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
-      <button type="button" id="class-multi-select-all-btn"
-        class="text-xs font-bold px-3 py-2 rounded-xl bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 transition">
-        表示中をすべて選択
-      </button>
-      <button type="button" id="class-multi-clear-btn"
-        class="text-xs font-bold px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition">
-        選択解除
-      </button>
+        class="w-full sm:flex-1 min-w-0 border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" id="class-multi-select-all-btn"
+          class="flex-1 sm:flex-none text-xs font-bold px-3 py-2 rounded-xl bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 transition whitespace-nowrap">
+          <span class="sm:hidden">全選択</span>
+          <span class="hidden sm:inline">表示中をすべて選択</span>
+        </button>
+        <button type="button" id="class-multi-clear-btn"
+          class="flex-1 sm:flex-none text-xs font-bold px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition whitespace-nowrap">
+          選択解除
+        </button>
+      </div>
     </div>
     <div id="class-multi-deck-checklist" class="max-h-48 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100 bg-slate-50/50"></div>
   `;
@@ -334,10 +339,10 @@ function renderClassMultiSelectPicker() {
     addBtn.disabled = count === 0;
     if (count > 0) {
       addBtn.textContent = `選択した ${count} 件をクラスに追加`;
-      addBtn.className = 'bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold px-5 py-2.5 rounded-xl shadow-xs transition cursor-pointer';
+      addBtn.className = 'w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold px-5 py-2.5 rounded-xl shadow-xs transition cursor-pointer';
     } else {
       addBtn.textContent = '追加するセットを選択してください';
-      addBtn.className = 'bg-slate-200 text-slate-500 text-xs font-bold px-5 py-2.5 rounded-xl cursor-not-allowed';
+      addBtn.className = 'w-full sm:w-auto bg-slate-200 text-slate-500 text-xs font-bold px-5 py-2.5 rounded-xl cursor-not-allowed';
     }
   };
 
