@@ -1292,52 +1292,68 @@
     </section>
 
     <!-- 6. クラス詳細画面 -->
-    <section id="class-detail-section" class="hidden space-y-6">
-      <div class="bg-white p-6 rounded-2xl shadow-2xs border border-slate-200/80 space-y-4">
-        <div class="flex flex-wrap justify-between items-start gap-4">
-          <div>
-            <button id="class-back-btn" type="button" class="text-xs text-indigo-600 hover:underline font-bold mb-1">← ライブラリ(クラス)に戻る</button>
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-bold px-2.5 py-0.5 rounded bg-indigo-100 text-indigo-700">🏫 クラス</span>
-              <h2 id="class-detail-name" class="text-2xl font-extrabold text-slate-900">クラス名</h2>
-            </div>
-            <p id="class-detail-desc" class="text-sm text-slate-600 mt-1"></p>
-          </div>
-          <div id="class-owner-actions" class="flex gap-2"></div>
+<section id="class-detail-section" class="hidden space-y-4 sm:space-y-6">
+  <div class="bg-white p-4 sm:p-6 rounded-2xl shadow-2xs border border-slate-200/80 space-y-3 sm:space-y-4">
+    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2.5 sm:gap-4">
+      <div class="min-w-0">
+        <button id="class-back-btn" type="button" class="text-xs text-indigo-600 hover:underline font-bold mb-1">← ライブラリ(クラス)に戻る</button>
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-bold px-2 py-0.5 rounded bg-indigo-100 text-indigo-700 shrink-0">🏫 クラス</span>
+          <h2 id="class-detail-name" class="text-xl sm:text-2xl font-extrabold text-slate-900 truncate">クラス名</h2>
         </div>
-        <div class="bg-indigo-50/70 p-3.5 rounded-xl border border-indigo-100 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-2 text-xs text-indigo-900">
-            <span class="font-bold">🔑 招待コード:</span>
-            <code id="class-invite-code" class="bg-white px-2.5 py-1 rounded-lg border border-indigo-200 font-mono font-extrabold text-sm text-indigo-700 tracking-wider"></code>
-            <button id="copy-class-code-btn" type="button" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition">
-              📋 コピー
-            </button>
-          </div>
-          <button id="show-class-qr-btn" type="button" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold px-4 py-2 rounded-xl shadow-2xs transition flex items-center gap-1.5">
-            <span>📱 招待QRコードを表示</span>
-          </button>
-        </div>
+        <p id="class-detail-desc" class="text-xs sm:text-sm text-slate-600 mt-1"></p>
       </div>
-      <div class="bg-white p-5 rounded-2xl shadow-2xs border border-slate-200/80 space-y-3">
-  <h3 class="text-sm font-extrabold text-slate-800">＋ 自分の単語帳をこのクラスに共有する</h3>
-  <p class="text-xs text-slate-500">非公開設定のままの単語帳でも、クラスに追加するとメンバー全員が閲覧・学習できるようになります。</p>
-  <div class="flex flex-wrap gap-2">
-    <div id="class-multi-deck-picker" class="w-full space-y-2.5"></div>
-    <button id="class-add-deck-btn" type="button" class="hidden bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-5 py-2 rounded-xl transition">
-      クラスに追加
-    </button>
-  </div>
-</div>
-      <div>
-        <h3 class="text-base font-extrabold text-slate-800 mb-3">📚 クラスの単語帳 (<span id="class-decks-count">0</span>セット)</h3>
-        <div id="class-decks-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
-      </div>
-      <div class="bg-white p-5 rounded-2xl shadow-2xs border border-slate-200/80">
-        <h3 class="text-base font-extrabold text-slate-800 mb-3">👥 メンバー (<span id="class-members-count">0</span>人)</h3>
-        <div id="class-members-list" class="flex flex-wrap gap-2"></div>
-      </div>
-    </section>
+      <!-- クラスチャット / 削除・退会ボタン（スマホでもコンパクトに横並び） -->
+      <div id="class-owner-actions" class="flex items-center gap-2 shrink-0"></div>
+    </div>
 
+    <!-- 招待コードバー（スマホで1行にピタッと収まる） -->
+    <div class="bg-indigo-50/70 p-2.5 sm:p-3.5 rounded-xl border border-indigo-100 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5 sm:gap-2 text-xs text-indigo-900 min-w-0">
+        <span class="font-bold shrink-0">
+          🔑<span class="hidden sm:inline"> 招待コード:</span>
+        </span>
+        <code id="class-invite-code" class="bg-white px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg border border-indigo-200 font-mono font-extrabold text-xs sm:text-sm text-indigo-700 tracking-wider shrink-0"></code>
+        <button id="copy-class-code-btn" type="button" title="招待コードをコピー"
+          class="text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition whitespace-nowrap shrink-0">
+          <span class="sm:hidden">📋</span>
+          <span class="hidden sm:inline">📋 コピー</span>
+        </button>
+      </div>
+      <button id="show-class-qr-btn" type="button"
+        class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl shadow-2xs transition flex items-center gap-1 whitespace-nowrap shrink-0">
+        <span class="sm:hidden">📱 QR</span>
+        <span class="hidden sm:inline">📱 招待QRコードを表示</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 自分の単語帳をクラスに共有（スマホは説明文なし・コンパクト） -->
+  <div class="bg-white p-3.5 sm:p-5 rounded-2xl shadow-2xs border border-slate-200/80 space-y-2.5 sm:space-y-3">
+    <h3 class="text-sm font-extrabold text-slate-800">
+      <span class="sm:hidden">＋ 単語帳を共有</span>
+      <span class="hidden sm:inline">＋ 自分の単語帳をこのクラスに共有する</span>
+    </h3>
+    <p class="hidden sm:block text-xs text-slate-500">非公開設定のままの単語帳でも、クラスに追加するとメンバー全員が閲覧・学習できるようになります。</p>
+    <div class="flex flex-wrap gap-2">
+      <div id="class-multi-deck-picker" class="w-full space-y-2.5"></div>
+      <button id="class-add-deck-btn" type="button" class="hidden w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-5 py-2 rounded-xl transition">
+        クラスに追加
+      </button>
+    </div>
+  </div>
+
+  <div>
+    <h3 class="text-base font-extrabold text-slate-800 mb-3">📚 クラスの単語帳 (<span id="class-decks-count">0</span>セット)</h3>
+    <div id="class-decks-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+  </div>
+
+  <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-2xs border border-slate-200/80">
+    <h3 class="text-base font-extrabold text-slate-800 mb-3">👥 メンバー (<span id="class-members-count">0</span>人)</h3>
+    <div id="class-members-list" class="flex flex-wrap gap-2"></div>
+  </div>
+</section>
+    
     <!-- 7. フォルダ詳細画面 -->
     <section id="folder-detail-section" class="hidden space-y-6">
       <div class="bg-white p-6 rounded-2xl shadow-2xs border border-slate-200/80 space-y-3">
