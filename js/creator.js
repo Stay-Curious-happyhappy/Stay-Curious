@@ -6,6 +6,7 @@ import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { updateUrlParams, showView, switchDashboardSubView, captureReturnContext, applyReturnButtonLabel } from './router.js';
 import { getAvatarStyle, evaluateAllBadgesWithDates, renderBadgeMedalSvg } from './achievements.js';
+import { showToast } from './ui.js';
 
 const BANNER_GRADIENTS = {
   indigo: 'from-indigo-500 via-purple-500 to-pink-500',
