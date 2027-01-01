@@ -360,16 +360,20 @@ export async function startNotificationService() {
   checkDueReminders().catch(() => {});
   checkStudyNudge().catch(() => {});
 
-  // 3. 定期チェック（リマインダー＆新着通知のポーリング：20秒ごと）
+  // 3. 定期チェック（リマインダーは5分ごと＋タブ表示中のみ、通知ポーリングはRealtimeがあるので2分ごと）
   if (reminderCheckTimer) clearInterval(reminderCheckTimer);
-  reminderCheckTimer = setInterval(checkDueReminders, 60 * 1000);
+  reminderCheckTimer = setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      checkDueReminders();
+    }
+  }, 5 * 60 * 1000);
 
   if (notifPollTimer) clearInterval(notifPollTimer);
   notifPollTimer = setInterval(() => {
     if (document.visibilityState === 'visible') {
       refreshNotifications();
     }
-  }, 20 * 1000);
+  }, 2 * 60 * 1000);
 
   // 4. タブに戻った瞬間にも即座に未読チェック
   if (!window._scNotifVisibilityBound) {
