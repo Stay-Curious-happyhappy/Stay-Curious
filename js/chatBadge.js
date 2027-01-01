@@ -2,6 +2,12 @@
 import { supabaseClient } from './config.js';
 
 let chatBadgeChannel = null;
+let isFetching = false;
+let lastFetchedAt = 0;
+let realtimeTimer = null;
+
+// 最低この間隔（ミリ秒）は再取得しない（15秒）
+const MIN_REFRESH_INTERVAL_MS = 15000;
 
 function setUnreadUI(count) {
   const badge = document.getElementById('drawer-chat-badge');
@@ -20,7 +26,6 @@ function setUnreadUI(count) {
     if (count > 0) {
       dot.classList.remove('hidden');
     } else {
-      // 通知センター側の未読が残っている場合はドットを消さない
       const notifBadge = document.getElementById('notif-unread-badge');
       const hasNotifUnread = notifBadge && !notifBadge.classList.contains('hidden');
       if (!hasNotifUnread) {
@@ -30,7 +35,13 @@ function setUnreadUI(count) {
   }
 }
 
-export async function refreshChatUnreadBadge() {
+export async function refreshChatUnreadBadge(force = false) {
+  const now = Date.now();
+  // 実行中、または直近15秒以内に取得済みならスキップ（force=trueのときだけ強行）
+  if (isFetching) return 0;
+  if (!force && now - lastFetchedAt < MIN_REFRESH_INTERVAL_MS) return 0;
+
+  isFetching = true;
   try {
     const { data: { session } } = await supabaseClient.auth.getSession();
     if (!session?.user) {
@@ -38,9 +49,8 @@ export async function refreshChatUnreadBadge() {
       return 0;
     }
     const userId = session.user.id;
+    lastFetchedAt = Date.now();
 
-    // 1. 参加中のルーム（DM / グループ / クラス / 既読済みの全体チャット）と
-    // 2. 全体チャット（type = 'global'）を両方取得して統合
     const [{ data: memberships }, { data: globalRooms }] = await Promise.all([
       supabaseClient
         .from('chat_room_members')
@@ -90,22 +100,29 @@ export async function refreshChatUnreadBadge() {
   } catch (err) {
     console.error('[chatBadge] error:', err);
     return 0;
+  } finally {
+    isFetching = false;
   }
 }
 
 export async function initChatUnreadBadge() {
-  await refreshChatUnreadBadge();
+  // 初回だけ強制実行
+  await refreshChatUnreadBadge(true);
 
   supabaseClient.auth.onAuthStateChange((event, session) => {
+    // すでに直近で取得済みならクールダウンで自動スキップされる
     if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session?.user) {
-      refreshChatUnreadBadge();
+      refreshChatUnreadBadge(false);
     }
   });
 
-  // chat.html から戻ったとき（bfcache / タブ復帰）にも即座に再チェック
-  window.addEventListener('pageshow', () => refreshChatUnreadBadge());
+  // chat.html から戻ったとき（bfcache復帰）
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) refreshChatUnreadBadge(true);
+  });
+
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') refreshChatUnreadBadge();
+    if (document.visibilityState === 'visible') refreshChatUnreadBadge(false);
   });
 
   if (chatBadgeChannel) return;
@@ -115,7 +132,12 @@ export async function initChatUnreadBadge() {
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'chat_messages' },
       () => {
-        refreshChatUnreadBadge();
+        // 連投されても2秒待ってから1回だけ更新
+        if (realtimeTimer) clearTimeout(realtimeTimer);
+        realtimeTimer = setTimeout(() => {
+          realtimeTimer = null;
+          refreshChatUnreadBadge(false);
+        }, 2000);
       }
     )
     .subscribe();
