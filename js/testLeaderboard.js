@@ -73,42 +73,25 @@ export async function submitAndFetchTestRecord({
   let diffMs = null;
 
   if (isQualified) {
-    if (!prevRecord) {
+    if (!prevRecord || roundedTimeMs < prevRecord.best_time_ms) {
       isNewBest = true;
-      const { error: insertErr } = await supabaseClient.from('test_records').insert([{
-        user_id: uid,
-        target_type: targetType,
-        target_id: targetId,
-        format,
-        question_count: questionCount,
-        is_reverse: Boolean(isReverse),
-        best_time_ms: roundedTimeMs,
-        accuracy_pct: accuracyPct,
-        correct_count: correctCount,
-        user_display_name: getCurrentUserLabel(),
-        updated_at: new Date().toISOString()
-      }]);
-      if (insertErr) {
-        console.error('test_records insert error:', insertErr);
-        alert('保存エラー(INSERT): ' + insertErr.message);
-        isNewBest = false;
-      }
-    } else if (roundedTimeMs < prevRecord.best_time_ms) {
-      isNewBest = true;
-      diffMs = prevRecord.best_time_ms - roundedTimeMs;
-      const { error: updateErr } = await supabaseClient
-        .from('test_records')
-        .update({
-          best_time_ms: roundedTimeMs,
-          accuracy_pct: accuracyPct,
-          correct_count: correctCount,
-          user_display_name: getCurrentUserLabel(),
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', prevRecord.id);
-      if (updateErr) {
-        console.error('test_records update error:', updateErr);
-        alert('保存エラー(UPDATE): ' + updateErr.message);
+      diffMs = prevRecord ? prevRecord.best_time_ms - roundedTimeMs : null;
+
+      const { error: saveErr } = await supabaseClient.rpc('upsert_test_record', {
+        p_target_type: targetType,
+        p_target_id: targetId,
+        p_format: format,
+        p_question_count: questionCount,
+        p_is_reverse: Boolean(isReverse),
+        p_best_time_ms: roundedTimeMs,
+        p_accuracy_pct: accuracyPct,
+        p_correct_count: correctCount,
+        p_user_display_name: getCurrentUserLabel()
+      });
+
+      if (saveErr) {
+        console.error('test_records rpc error:', saveErr);
+        alert('保存エラー(RPC): ' + saveErr.message);
         isNewBest = false;
         diffMs = null;
       }
@@ -116,7 +99,7 @@ export async function submitAndFetchTestRecord({
       diffMs = roundedTimeMs - prevRecord.best_time_ms;
     }
   }
-
+  
   const { data: leaderboardRows, error: lbErr } = await supabaseClient
     .from('test_records')
     .select('user_id, best_time_ms, accuracy_pct, correct_count, user_display_name, updated_at')
