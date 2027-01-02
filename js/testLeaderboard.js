@@ -50,8 +50,9 @@ export async function submitAndFetchTestRecord({
   const uid = state.currentUser.id;
   const accuracyPct = Math.round((correctCount / totalCount) * 100);
   const isQualified = accuracyPct >= 80;
+  const roundedTimeMs = Math.round(totalTimeMs);
 
-  const { data: existingRows } = await supabaseClient
+  const { data: existingRows, error: selectErr } = await supabaseClient
     .from('test_records')
     .select('*')
     .eq('user_id', uid)
@@ -62,6 +63,11 @@ export async function submitAndFetchTestRecord({
     .eq('is_reverse', Boolean(isReverse))
     .limit(1);
 
+  if (selectErr) {
+    console.error('test_records select error:', selectErr);
+    alert('記録読み込みエラー(SELECT): ' + selectErr.message);
+  }
+
   const prevRecord = existingRows?.[0] || null;
   let isNewBest = false;
   let diffMs = null;
@@ -69,38 +75,49 @@ export async function submitAndFetchTestRecord({
   if (isQualified) {
     if (!prevRecord) {
       isNewBest = true;
-      await supabaseClient.from('test_records').insert([{
+      const { error: insertErr } = await supabaseClient.from('test_records').insert([{
         user_id: uid,
         target_type: targetType,
         target_id: targetId,
         format,
         question_count: questionCount,
         is_reverse: Boolean(isReverse),
-        best_time_ms: Math.round(totalTimeMs),
+        best_time_ms: roundedTimeMs,
         accuracy_pct: accuracyPct,
         correct_count: correctCount,
         user_display_name: getCurrentUserLabel(),
         updated_at: new Date().toISOString()
       }]);
-    } else if (totalTimeMs < prevRecord.best_time_ms) {
+      if (insertErr) {
+        console.error('test_records insert error:', insertErr);
+        alert('保存エラー(INSERT): ' + insertErr.message);
+        isNewBest = false;
+      }
+    } else if (roundedTimeMs < prevRecord.best_time_ms) {
       isNewBest = true;
-      diffMs = prevRecord.best_time_ms - Math.round(totalTimeMs);
-      await supabaseClient
+      diffMs = prevRecord.best_time_ms - roundedTimeMs;
+      const { error: updateErr } = await supabaseClient
         .from('test_records')
         .update({
-          best_time_ms: Math.round(totalTimeMs),
+          best_time_ms: roundedTimeMs,
           accuracy_pct: accuracyPct,
           correct_count: correctCount,
           user_display_name: getCurrentUserLabel(),
           updated_at: new Date().toISOString()
         })
         .eq('id', prevRecord.id);
+      if (updateErr) {
+        console.error('test_records update error:', updateErr);
+        alert('保存エラー(UPDATE): ' + updateErr.message);
+        isNewBest = false;
+        diffMs = null;
+      }
     } else {
-      diffMs = Math.round(totalTimeMs) - prevRecord.best_time_ms;
+      diffMs = roundedTimeMs - prevRecord.best_time_ms;
     }
   }
 
-  const { data: leaderboardRows } = await supabaseClient
+  const { data: leaderboardRows, error: lbErr } = await supabaseClient
     .from('test_records')
     .select('user_id, best_time_ms, accuracy_pct, correct_count, user_display_name, updated_at')
     .eq('target_type', targetType)
@@ -111,18 +128,22 @@ export async function submitAndFetchTestRecord({
     .order('best_time_ms', { ascending: true })
     .limit(50);
 
+  if (lbErr) {
+    console.error('test_records leaderboard error:', lbErr);
+  }
+
   const ranking = leaderboardRows || [];
   const myRankIndex = ranking.findIndex(r => r.user_id === uid);
   const myRank = myRankIndex >= 0 ? myRankIndex + 1 : null;
   const effectiveBestMs = isNewBest
-    ? Math.round(totalTimeMs)
+    ? roundedTimeMs
     : (prevRecord ? prevRecord.best_time_ms : null);
 
   return {
     categoryLabel: `${getFormatLabel(format)} ・ ${questionCount}問${isReverse ? ' ・ ⇄反転' : ''}`,
     isQualified,
     accuracyPct,
-    currentTimeMs: Math.round(totalTimeMs),
+    currentTimeMs: roundedTimeMs,
     isNewBest,
     prevBestMs: prevRecord ? prevRecord.best_time_ms : null,
     effectiveBestMs,
