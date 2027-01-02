@@ -7,7 +7,8 @@ import {
   exitStudyToOrigin,
   syncLiveStudySettingsUI,
   beginQuestionResponseTimer,
-  consumeQuestionResponseTimeMs
+  consumeQuestionResponseTimeMs,
+  updateStudyScoreCounters
 } from './study.js';
 import {
   prepareCardsForStudy,
@@ -197,6 +198,14 @@ function updateTestProgressUI(currentIndex, total, accentColorClass = 'bg-violet
     barEl.className = `h-full ${accentColorClass} rounded-full transition-all duration-300 ease-out`;
     barEl.style.width = `${pct}%`;
   }
+
+  // ★ 追加：テスト用のスコアを studySessionStats にも同期してヘッダーの数字を更新
+  state.studySessionStats = {
+    ...(state.studySessionStats || {}),
+    correctCount: testState.correctCount || 0,
+    wrongCards: testState.wrongCards || []
+  };
+  updateStudyScoreCounters();
 }
 
 function computeTestSlowCorrectCards() {
@@ -292,6 +301,14 @@ function handleTestAnswerOutcome(card, isCorrect, container, elapsedMs = null) {
     playWrongSound();
     triggerStopwatchPenaltyFlash(penaltyMs);
   }
+
+  // ★ 追加：回答した瞬間に上部の正解／不正解カウントをリアルタイム更新
+  state.studySessionStats = {
+    ...(state.studySessionStats || {}),
+    correctCount: testState.correctCount,
+    wrongCards: testState.wrongCards
+  };
+  updateStudyScoreCounters(isCorrect);
 }
 
 function shuffleArray(arr) {
